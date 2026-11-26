@@ -45,9 +45,7 @@ func Protect(ctx context.Context, prepare Preparer, msg smtp.OutgoingMessage, si
 		}
 	}
 
-	// Signed-only mail travels through servers that may re-encode 8-bit text,
-	// which would break the signature, so its text is made transfer-safe.
-	entity := smtp.BuildEntity(msg, !encrypt)
+	entity := smtp.BuildEntity(msg)
 	if !encrypt {
 		// The line break before the closing boundary is not part of what is
 		// signed (RFC 3156), so sign without it.

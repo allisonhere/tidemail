@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,9 @@ import (
 // ErrUnknownPlugin is returned when a call names a plugin that was not
 // discovered.
 var ErrUnknownPlugin = errors.New("unknown plugin")
+
+// goos is a variable so tests can exercise another platform's rules.
+var goos = runtime.GOOS
 
 // Plugin is a discovered plugin with a valid manifest.
 type Plugin struct {
@@ -134,7 +138,8 @@ func loadPlugin(dir string) (Plugin, error) {
 		return Plugin{}, fmt.Errorf("command %q: %w", manifest.Command, err)
 	case !info.Mode().IsRegular():
 		return Plugin{}, fmt.Errorf("command %q is not a regular file", manifest.Command)
-	case info.Mode().Perm()&0o111 == 0:
+	// Windows has no execute bits, so Go never reports them there.
+	case goos != "windows" && info.Mode().Perm()&0o111 == 0:
 		return Plugin{}, fmt.Errorf("command %q is not executable", manifest.Command)
 	}
 	return Plugin{Manifest: manifest, Dir: absDir, Executable: exe}, nil

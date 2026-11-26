@@ -96,7 +96,9 @@ func snoozePresets(now time.Time) []snoozePreset {
 	}
 	later := at(0, 19)
 	if !now.Before(at(0, 17)) {
-		later = now.Truncate(time.Hour).Add(4 * time.Hour)
+		// Count in wall-clock hours: Truncate rounds in UTC, which lands on
+		// the half hour in zones such as India.
+		later = at(0, now.Hour()+4)
 	}
 	daysToSat := (int(time.Saturday) - int(now.Weekday()) + 7) % 7
 	weekend := at(daysToSat, 9)

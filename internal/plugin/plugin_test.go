@@ -761,3 +761,22 @@ func TestManifestEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadPluginExecuteBitOnlyRequiredOffWindows(t *testing.T) {
+	// A regular file, not installPlugin's symlink: chmod would follow the link
+	// and change the test binary itself.
+	dir := t.TempDir()
+	writeManifest(t, dir, "noexec", "run")
+	if err := os.WriteFile(filepath.Join(dir, "run"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defer func(old string) { goos = old }(goos)
+	goos = "linux"
+	if _, err := LoadPlugin(dir); err == nil {
+		t.Fatal("linux accepted a command without an execute bit")
+	}
+	goos = "windows"
+	if _, err := LoadPlugin(dir); err != nil {
+		t.Fatalf("windows: %v", err)
+	}
+}

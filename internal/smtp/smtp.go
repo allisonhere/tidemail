@@ -26,6 +26,8 @@ import (
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/util"
 )
 
 var (
@@ -375,17 +377,16 @@ func buildRaw(from string, msg OutgoingMessage) []byte {
 	if msg.Protected != nil {
 		return append([]byte(hdr.String()), msg.Protected.assemble()...)
 	}
-	return append([]byte(hdr.String()), buildEntity(msg, false)...)
+	return append([]byte(hdr.String()), BuildEntity(msg)...)
 }
 
 // BuildEntity returns the message's content as a MIME entity (its Content-*
 // headers and body, CRLF line endings) without the envelope headers. It is
-// what gets signed or encrypted. With mailSafe the text parts are
-// quoted-printable, so no mail server can re-encode them in transit and break
-// a signature that covers them.
-func BuildEntity(msg OutgoingMessage, mailSafe bool) []byte { return buildEntity(msg, mailSafe) }
-
-func buildEntity(msg OutgoingMessage, mailSafe bool) []byte {
+// what gets signed or encrypted. Text parts are quoted-printable: that keeps
+// every line within SMTP's limit however long the paragraph, declares non-ASCII
+// text properly, and stops a mail server re-encoding it in transit and breaking
+// a signature that covers it.
+func BuildEntity(msg OutgoingMessage) []byte {
 	msg.Body = crlf(msg.Body)
 	msg.HTMLBody = crlf(msg.HTMLBody)
 	var hdr strings.Builder
@@ -393,11 +394,8 @@ func buildEntity(msg OutgoingMessage, mailSafe bool) []byte {
 	if len(msg.Attachments) == 0 {
 		if msg.HTMLBody == "" {
 			hdr.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-			body := msg.Body
-			if mailSafe {
-				hdr.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
-				body = quotedPrintable(body)
-			}
+			hdr.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
+			body := quotedPrintable(msg.Body)
 			hdr.WriteString("\r\n")
 			hdr.WriteString(body)
 			// net/smtp ends the DATA stream with CRLF when the body does not; end it here so
@@ -414,8 +412,8 @@ func buildEntity(msg OutgoingMessage, mailSafe bool) []byte {
 		hdr.WriteString("Content-Type: multipart/alternative; boundary=\"" + mw.Boundary() + "\"\r\n")
 		hdr.WriteString("\r\n")
 		buf.WriteString(hdr.String())
-		addTextPart(mw, msg.Body, mailSafe)
-		addHTMLPart(mw, msg.HTMLBody, mailSafe)
+		addTextPart(mw, msg.Body)
+		addHTMLPart(mw, msg.HTMLBody)
 		mw.Close()
 		return buf.Bytes()
 	}
@@ -437,11 +435,11 @@ func buildEntity(msg OutgoingMessage, mailSafe bool) []byte {
 		boundary := altWriter.Boundary()
 		altWriter = multipart.NewWriter(altPart)
 		_ = altWriter.SetBoundary(boundary)
-		addTextPart(altWriter, msg.Body, mailSafe)
-		addHTMLPart(altWriter, msg.HTMLBody, mailSafe)
+		addTextPart(altWriter, msg.Body)
+		addHTMLPart(altWriter, msg.HTMLBody)
 		altWriter.Close()
 	} else {
-		addTextPart(mw, msg.Body, mailSafe)
+		addTextPart(mw, msg.Body)
 	}
 
 	// Attachment parts
@@ -466,22 +464,20 @@ func buildEntity(msg OutgoingMessage, mailSafe bool) []byte {
 	return buf.Bytes()
 }
 
-func addTextPart(mw *multipart.Writer, body string, mailSafe bool) {
-	addTextual(mw, "text/plain; charset=utf-8", body, mailSafe)
+func addTextPart(mw *multipart.Writer, body string) {
+	addTextual(mw, "text/plain; charset=utf-8", body)
 }
 
-func addHTMLPart(mw *multipart.Writer, html string, mailSafe bool) {
-	addTextual(mw, "text/html; charset=utf-8", html, mailSafe)
+func addHTMLPart(mw *multipart.Writer, html string) {
+	addTextual(mw, "text/html; charset=utf-8", html)
 }
 
-func addTextual(mw *multipart.Writer, contentType, body string, mailSafe bool) {
-	hdr := textproto.MIMEHeader{"Content-Type": {contentType}}
-	if mailSafe {
-		hdr.Set("Content-Transfer-Encoding", "quoted-printable")
-		body = quotedPrintable(body)
-	}
-	w, _ := mw.CreatePart(hdr)
-	_, _ = w.Write([]byte(body))
+func addTextual(mw *multipart.Writer, contentType, body string) {
+	w, _ := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {contentType},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	_, _ = w.Write([]byte(quotedPrintable(body)))
 }
 
 // quotedPrintable encodes text that already has CRLF line endings.
@@ -498,9 +494,15 @@ func quotedPrintable(s string) string {
 // lists). Plain goldmark is CommonMark only, so a pipe table would be sent as
 // literal text. Every converter for compose must come from here, with callers
 // adding only their own options: a second hand-built converter is how GFM went
-// missing on the signature-marker path.
+// missing on the signature-marker path. Raw HTML is sent as text (see
+// rawHTMLAsText).
 func NewMarkdown(opts ...goldmark.Option) goldmark.Markdown {
-	return goldmark.New(append([]goldmark.Option{goldmark.WithExtensions(extension.GFM)}, opts...)...)
+	base := []goldmark.Option{
+		goldmark.WithExtensions(extension.GFM),
+		// A lower number than goldmark's HTML renderer (1000) takes precedence.
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(rawHTMLAsText{}, 500))),
+	}
+	return goldmark.New(append(base, opts...)...)
 }
 
 var markdownConverter = NewMarkdown()

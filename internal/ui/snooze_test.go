@@ -115,6 +115,15 @@ func TestSnoozePresets(t *testing.T) {
 	}
 }
 
+func TestSnoozeLaterTodayInHalfHourZone(t *testing.T) {
+	india := mustLoc(t, "Asia/Kolkata")
+	now := time.Date(2026, 9, 23, 17, 15, 0, 0, india)
+	want := time.Date(2026, 9, 23, 21, 0, 0, 0, india)
+	if got := presetMap(now)["Later today"]; !got.Equal(want) {
+		t.Fatalf("later today at %v = %v, want %v", now, got, want)
+	}
+}
+
 func TestParseCustomSnooze(t *testing.T) {
 	ny := mustLoc(t, "America/New_York")
 	now := time.Date(2026, 9, 23, 14, 0, 0, 0, ny)

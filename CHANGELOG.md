@@ -96,6 +96,13 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Text in angle brackets, such as `<name>`, is no longer missing from the HTML
+  version of sent mail. HTML typed or quoted in a message is sent as text.
+- Long paragraphs no longer produce lines over SMTP's length limit, which some
+  servers reject or re-wrap. Message text is now sent quoted-printable.
+- Plugins load on Windows. Every plugin was rejected as "not executable".
+- Snooze "Later today" wakes on the hour after 5:00 PM in half-hour time zones,
+  such as India, instead of at half past.
 - Replies and inline forwards preserve nested quotes from HTML emails without
   copying terminal quote bars into the outgoing message.
 - Scrolling a message containing keycap emoji (such as 1️⃣) no longer breaks the
