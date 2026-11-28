@@ -163,6 +163,12 @@ func (m *Model) renderMessagesPane() string {
 			switch {
 			case m.initialLoading:
 				rows = append(rows, msgRead.Render("  "+m.spinner.View()+" Loading messages…"))
+			case m.searchMode && m.serverSearchCancel != nil:
+				rows = append(rows, msgRead.Render("  Searching servers…"))
+			case m.searchMode && m.searchPending:
+				rows = append(rows, msgRead.Render("  Searching mail…"))
+			case m.searchMode && m.searchQuery == "":
+				rows = append(rows, msgRead.Render("  Type to search cached mail"))
 			case m.searchMode:
 				rows = append(rows, msgRead.Render("  no results"))
 			case m.selectedNeedsYou():

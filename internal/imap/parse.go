@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/textproto"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -709,28 +710,50 @@ func meaningfulBodyText(s string) bool {
 // fetches at most limit of them. The server does the matching (IMAP TEXT search), so it covers the
 // whole mailbox and not only what the client has already downloaded.
 func (c *Client) SearchText(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, error) {
+	messages, _, err := c.SearchTextWithValidity(ctx, mailboxName, text, limit)
+	return messages, err
+}
+
+// SearchTextWithValidity also returns the UID epoch of the fetched messages so
+// callers can verify the epoch before storing results in a local cache.
+func (c *Client) SearchTextWithValidity(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, uint32, error) {
 	if c.conn == nil {
-		return nil, fmt.Errorf("not connected")
+		return nil, 0, fmt.Errorf("not connected")
 	}
 	if strings.TrimSpace(text) == "" || limit <= 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	defer c.applyDeadline(ctx)()
+	// IMAP can reset transport deadlines between responses. Close this pooled
+	// connection on cancellation so a stalled server cannot hold up mail sync.
+	interrupted := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		c.interrupt()
+		close(interrupted)
+	})
+	defer func() {
+		if !stop() {
+			<-interrupted
+		}
+	}()
 
-	if err := c.selectForUIDRead(ctx, mailboxName); err != nil {
-		return nil, err
+	validity, err := c.selectReadUIDValidity(ctx, mailboxName)
+	if err != nil {
+		return nil, 0, err
 	}
 	data, err := c.conn.UIDSearch(&imap.SearchCriteria{Text: []string{text}}, nil).Wait()
 	if err != nil {
-		return nil, fmt.Errorf("uid search: %w", err)
+		return nil, 0, fmt.Errorf("uid search: %w", err)
 	}
 	uids := data.AllUIDs()
 	if len(uids) == 0 {
-		return nil, nil
+		return nil, validity, nil
+	}
+	if slices.Contains(uids, 0) {
+		return nil, 0, fmt.Errorf("uid search returned a zero UID")
 	}
 	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
-	if len(uids) > limit {
-		uids = uids[:limit]
-	}
-	return c.fetchNumSet(imap.UIDSetNum(uids...))
+	messages, err := c.fetchNumSet(imap.UIDSetNum(uids[:min(len(uids), limit)]...))
+	sort.Slice(messages, func(i, j int) bool { return messages[i].UID > messages[j].UID })
+	return messages, validity, err
 }

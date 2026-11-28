@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/allisonhere/tidemail/internal/smtp"
 )
 
 const (
@@ -161,9 +163,9 @@ func (db *DB) EditOutbox(id int64) (Draft, error) {
 		return Draft{}, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	var payload []byte
+	var payload, message []byte
 	var state string
-	if err := tx.QueryRow(`SELECT draft_json, state FROM outbox WHERE id=?`, id).Scan(&payload, &state); err != nil {
+	if err := tx.QueryRow(`SELECT draft_json, message_json, state FROM outbox WHERE id=?`, id).Scan(&payload, &message, &state); err != nil {
 		return Draft{}, err
 	}
 	if state == OutboxSending || state == OutboxSent {
@@ -172,6 +174,14 @@ func (db *DB) EditOutbox(id int64) (Draft, error) {
 	var draft Draft
 	if err := json.Unmarshal(payload, &draft); err != nil {
 		return Draft{}, fmt.Errorf("read outbox draft: %w", err)
+	}
+	// Older queued drafts omitted the flags. Preserve any protection that
+	// can be inferred from the queued MIME before removing the outbox row.
+	var outgoing struct{ Protected *smtp.Protection }
+	if err := json.Unmarshal(message, &outgoing); err == nil {
+		sign, encrypt := outgoing.Protected.Flags()
+		draft.PGPSign = draft.PGPSign || sign
+		draft.PGPEncrypt = draft.PGPEncrypt || encrypt
 	}
 	if draft.ID != 0 {
 		var found int

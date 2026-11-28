@@ -429,6 +429,14 @@ func (db *DB) migrate() error {
 		return err
 	}
 	db.Exec(`ALTER TABLE drafts ADD COLUMN sender_from TEXT NOT NULL DEFAULT ''`) //nolint:errcheck
+	for _, column := range []string{"pgp_sign", "pgp_encrypt"} {
+		if err := db.ensureIntegerColumn("drafts", column); err != nil {
+			return err
+		}
+	}
+	if err := db.ensureIntegerColumn("messages", "search_only"); err != nil {
+		return err
+	}
 	if err := db.migrateMessageFTS(); err != nil {
 		return err
 	}
@@ -523,6 +531,25 @@ func (db *DB) migrateContactMetadataColumns() error {
 
 func (db *DB) migrateDraftsBCC() error {
 	db.Exec(`ALTER TABLE drafts ADD COLUMN bcc_addr TEXT NOT NULL DEFAULT ''`) //nolint:errcheck
+	return nil
+}
+
+// ensureIntegerColumn takes table and column identifiers from the schema code.
+func (db *DB) ensureIntegerColumn(table, column string) error {
+	var exists bool
+	query := `SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = ?)`
+	if err := db.QueryRow(query, table, column).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` INTEGER NOT NULL DEFAULT 0`); err != nil {
+		// Another process can open the same cache and add the column first.
+		if checkErr := db.QueryRow(query, table, column).Scan(&exists); checkErr != nil || !exists {
+			return fmt.Errorf("add %s.%s: %w", table, column, err)
+		}
+	}
 	return nil
 }
 

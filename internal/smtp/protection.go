@@ -16,12 +16,21 @@ import (
 type Protection struct {
 	// Encrypted is the ASCII-armored PGP message (signed inside when the user
 	// also asked to sign).
-	Encrypted []byte `json:"encrypted,omitempty"`
+	Encrypted    []byte `json:"encrypted,omitempty"`
+	SignedInside bool   `json:"signed_inside,omitempty"`
 	// Entity is the signed MIME entity, byte for byte, without its final line
 	// break (which belongs to the boundary that follows it).
 	Entity    []byte `json:"entity,omitempty"`
 	Signature []byte `json:"signature,omitempty"`
 	MicAlg    string `json:"micalg,omitempty"`
+}
+
+// Flags recovers the requested protection for editing an outbox item.
+func (p *Protection) Flags() (sign, encrypt bool) {
+	if p == nil {
+		return false, false
+	}
+	return len(p.Signature) > 0 || p.SignedInside, len(p.Encrypted) > 0
 }
 
 // boundary is derived from the content so every build of the same message

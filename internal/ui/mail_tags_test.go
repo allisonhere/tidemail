@@ -342,6 +342,7 @@ func TestMailTagUIAndSyncRoundTrip(t *testing.T) {
 
 func TestMailTagStaleEmptySearchCannotHideNewMatches(t *testing.T) {
 	m, _, message := mailTagTestModel(t)
+	m.searchMode = true
 	m.searchQuery = "#important"
 	m.searchInput.SetValue(m.searchQuery)
 	m.mailTags.searchVersion = 1

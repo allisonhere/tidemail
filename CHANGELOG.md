@@ -6,17 +6,10 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
-### Changed
-
-- The bottom status bar's action hints are clickable when Mouse support is on.
-  Clicking a hint presses its displayed shortcut, including uppercase keys;
-  plain status text and navigation hints remain inert.
-- Opt-in mouse support now works in dialogs: click footer actions, select and
-  open list rows, scroll lists and Help, and focus Settings, account, contact,
-  classification, schedule, and Compose controls. Clicks outside a dialog do
-  not dismiss it.
-
 ### Added
+
+- Press `Ctrl+G` in mail search to find and cache uncached matches on IMAP
+  servers. The status bar reports partial results and folder limits.
 
 - `mailboxes list` reports `server_count`, the number of messages the server
   held when a TUI sync last listed that folder, and `server_count_at`, when it
@@ -76,6 +69,13 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- The bottom status bar's action hints are clickable when Mouse support is on.
+  Clicking a hint presses its displayed shortcut, including uppercase keys;
+  plain status text and navigation hints remain inert.
+- Opt-in mouse support now works in dialogs: click footer actions, select and
+  open list rows, scroll lists and Help, and focus Settings, account, contact,
+  classification, schedule, and Compose controls. Clicks outside a dialog do
+  not dismiss it.
 - The People view's `A` key (Advanced CRM) now launches the `tidecontacts`
   installed on your `$PATH`, so the version you installed is the one that runs.
   The copy in the plugin directory is used only when none is installed.
@@ -96,6 +96,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Drafts preserve the selected From alias and PGP settings. Closing a draft
+  containing only a Bcc recipient offers to save it. Editing signed-and-encrypted
+  Outbox mail restores both toggles when the queued record has both settings.
+- Compose footer actions accept clicks. The status bar remains visible in short
+  terminals and shows search controls while a query is being edited.
+- Mail search shows progress until the current query completes.
 - Text in angle brackets, such as `<name>`, is no longer missing from the HTML
   version of sent mail. HTML typed or quoted in a message is sent as text.
 - Long paragraphs no longer produce lines over SMTP's length limit, which some
@@ -110,6 +116,12 @@ All notable changes to TideMail are documented in this file.
 - A dialog opened over a message containing emoji (such as ☀️ or ▶️) no longer
   draws with a ragged, shifted border. An emoji cut in half by the dialog's
   edge is now drawn as a blank cell instead of moving the rest of the row.
+- Accounts on servers that ignore a login sent before their greeting, such as
+  QQ Mail, can now connect. They previously failed with `unexpected EOF`.
+  Thanks to @east4ming.
+- Folders sync on NetEase accounts (163.com, 126.com, yeah.net), which refused
+  every folder with `Unsafe Login`. TideMail now identifies itself to IMAP
+  servers that support the `ID` command. Thanks to @east4ming.
 
 ## v1.10.2
 

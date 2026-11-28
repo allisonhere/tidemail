@@ -438,12 +438,16 @@ func composeToggleHint(key, label string, on bool, chrome managerChrome) string 
 		fg = chrome.accent
 	}
 	glyph := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(fg).Render(" " + chrome.softToggleGlyph(on))
-	return composeKeyHint(key, label, chrome) + glyph
+	return markHintPairs(renderComposeKeyHint(key, label, chrome)+glyph, key)
+}
+
+func composeKeyHint(key, label string, chrome managerChrome) string {
+	return markHintPairs(renderComposeKeyHint(key, label, chrome), key)
 }
 
 // Only the key gets a pill; the action remains ordinary text beside it.
 // Reuse the same rounded caps as message tags, with a plain-terminal fallback.
-func composeKeyHint(key, label string, chrome managerChrome) string {
+func renderComposeKeyHint(key, label string, chrome managerChrome) string {
 	base := lipgloss.NewStyle().Background(chrome.baseBg)
 	// Vim keys are case-sensitive (y is not Y), so single characters and ":"
 	// commands show exactly as typed; only named keys are capitalized.

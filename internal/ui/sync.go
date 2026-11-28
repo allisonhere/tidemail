@@ -273,14 +273,22 @@ func (m *Model) searchAllMessagesCmd(query string) tea.Cmd {
 	readVersion := m.readVersion
 	unreadFirst := m.cfg.Display.UnreadFirst
 	query = strings.TrimSpace(query)
-	tagVersion := m.mailTags.searchVersion
+	generation, tagVersion := m.searchGeneration, m.mailTags.searchVersion
+	matches := m.serverSearchMatches
+	if database == nil || m.serverSearchCancel != nil || query == "" {
+		return nil
+	}
 	return func() tea.Msg {
-		msgs, err := database.SearchAllMessages(query, unreadFirst)
-		if err != nil {
-			return MessagesLoadedMsg{ReadVersion: readVersion, Search: true, Query: query, MailTagVersion: tagVersion, Err: err}
+		result := MessagesLoadedMsg{ReadVersion: readVersion, Search: true, Query: query, SearchGeneration: generation, MailTagVersion: tagVersion}
+		if matches == nil {
+			result.Messages, result.Err = database.SearchAllMessages(query, unreadFirst)
+		} else {
+			result.Messages, result.Err = loadServerSearchMessages(database, matches, unreadFirst)
 		}
-		anns, overrides := loadMessageClassification(database, msgs)
-		return MessagesLoadedMsg{ReadVersion: readVersion, Search: true, Query: query, MailTagVersion: tagVersion, Messages: msgs, Annotations: anns, Overrides: overrides}
+		if result.Err == nil {
+			result.Annotations, result.Overrides = loadMessageClassification(database, result.Messages)
+		}
+		return result
 	}
 }
 
@@ -988,7 +996,7 @@ func (m *Model) syncMailboxCmdWithMode(mailboxID int64, manual, passive bool) te
 			// A cold mailbox has no floor to fetch from, so take the most
 			// recent page instead of everything since the epoch.
 			cold := false
-			if existing, countErr := database.CountMessages(mailboxID); countErr == nil && existing == 0 {
+			if oldest, oldestErr := database.OldestMessageUID(mailboxID); oldestErr == nil && oldest == 0 {
 				since = time.Time{}
 				cold = true
 			}

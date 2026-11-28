@@ -450,15 +450,20 @@ func WithUIDValidity(ctx context.Context, mailbox string, uidValidity uint32) co
 // expected UIDVALIDITY, if any, before a cached UID is used to fetch, so a
 // renumbered mailbox is never read as if the old UIDs still applied.
 func (c *Client) selectForUIDRead(ctx context.Context, mailboxName string) error {
+	_, err := c.selectReadUIDValidity(ctx, mailboxName)
+	return err
+}
+
+func (c *Client) selectReadUIDValidity(ctx context.Context, mailboxName string) (uint32, error) {
 	selected, err := c.conn.Select(mailboxName, &imap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {
-		return fmt.Errorf("select %s: %w", mailboxName, err)
+		return 0, fmt.Errorf("select %s: %w", mailboxName, err)
 	}
 	if want, ok := ctx.Value(uidValidityKey{}).(uidValidityExpectation); ok &&
 		want.mailbox == mailboxName && want.value != 0 && selected.UIDValidity != want.value {
-		return ErrUIDValidityChanged
+		return 0, ErrUIDValidityChanged
 	}
-	return nil
+	return selected.UIDValidity, nil
 }
 
 // selectForUIDWrite selects mailbox read-write and enforces the context's

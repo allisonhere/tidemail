@@ -25,7 +25,8 @@ OpenBrowser,o,o,open explicitly selected or keyboard-focused visible link; mailt
 Unsubscribe,ctrl+u,ctrl+u,unsubscribe,content
 NextLink,"ctrl+n,alt+n",ctrl+n,next LINKS entry (scroll into view; ctrl+c copies full URL),content
 PrevLink,alt+p,alt+p,previous LINKS entry (scroll into view),content
-Search,/,/,search,main
+Search,/,/,search cached messages,main
+ServerSearch,ctrl+g,ctrl+g,search mail servers for the current query,search
 SearchHistoryUp,up,↑,previous history entry; on a typed query opens history filtered by it (while typing in search),search
 SearchHistoryDown,down,↓,next history entry; on a typed query opens history filtered by it (while typing in search),search
 SearchComplete,tab,tab,complete the search from history (while typing in search),search

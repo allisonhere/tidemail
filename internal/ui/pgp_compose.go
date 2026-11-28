@@ -135,7 +135,7 @@ func protectionFlags(messageJSON []byte) (sign, encrypt bool) {
 	if json.Unmarshal(messageJSON, &msg) != nil || msg.Protected == nil {
 		return false, false
 	}
-	return len(msg.Protected.Signature) > 0, len(msg.Protected.Encrypted) > 0
+	return msg.Protected.Flags()
 }
 
 func (c ComposeModel) withProtection(sign, encrypt bool) ComposeModel {
@@ -155,5 +155,5 @@ func pgpToggleLabel(name string, on bool) string {
 // it was sent with.
 func (m Model) composeRestored(draft db.Draft, messageJSON []byte) ComposeModel {
 	sign, encrypt := protectionFlags(messageJSON)
-	return NewComposeFromDraft(draft, m.cfg.Accounts, m.addressBook).withProtection(sign, encrypt)
+	return NewComposeFromDraft(draft, m.cfg.Accounts, m.addressBook).withProtection(sign || draft.PGPSign, encrypt || draft.PGPEncrypt)
 }

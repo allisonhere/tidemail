@@ -154,7 +154,7 @@ func (m *Model) viewCachedCompose() string {
 	})
 	c.panes, c.valid = main, true
 	status := c.statusStage.Get(m.composeStatusKey(key), func() string { return m.renderStatusBar() })
-	background := c.backgroundStage.Get(composeBackgroundKey{main, status}, func() string { return lipgloss.JoinVertical(lipgloss.Left, main, status) })
+	background := c.backgroundStage.Get(composeBackgroundKey{main, status}, func() string { return m.joinMainAndStatus(main, status) })
 	view := m.renderOverlay(background)
 	view = c.finish.View(view, m.width, m.height, m.styles.Theme.Bg)
 	if m.cfg.Display.Transparent {

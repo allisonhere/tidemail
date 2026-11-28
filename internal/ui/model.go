@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
@@ -183,24 +184,29 @@ type Model struct {
 	collapsedAccounts   map[int64]bool
 	collapsedSections   map[string]bool // key: "system:<id>" or "personal:<id>"
 
-	messages         []db.Message
-	filteredMessages []db.Message
-	messageThreads   []messageThread
-	messageRows      []messageRow
-	expandedMessages map[int64]bool
-	expansionView    conversationView
-	drafts           []db.Draft
-	messageCursor    int
-	listOffset       int
-	lastClickAt      time.Time // double-click detection (mouse)
-	lastClickPane    pane
-	lastClickIdx     int
-	ctxMenu          contextMenu // right-click menu, valid while overlay == overlayContextMenu
-	spellDict        spellDictState
-	grammarVP        viewport.Model // scrollable body of the grammar preview
-	searchQuery      string
-	searchMode       bool
-	searchEditing    bool
+	messages            []db.Message
+	filteredMessages    []db.Message
+	messageThreads      []messageThread
+	messageRows         []messageRow
+	expandedMessages    map[int64]bool
+	expansionView       conversationView
+	drafts              []db.Draft
+	messageCursor       int
+	listOffset          int
+	lastClickAt         time.Time // double-click detection (mouse)
+	lastClickPane       pane
+	lastClickIdx        int
+	ctxMenu             contextMenu // right-click menu, valid while overlay == overlayContextMenu
+	spellDict           spellDictState
+	grammarVP           viewport.Model // scrollable body of the grammar preview
+	searchQuery         string
+	searchMode          bool
+	searchEditing       bool
+	searchGeneration    uint64
+	searchPending       bool
+	serverSearchCancel  context.CancelFunc
+	serverSearchMatches []serverSearchMatch
+	serverSearchNote    string
 	// Search history (search_history.go): the entries shown under an empty or
 	// Up/Down-opened search box, the highlighted one (-1 = none), and whether a
 	// typed query has opened the list.
@@ -1058,7 +1064,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
+	case serverSearchDone:
+		return m.finishServerSearch(msg)
+
 	case MessagesLoadedMsg:
+		if msg.Search && (!m.searchMode || msg.Query != m.searchQuery || msg.SearchGeneration != m.searchGeneration) {
+			return m, nil
+		}
 		if msg.ReadVersion < m.readVersion {
 			cmd := m.reloadReadMessagesCmd(msg.ReadReloadIDs...)
 			return m, cmd
@@ -1071,12 +1083,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if msg.Search {
-			if strings.TrimSpace(m.searchQuery) != strings.TrimSpace(msg.Query) {
-				return m, nil
-			}
 			if msg.MailTagVersion != m.mailTags.searchVersion {
 				return m, m.searchAllMessagesCmd(m.searchQuery)
 			}
+			m.searchPending = false
 			if msg.Err != nil {
 				m.clearMessages()
 				m.setStatus(msg.Err.Error(), true)
@@ -2104,6 +2114,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.folderPrompt.active {
 		return m.handleFolderPromptKey(msg)
+	}
+	if m.searchMode && keyMatches(msg, m.keys.ServerSearch) {
+		return m.startServerSearch()
 	}
 	// Search mode editing intercept — capture typed characters for the query.
 	if m.searchMode && m.searchEditing {
@@ -4001,7 +4014,10 @@ func composeChanged(a, b ComposeModel) bool {
 	if a.toInput.Value() != b.toInput.Value() || a.ccInput.Value() != b.ccInput.Value() || a.bccInput.Value() != b.bccInput.Value() || a.subjectInput.Value() != b.subjectInput.Value() || a.bodyInput.Value() != b.bodyInput.Value() {
 		return true
 	}
-	if a.accountIndex != b.accountIndex || len(a.attachments) != len(b.attachments) {
+	if a.accountIndex != b.accountIndex || a.senderFrom != b.senderFrom || len(a.attachments) != len(b.attachments) {
+		return true
+	}
+	if a.pgpSign != b.pgpSign || a.pgpEncrypt != b.pgpEncrypt {
 		return true
 	}
 	for i := range a.attachments {
@@ -4058,7 +4074,7 @@ func (m Model) View() string {
 	}
 	right := lipgloss.JoinVertical(lipgloss.Left, messages, m.renderContentPane())
 	main := lipgloss.JoinHorizontal(lipgloss.Top, accounts, right)
-	view := lipgloss.JoinVertical(lipgloss.Left, main, m.renderStatusBar())
+	view := m.joinMainAndStatus(main, m.renderStatusBar())
 
 	if m.overlay != overlayNone {
 		view = m.renderOverlay(view)
@@ -4207,14 +4223,25 @@ func (m Model) statusBarKeyHintStrip() string {
 }
 
 func (m Model) statusBarContextHintStrip() string {
+	if m.searchMode {
+		hints := ""
+		if m.serverSearchAvailable() && m.serverSearchCancel == nil {
+			hints = m.keyHint(m.keys.ServerSearch) + " search servers  "
+		}
+		if m.searchEditing {
+			hints += "↑↓ history  tab complete  enter finish  esc exit"
+		} else {
+			hints += "/ edit  esc exit"
+		}
+		scope := m.statusBarJoin(m.statusBarInlineText(m.styles.StatusBar, m.searchScopeText()),
+			m.styles.StatusHint.Render(markHintText(hints)))
+		if !m.searchEditing {
+			return m.statusBarJoin(scope, m.statusBarKeyHintStrip())
+		}
+		return scope
+	}
 	if m.cfg.Display.ShowPaneHeaders {
 		return m.statusBarKeyHintStrip()
-	}
-	if m.searchMode && m.searchEditing {
-		return m.statusBarJoin(
-			m.statusBarInlineText(m.styles.StatusBar, "Search"),
-			m.styles.StatusHint.Render(markHintText("type search  ↑↓ history  tab complete  enter finish  esc exit")),
-		)
 	}
 	parts := []string{
 		m.statusBarInlineText(m.styles.StatusBar, m.focusedPaneTitle()),
@@ -4298,6 +4325,14 @@ func (m Model) currentContentLink() (string, bool) {
 
 func (m *Model) renderStatusBarMarked() string {
 	w := m.width
+	// Global shortcuts are captured as query text while the search box is active.
+	if m.searchMode && m.searchEditing {
+		hints := m.statusBarContextHintStrip()
+		if m.statusErr && m.statusMsg != "" {
+			hints = m.statusBarJoin(m.statusBarInlineText(m.styles.StatusError, m.statusMsg), hints)
+		}
+		return m.styles.StatusBar.Width(w).Render(m.statusLine(hints, ""))
+	}
 	updateInfoPart := m.statusUpdateInfoPart()
 	updateActionPart := m.statusUpdateActionPart()
 	linkPart := ""
@@ -4377,7 +4412,7 @@ func (m *Model) renderStatusBarMarked() string {
 		parts = append(parts, linkPart)
 	}
 
-	if m.cfg.Display.ShowPaneHeaders && len(m.mailboxes) > 0 {
+	if !m.searchMode && m.cfg.Display.ShowPaneHeaders && len(m.mailboxes) > 0 {
 		if m.selectedSnoozed() {
 			parts = append(parts, m.statusBarInlineText(sb, "Snoozed"))
 		} else if m.selectedWaiting() {
@@ -4686,6 +4721,9 @@ func (m *Model) clearMessages() {
 }
 
 func (m Model) exitSearchMode() (tea.Model, tea.Cmd) {
+	m.resetServerSearch()
+	m.searchGeneration++
+	m.searchPending = false
 	m.searchMode = false
 	m.searchEditing = false
 	m.searchQuery = ""
@@ -4703,7 +4741,15 @@ func (m Model) handleSearchCharacter(newValue string) (tea.Model, tea.Cmd) {
 	}
 	m.searchInput.SetValue(newValue)
 	m.searchInput.CursorEnd()
-	m.searchQuery = strings.TrimSpace(newValue)
+	query := strings.TrimSpace(newValue)
+	if query == m.searchQuery && m.serverSearchCancel == nil && m.serverSearchMatches == nil && m.serverSearchNote == "" {
+		return m, nil
+	}
+	m.resetServerSearch()
+	m.searchGeneration++
+	m.searchQuery = query
+	m.searchPending = query != ""
+	m.clearViewportMessage()
 	m.messageCursor = 0
 	m.listOffset = 0
 	m.messages = nil

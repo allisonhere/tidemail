@@ -61,7 +61,7 @@ func Protect(ctx context.Context, prepare Preparer, msg smtp.OutgoingMessage, si
 	out := msg
 	out.Body, out.HTMLBody, out.Attachments = "", "", nil
 	if encrypt {
-		out.Protected = &smtp.Protection{Encrypted: res.Encrypted}
+		out.Protected = &smtp.Protection{Encrypted: res.Encrypted, SignedInside: sign}
 	} else {
 		out.Protected = &smtp.Protection{Entity: entity, Signature: res.Signature, MicAlg: res.MicAlg}
 	}

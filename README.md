@@ -131,7 +131,7 @@ One inbox, 51 built-in themes in 23 families — Catppuccin, Tokyo Night, Rosé 
   In the reading pane, drag to select text and press **Ctrl+C** to copy it with
   displayed line breaks. This works with Focus Line enabled or disabled. Drag
   above or below the reader to autoscroll; release retains the highlight and
-  another click clears it. In dialogs, click footer hints to run their keys,
+  another click clears it. In dialogs, including Compose, click footer hints to run their keys,
   click list rows to select them (click again to choose), scroll lists with the
   wheel, and click fields in Settings, Accounts, Contacts, and Compose. Action
   hints on the bottom status bar are clickable too.
@@ -328,7 +328,10 @@ for uploads, with 30-second connection/authentication setup.
 
 ## Search, links, and attachments
 
-Global search stays active while you move through results. Limit a word to one
+Global search matches cached mail and stays active while you move through results.
+Press `Ctrl+G` in search to find uncached mail on your IMAP servers. Server
+search uses the query as text and fetches up to 25 matches per folder.
+Limit a word in cached search to one
 header with `from:`, `to:`, `cc:`, or `subject:` (`to:` covers Cc too, useful for
 a shared inbox), combine operators with free words and `#tags`, and quote a name
 with spaces. TideMail remembers your last 30 searches: an empty search box lists
@@ -514,7 +517,8 @@ A plugin with the `contacts_read` permission can serve as an external address bo
 | `G` | Go to folder: fuzzy-filter all folders and jump to one |
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle the IMAP star |
-| `/` | Search messages |
+| `/` | Search cached messages |
+| `Ctrl+G` in message search | Search mail servers for the current query |
 | `Ctrl+Z` | Cancel a send still in its delay, or undo a queued message action |
 | `O` | Open the Outbox |
 | `Ctrl+U` | Unsubscribe while reading; cycle sender while composing |

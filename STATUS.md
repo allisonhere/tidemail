@@ -171,9 +171,12 @@ Unreleased.
   Optional Tag icons use colored tag glyphs with an ASCII fallback. External changes refresh on sync;
   unsupported servers reject edits without claiming success. No profile import,
   offline queue, bulk tagging, or automatic AI assignment.
-- **Search**: full-text with `from:`/`to:`/`cc:`/`subject:` operators (`to:` also
+- **Search**: cached full-text with `from:`/`to:`/`cc:`/`subject:` operators (`to:` also
   covers Cc; a complete address matches exactly, not as a substring),
-  combinable with free words and `#tags`. Remembers the last 30 kept searches
+  combinable with free words and `#tags`. A loading state precedes results.
+  `Ctrl+G` in message search runs an IMAP text search across known selectable
+  folders except Drafts and caches up to 25 matches per folder. Search results
+  leave the backfill cursor intact. Remembers the last 30 kept searches
   (empty box lists them, `↑`/`↓` filters by what's typed, `Tab` completes,
   `Ctrl+D` forgets one). Unread-only filtering, command palette, desktop
   notifications; on Linux, a new-mail notification offers Mark Read,
@@ -225,7 +228,8 @@ Unreleased.
   account and contact fields, the schedule calendar, classification choices,
   and Compose fields are clickable. The wheel scrolls most dialog lists. A
   click outside a dialog does not dismiss it. Action hints on the bottom status
-  bar are clickable; navigation hints and plain status text are not.
+  bar and in the Compose footer are clickable. Search editing shows a
+  search-specific action bar, and short terminals reserve the status row.
 - **Update checker**: GitHub-releases check with checksum-verified self-update,
   user-local install fallback, and an in-app progress popup. `U` offers an
   update whatever way TideMail was installed: it installs in place where it can,
@@ -284,7 +288,9 @@ Custom provider).
   Parsed and rendered mail strips bare CR while preserving CRLF line boundaries.
   Mark-all-read updates server flags and durable badges. Incremental sync pages
   backlogs without advancing the watermark early. Draft persistence is serialized
-  with session/revision acknowledgments; close/send/discard await outstanding saves.
+  with session/revision acknowledgments. Close, send and discard await outstanding
+  saves. Drafts keep Bcc, the selected From alias, and PGP signing and encryption
+  settings. Editing queued PGP mail restores both settings.
   SMTP allows ten minutes for submission and 30 seconds for setup.
 
 Grammar checks can be canceled with Esc while retaining editable compose text.

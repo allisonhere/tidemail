@@ -3,8 +3,22 @@ package ui
 import (
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+// Reserve the bottom row before composing the frame. At small heights the
+// minimum pane sizes can otherwise push the status bar outside the frame.
+func (m Model) joinMainAndStatus(main, status string) string {
+	if m.mainHeight() <= 0 {
+		return status
+	}
+	if lipgloss.Height(main) != m.mainHeight() {
+		main = clampView(main, m.width, m.mainHeight(), m.styles.Theme.Bg)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, main, status)
+}
 
 // Clickable status bar. The bar's "key description" pairs ("s sync",
 // "ctrl+p command", "U update", the undo pill's "ctrl+z undo") are marked as
@@ -71,7 +85,7 @@ func (m Model) handleStatusBarClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 		key, ok := keyMsgForHint(token)
-		if !ok {
+		if !ok || (m.searchEditing && key.Type == tea.KeyRunes) {
 			break
 		}
 		return m.update(key)

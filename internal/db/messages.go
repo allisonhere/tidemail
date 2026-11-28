@@ -80,7 +80,7 @@ func (db *DB) CountMessages(mailboxID int64) (int64, error) {
 // cached yet — there is no history to page past until the first sync lands.
 func (db *DB) OldestMessageUID(mailboxID int64) (uint32, error) {
 	var uid sql.NullInt64
-	err := db.QueryRow(`SELECT MIN(uid) FROM messages WHERE mailbox_id = ?`, mailboxID).Scan(&uid)
+	err := db.QueryRow(`SELECT MIN(uid) FROM messages WHERE mailbox_id = ? AND search_only = 0`, mailboxID).Scan(&uid)
 	if err != nil {
 		return 0, err
 	}
@@ -291,6 +291,21 @@ func (db *DB) GetMessage(id int64) (Message, error) {
 }
 
 func (db *DB) UpsertMessage(m Message) error {
+	// One transaction: a failure part-way must not leave the row stored with
+	// its old attachments gone, because the known-UID filter would then never
+	// refetch it.
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if err := upsertMessageTx(tx, m); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func upsertMessageTx(tx *sql.Tx, m Message) error {
 	flagsJSON, _ := json.Marshal(m.Flags)
 	read := 0
 	if m.Read {
@@ -308,20 +323,13 @@ func (db *DB) UpsertMessage(m Message) error {
 	if m.Starred {
 		starred = 1
 	}
-	// One transaction: a failure part-way must not leave the row stored with
-	// its old attachments gone, because the known-UID filter would then never
-	// refetch it.
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	_, err = tx.Exec(`
+	_, err := tx.Exec(`
 		INSERT INTO messages
 			(mailbox_id, uid, message_id, in_reply_to, references_text, subject, from_addr, to_addr, cc_addr,
 			 reply_to, date, body_text, body_html, summary, flags, read, starred, has_attachment, headers, raw_headers)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(mailbox_id, uid) DO UPDATE SET
+			search_only     = 0,
 			message_id     = excluded.message_id,
 			in_reply_to    = excluded.in_reply_to,
 			references_text = excluded.references_text,
@@ -377,14 +385,18 @@ func (db *DB) UpsertMessage(m Message) error {
 		}
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 func (db *DB) MessageDeletedLocally(mailboxID int64, uid uint32, messageID string) (bool, error) {
+	return messageDeletedLocally(db, mailboxID, uid, messageID)
+}
+
+func messageDeletedLocally(q interface{ QueryRow(string, ...any) *sql.Row }, mailboxID int64, uid uint32, messageID string) (bool, error) {
 	var n int
 	messageID = strings.TrimSpace(messageID)
 	if messageID != "" {
-		err := db.QueryRow(`
+		err := q.QueryRow(`
 			SELECT COUNT(1)
 			FROM deleted_messages
 			WHERE mailbox_id = ?
@@ -393,7 +405,7 @@ func (db *DB) MessageDeletedLocally(mailboxID int64, uid uint32, messageID strin
 			mailboxID, messageID).Scan(&n)
 		return n > 0, err
 	}
-	err := db.QueryRow(`
+	err := q.QueryRow(`
 		SELECT COUNT(1)
 		FROM deleted_messages
 		WHERE mailbox_id = ?
@@ -412,10 +424,11 @@ func (db *DB) PruneDeletedMessageTombstones() error {
 
 // MessageExists reports whether a message with the given mailbox/uid is already
 // stored. Used to distinguish genuinely-new mail from re-fetches: IMAP SINCE is
-// date-granular, so a poll re-downloads messages we already hold.
+// date-granular, so a poll re-downloads messages we already hold. A row that
+// only server search has cached doesn't count: sync hasn't seen it yet.
 func (db *DB) MessageExists(mailboxID int64, uid uint32) (bool, error) {
 	var n int
-	err := db.QueryRow(`SELECT COUNT(1) FROM messages WHERE mailbox_id = ? AND uid = ?`, mailboxID, uid).Scan(&n)
+	err := db.QueryRow(`SELECT COUNT(1) FROM messages WHERE mailbox_id = ? AND uid = ? AND search_only = 0`, mailboxID, uid).Scan(&n)
 	return n > 0, err
 }
 
@@ -817,7 +830,7 @@ func (db *DB) EvictMessage(id int64) error {
 // KnownMessageUIDs includes tombstones so incremental pages can advance past
 // intentionally deleted messages without downloading them on every page.
 func (db *DB) KnownMessageUIDs(mailboxID int64) (map[uint32]bool, error) {
-	rows, err := db.Query(`SELECT uid FROM messages WHERE mailbox_id = ? UNION SELECT uid FROM deleted_messages WHERE mailbox_id = ?`, mailboxID, mailboxID)
+	rows, err := db.Query(`SELECT uid FROM messages WHERE mailbox_id = ? AND search_only = 0 UNION SELECT uid FROM deleted_messages WHERE mailbox_id = ?`, mailboxID, mailboxID)
 	if err != nil {
 		return nil, err
 	}

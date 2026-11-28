@@ -34,6 +34,7 @@ type KeyMap struct {
 	NextLink        key.Binding
 	PrevLink        key.Binding
 	Search          key.Binding
+	ServerSearch    key.Binding
 	UnreadOnly      key.Binding
 	StarredFirst    key.Binding
 	ToggleThreads   key.Binding
@@ -148,6 +149,7 @@ var DefaultKeys = KeyMap{
 	NextLink:      key.NewBinding(key.WithKeys("ctrl+n", "alt+n"), key.WithHelp("ctrl+n", "next link")),
 	PrevLink:      key.NewBinding(key.WithKeys("alt+p"), key.WithHelp("alt+p", "prev link")),
 	Search:        key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
+	ServerSearch:  key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "search servers")),
 	UnreadOnly:    key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "toggle unread only")),
 	StarredFirst:  key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "starred first")),
 	ToggleThreads: key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "threads")),

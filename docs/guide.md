@@ -214,9 +214,19 @@ account read on the server, including messages not yet cached. Local state and
 unread badges update after confirmation. Failed mailboxes retain their local state.
 
 Press `/` to search, `u` to show unread mail, and `t` to place starred messages
-first. Search covers subject, sender, recipients, and message body across every
-account and folder, and matches as you type.
-Saving Settings refreshes the results for an open search.
+first. As you type, TideMail searches the subjects, senders, recipients, and
+bodies of cached mail across all accounts and folders. Saving Settings refreshes
+the results for an open search.
+
+For older mail that has yet to download, press `Ctrl+G` or click **Search servers**
+while a query is open. You can also run **Search mail servers for the current
+query** from the command palette after pressing Enter. TideMail sends the query
+as text to each connected account's known mail folders, skipping Drafts. Server
+matching depends on the provider and treats local operators like `#tags` and
+`from:` as text. It downloads up to 25 of the newest matches per folder without
+marking them read. The status bar reports folders that could not be searched or
+reached the limit. Editing the query resumes cached search. Esc exits and
+cancels an in-progress search.
 
 Limit a word to one header with an operator: `from:`, `to:`, `cc:`, or
 `subject:`. `to:work@example.com` finds mail addressed to that address in either
@@ -749,7 +759,8 @@ other recipients in Cc, leaving out your own addresses. Recipient names, includi
 Chinese and other non-ASCII names, stay readable in replies; names containing
 commas are quoted to keep the address valid. Recipient lines too long for
 the field scroll sideways as you type or move the cursor. TideMail
-saves your work to the sending account's Drafts folder as you type. Open Drafts
+saves your work to the sending account's Drafts folder as you type, including Bcc,
+the selected From alias, and the PGP settings. Open Drafts
 and press `Enter` to continue writing, or `d` to delete a draft. The preview pane
 shows the first 64 KB of a very large draft and notes how much is hidden.
 Drafts do not support archive, move, read/star toggles, or message selection.
@@ -1457,6 +1468,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `X` | In Needs You: dismiss the message; in Waiting on Them: stop waiting (mail and tags untouched) |
 | `Z` | Snooze from Needs You / Waiting on Them (local only); in Snoozed: unsnooze |
 | `Ctrl+Z` | Cancel a send still in its delay; in Needs You or Waiting on Them, undo the latest dismiss or stop; otherwise undo the latest pending delete, archive, or move |
+| `Ctrl+G` in message search | Search the mail servers for the current query |
 | `O` | Open the Outbox |
 | `o` or `Enter` | Open an explicitly selected LINKS entry or a visible link deliberately focused with the keyboard |
 | `Ctrl+U` | Unsubscribe from the mailing list for the open message |
@@ -1527,8 +1539,8 @@ claim them). Each press shows `PGP encrypt: on` (or `sign`, or `off`) on the
 footer's state line; turning encryption on adds a reminder that the subject is
 not encrypted. The `⌥S Sign` and `⌥E Encrypt` toggles at the right of that line
 show `●` when on and `○` when off, and stay visible beside long messages. If you see no message, the
-key never reached TideMail; use the palette instead. They are per message and
-start off. When you press send, the plugin signs or encrypts first (your
+key never reached TideMail; use the palette instead. They start off for new
+messages and are restored when you reopen a saved draft. When you press send, the plugin signs or encrypts first (your
 passphrase prompt may appear then), and only then is the message queued, so
 the Outbox, retries and the copy in your Sent folder all hold the protected
 form. **If anything goes wrong, nothing is sent**: a recipient you have no key
@@ -1665,7 +1677,8 @@ click-drag text selection and copy keep working untouched. Turn it on to use:
 
 Dialogs take mouse input too:
 
-- Click a footer hint such as `y/enter sync` or `esc cancel` to press its key.
+- Click a footer hint such as `y/enter sync`, `esc cancel`, or Compose's
+  `Alt+M Maximize` to press its key.
   Click a list row to select it; click it again quickly to choose it. The wheel
   moves three rows in most lists, including Go to folder, Move to, Schedule send, Outbox,
   plugin lists, and TideContacts. Help categories are clickable, and the wheel
@@ -1681,8 +1694,8 @@ Dialogs take mouse input too:
 
 The bottom **status bar** accepts clicks on action hints such as `? help`,
 `S settings`, `U update`, and `ctrl+z undo`. Clicking one presses its displayed
-key, including uppercase letters. The focused pane's action hints work the
-same way. Navigation hints such as `↑/↓ move` and ordinary status text do not
+key, including uppercase letters. While editing a search, the status bar shows
+search actions. The focused pane's status-bar action hints work the same way. Navigation hints such as `↑/↓ move` and ordinary status text do not
 act on clicks.
 
 Turning mouse support on trades away your terminal's native click-drag text

@@ -31,7 +31,7 @@ func keyMsgForHint(token string) (tea.KeyMsg, bool) {
 	if strings.ContainsAny(token, "↑↓←→‹›") || token == "" {
 		return tea.KeyMsg{}, false
 	}
-	lower := strings.ToLower(token)
+	lower := strings.Replace(strings.ToLower(token), "⌥", "alt+", 1)
 	switch lower {
 	case "esc":
 		return tea.KeyMsg{Type: tea.KeyEsc}, true
@@ -49,6 +49,18 @@ func keyMsgForHint(token string) (tea.KeyMsg, bool) {
 		return tea.KeyMsg{Type: tea.KeyBackspace}, true
 	case "pgup", "pgdown", "home", "end", "j", "k", "h", "l":
 		return tea.KeyMsg{}, false // navigation, not an action
+	}
+	if n, err := strconv.Atoi(strings.TrimPrefix(lower, "f")); strings.HasPrefix(lower, "f") && err == nil && n >= 1 && n <= 19 {
+		return tea.KeyMsg{Type: tea.KeyF1 + tea.KeyType(n-1)}, true
+	}
+	if strings.HasPrefix(lower, "alt+") {
+		_, char, ascii := strings.Cut(token, "+")
+		if !ascii {
+			char = strings.TrimPrefix(token, "⌥")
+		}
+		if r := []rune(char); len(r) == 1 {
+			return tea.KeyMsg{Type: tea.KeyRunes, Runes: r, Alt: true}, true
+		}
 	}
 	if rest, ok := strings.CutPrefix(lower, "^"); ok {
 		lower = "ctrl+" + rest

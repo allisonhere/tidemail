@@ -112,6 +112,9 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "settings", label: "Open settings", enabled: true},
 		{id: "support", label: "Support Tidemail", enabled: true},
 	}
+	if m.serverSearchAvailable() && m.serverSearchCancel == nil {
+		items = append(items, commandItem{id: "search-servers", label: "Search mail servers for the current query", enabled: true})
+	}
 	items = append(items, m.needsYouCommandItems()...)
 	items = append(items, m.waitingCommandItems()...)
 	items = append(items, m.snoozeCommandItems()...)
@@ -275,6 +278,8 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		m.overlay = overlayAccountManager
 		m.accountManager = m.newAccountManager()
 		return m, nil
+	case "search-servers":
+		return m.startServerSearch()
 	case "clear-search-history":
 		m.clearSearchHistory()
 		m.setStatus("search history cleared", false)

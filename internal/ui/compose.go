@@ -243,6 +243,7 @@ func NewComposeFromDraft(draft db.Draft, accounts []config.AccountConfig, addres
 	c.draftID = draft.ID
 	c.accountIndex = draft.AccountIndex
 	c.senderFrom = draft.SenderFrom
+	c.pgpSign, c.pgpEncrypt = draft.PGPSign, draft.PGPEncrypt
 	if c.senderFrom != "" {
 		found := false
 		for _, choice := range c.senderChoices() {
@@ -1263,6 +1264,7 @@ func hasComposeBodyContent(body string) bool {
 func (c ComposeModel) hasContent() bool {
 	return strings.TrimSpace(c.toInput.Value()) != "" ||
 		strings.TrimSpace(c.ccInput.Value()) != "" ||
+		strings.TrimSpace(c.bccInput.Value()) != "" ||
 		strings.TrimSpace(c.subjectInput.Value()) != "" ||
 		hasComposeBodyContent(c.bodyInput.Value()) ||
 		len(c.attachments) > 0
@@ -1277,6 +1279,8 @@ func (c ComposeModel) toDraftRecord() db.Draft {
 		AccountUser:     account.User,
 		AccountIndex:    c.accountIndex,
 		SenderFrom:      c.senderFrom,
+		PGPSign:         c.pgpSign,
+		PGPEncrypt:      c.pgpEncrypt,
 		To:              strings.TrimSpace(c.toInput.Value()),
 		CC:              strings.TrimSpace(c.ccInput.Value()),
 		BCC:             strings.TrimSpace(c.bccInput.Value()),
