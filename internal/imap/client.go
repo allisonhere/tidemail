@@ -116,7 +116,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		c.netConn = nil
 		return fmt.Errorf("login: %w", loginErr)
 	}
-	if err := announceID(client); err != nil {
+	if err := announceID(ctx, client, conn); err != nil {
 		client.Close()
 		c.netConn = nil
 		return fmt.Errorf("id: %w", err)
@@ -125,16 +125,48 @@ func (c *Client) Connect(ctx context.Context) error {
 	return nil
 }
 
+// idTimeout caps the ID exchange for callers whose context allows longer, or
+// has no deadline at all.
+const idTimeout = 30 * time.Second
+
 // announceID introduces the client to servers that refuse to serve anonymous
 // ones. NetEase (163.com, 126.com, yeah.net) accepts LOGIN and then answers
 // every mailbox command with "NO ... Unsafe Login. Please contact
 // kefu@188.com for help" until the client has sent the RFC 2971 ID command, so
 // without this a 163 account connects and then fails to select any mailbox.
 //
-// The capability set is fetched explicitly: Coremail's greeting carries none,
-// and only servers that advertise ID can be sent the command — the rest would
-// answer BAD and fail the login for nothing.
-func announceID(client *imapclient.Client) error {
+// The exchange closes conn when ctx expires. A socket deadline isn't enough:
+// go-imap resets the read deadline after every response, so a server that went
+// quiet after one would leave the next read blocked forever.
+func announceID(ctx context.Context, client *imapclient.Client, conn net.Conn) error {
+	ctx, cancel := context.WithTimeout(ctx, idTimeout)
+	defer cancel()
+	// Close the raw TCP socket under TLS, so nothing waits on a close_notify
+	// write to a stalled server.
+	if tc, ok := conn.(*tls.Conn); ok {
+		conn = tc.NetConn()
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() }) //nolint:errcheck
+
+	err := sendID(client)
+	if !stop() {
+		// The context expired, so the socket is closed even if the exchange
+		// just managed to finish.
+		return ctx.Err()
+	}
+	// A NO or BAD reply leaves the login intact; only a broken connection makes
+	// it unusable.
+	var rejected *imap.Error
+	if errors.As(err, &rejected) {
+		return nil
+	}
+	return err
+}
+
+// sendID sends the ID command if the server advertises it; the rest would
+// answer BAD. The capability set is fetched explicitly because Coremail's
+// greeting carries none.
+func sendID(client *imapclient.Client) error {
 	caps, err := client.Capability().Wait()
 	if err != nil {
 		return fmt.Errorf("capability: %w", err)
@@ -142,10 +174,8 @@ func announceID(client *imapclient.Client) error {
 	if !caps.Has(imap.CapID) {
 		return nil
 	}
-	if _, err := client.ID(&imap.IDData{Name: "TideMail"}).Wait(); err != nil {
-		return err
-	}
-	return nil
+	_, err = client.ID(&imap.IDData{Name: "TideMail"}).Wait()
+	return err
 }
 
 // oauthAccessToken returns a fresh XOAUTH2 access token for an OAuth account, or

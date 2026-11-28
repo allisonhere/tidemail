@@ -3,6 +3,7 @@ package imap
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -95,6 +96,101 @@ func TestConnectAnnouncesIDOnlyWhenAdvertised(t *testing.T) {
 				if tc.wantID {
 					t.Fatal("no ID command reached a server that advertises ID")
 				}
+			}
+		})
+	}
+}
+
+// startIDStallServer accepts LOGIN and then treats the silent command as a
+// stalled server would, by never answering it. Any command named in reject is
+// answered NO.
+func startIDStallServer(t *testing.T, silent, reject string) int {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() }) //nolint:errcheck
+
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close() //nolint:errcheck
+		if _, err := fmt.Fprint(conn, "* OK [CAPABILITY IMAP4rev1 ID] test server ready\r\n"); err != nil {
+			return
+		}
+		scanner := bufio.NewScanner(conn)
+		for scanner.Scan() {
+			fields := strings.Fields(scanner.Text())
+			if len(fields) < 2 {
+				continue
+			}
+			tag, command := fields[0], strings.ToUpper(fields[1])
+			switch command {
+			case silent:
+			case reject:
+				fmt.Fprintf(conn, "%s NO not allowed\r\n", tag) //nolint:errcheck
+			case "CAPABILITY":
+				fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 ID\r\n%s OK CAPABILITY done\r\n", tag) //nolint:errcheck
+			default:
+				fmt.Fprintf(conn, "%s OK done\r\n", tag) //nolint:errcheck
+			}
+		}
+	}()
+
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+func idTestClient(port int) *Client {
+	return New(config.AccountConfig{
+		IMAPHost: "127.0.0.1",
+		IMAPPort: port,
+		User:     "testuser",
+		Password: "testpass",
+	})
+}
+
+// TestConnectIDHonorsContext covers a server that accepts LOGIN and then goes
+// quiet: Connect must give up with the context, not block the account forever.
+func TestConnectIDHonorsContext(t *testing.T) {
+	for _, silent := range []string{"CAPABILITY", "ID"} {
+		t.Run("silent on "+silent, func(t *testing.T) {
+			client := idTestClient(startIDStallServer(t, silent, ""))
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+
+			done := make(chan error, 1)
+			go func() { done <- client.Connect(ctx) }()
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("Connect error = %v, want context deadline exceeded", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("Connect ignored its context deadline")
+			}
+		})
+	}
+}
+
+// TestConnectSurvivesRejectedID checks that a server refusing the introduction
+// does not undo a successful login.
+func TestConnectSurvivesRejectedID(t *testing.T) {
+	for _, reject := range []string{"CAPABILITY", "ID"} {
+		t.Run("rejects "+reject, func(t *testing.T) {
+			client := idTestClient(startIDStallServer(t, "", reject))
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if err := client.Connect(ctx); err != nil {
+				t.Fatalf("Connect failed: %v", err)
+			}
+			defer client.Close() //nolint:errcheck
+			if err := client.Noop(ctx); err != nil {
+				t.Fatalf("connection unusable after rejected %s: %v", reject, err)
 			}
 		})
 	}
