@@ -27,7 +27,8 @@ never publish a PKGBUILD that cannot build.
 
 ## Publishing
 
-Use `./deploy.sh` → **AUR → Publish tidemail-bin**. It:
+Use `./deploy.sh` → **Publish AUR** (**Release** also offers it as its last
+step). It:
 
 1. Confirms the GitHub release has both Linux tarballs and `SHA256SUMS`.
 2. Reads the checksums from that published `SHA256SUMS`. **Checksums must come
@@ -58,8 +59,8 @@ Host aur.archlinux.org
   IdentityFile ~/.ssh/id_ed25519
 ```
 
-`./deploy.sh` shows `aur ✓ <username>` in its status bar once the key is
-accepted, and **AUR → AUR setup help** prints these steps with your key.
+`./deploy.sh` warns on its menu while the key is rejected. **Check** confirms
+an accepted key, or prints these steps with your key.
 
 ## Rendering by hand
 

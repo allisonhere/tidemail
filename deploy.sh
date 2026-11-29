@@ -2,7 +2,7 @@
 #
 # Tide release console — one script for every Tide app.
 #
-# A full-screen TUI for cutting a release: version bump, release notes,
+# A small TUI for cutting a release: version bump, release notes,
 # verification, the GitHub release, and publishing the -bin package to the AUR.
 #
 # This file is identical in every Tide repository. What differs between the
@@ -15,7 +15,7 @@
 # redraw, not exit mid-frame. Every step reports its own status instead.
 set -uo pipefail
 
-DEPLOY_SCRIPT_VERSION="2.3.0"
+DEPLOY_SCRIPT_VERSION="3.0.0"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$PROJECT_DIR/$(basename "${BASH_SOURCE[0]}")"
@@ -26,7 +26,7 @@ CONF_FILE="$PROJECT_DIR/deploy.conf"
 # Defaults first; deploy.conf overrides them. See the comments in any
 # repository's deploy.conf for what each one means.
 
-APP_NAME=""            # shown in the banner: "TideSMS"
+APP_NAME=""            # shown in the title: "TideSMS"
 BINARY_NAME=""         # the main binary, and the prefix of every release asset
 REPO=""                # owner/name on GitHub
 AUR_PKGNAME=""         # usually "$BINARY_NAME-bin"
@@ -49,9 +49,7 @@ RELEASE_NOTES="auto"
 # hashed at the tag and passed to render-pkgbuild.sh as --sha256-<name>.
 AUR_TAG_FILES=()
 BUILD_NOTE=""          # a line shown by the local build, if the app needs one
-APP_GLYPH="≋"
-ACCENT_RGB="94;196;215"   # the banner's gradient runs from ACCENT_RGB…
-ACCENT2_RGB="137;180;250" # …to ACCENT2_RGB
+ACCENT_RGB="94;196;215"   # the one accent colour: title and cursor
 AUR_HOST="aur.archlinux.org"
 GITHUB_FILE_LIMIT_BYTES=$((100 * 1024 * 1024))
 # Untracked top-level directories that never belong in a release commit, even
@@ -114,7 +112,7 @@ Usage: ./deploy.sh [--dry-run] [--release vX.Y.Z]
                   Toggle it from inside the console with `d`.
       --release vX.Y.Z
                   Start the console with this version chosen, as if it had
-                  been picked with Bump: build, notes and tag all use it.
+                  been picked during Release: build, notes and tag use it.
       --check     Print the release-readiness checklist and exit:
                   0 when nothing fails, 1 otherwise. No terminal needed.
       --sync      Copy this console into other Tide repositories, each of
@@ -189,42 +187,19 @@ NEXT_VERSION=""
 
 # ── Colors ───────────────────────────────────────────────────────────────────
 
-TRUECOLOR=0
 setup_colors() {
   if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     RED=$'\033[0;31m';     GREEN=$'\033[0;32m';   YELLOW=$'\033[0;33m'
-    BLUE=$'\033[0;34m';    CYAN=$'\033[0;36m';    MAGENTA=$'\033[0;35m'
+    BLUE=$'\033[0;34m';    CYAN=$'\033[0;36m'
     BOLD=$'\033[1m';       DIM=$'\033[2m';        NC=$'\033[0m'
-    REV=$'\033[7m'
-    case "${COLORTERM:-}" in truecolor | 24bit) TRUECOLOR=1 ;; esac
-    if [ "$TRUECOLOR" -eq 1 ]; then
-      ACCENT=$'\033[38;2;'"$ACCENT_RGB"'m'
-    else
-      ACCENT=$CYAN
-    fi
+    case "${COLORTERM:-}" in
+      truecolor | 24bit) ACCENT=$'\033[38;2;'"$ACCENT_RGB"'m' ;;
+      *) ACCENT=$CYAN ;;
+    esac
   else
-    RED=''; GREEN=''; YELLOW=''; BLUE=''; CYAN=''; MAGENTA=''; BOLD=''; DIM=''; NC=''
-    REV=''; ACCENT=''
+    RED=''; GREEN=''; YELLOW=''; BLUE=''; CYAN=''; BOLD=''; DIM=''; NC=''
+    ACCENT=''
   fi
-}
-
-# gradient TEXT paints text from ACCENT_RGB to ACCENT2_RGB, one character at a
-# time. Without truecolor it is simply the accent.
-gradient() {
-  local text=$1
-  if [ "$TRUECOLOR" -ne 1 ] || [ -z "$NC" ]; then
-    printf '%s' "${ACCENT}${BOLD}${text}${NC}"
-    return
-  fi
-  local r1 g1 b1 r2 g2 b2
-  IFS=';' read -r r1 g1 b1 <<<"$ACCENT_RGB"
-  IFS=';' read -r r2 g2 b2 <<<"$ACCENT2_RGB"
-  local n=${#text} i out="" span
-  span=$((n > 1 ? n - 1 : 1))
-  for ((i = 0; i < n; i++)); do
-    out+=$'\033[1;38;2;'"$((r1 + (r2 - r1) * i / span));$((g1 + (g2 - g1) * i / span));$((b1 + (b2 - b1) * i / span))m${text:i:1}"
-  done
-  printf '%s' "${out}${NC}"
 }
 
 # ── Terminal state ───────────────────────────────────────────────────────────
@@ -274,13 +249,12 @@ cleanup() {
 # ── Frame buffer ─────────────────────────────────────────────────────────────
 # Lines are written with ESC[K (erase to end of line) so a shorter line never
 # leaves the tail of the previous frame behind, and no padding math is needed
-# except where a box border has to land on the right edge.
+# where a column has to be aligned.
 
 CLR_EOL=$'\033[K'
 
 # pad_to WIDTH TEXT [nopad] fits a possibly-colored string to an exact
-# printable width: padded with spaces when short, clipped when long, so a box
-# border always lands on the same column. Escape sequences are copied through
+# printable width: padded with spaces when short, clipped when long. Escape sequences are copied through
 # and never counted. With "nopad" it only clips, leaving a short line short.
 pad_to() {
   local width=${1-0} text=${2-} mode=${3-}
@@ -380,6 +354,7 @@ frame_flush() {
 
 # ── Status probes ────────────────────────────────────────────────────────────
 
+ST_FETCHED=1
 ST_VERSION="" ST_NEXT="" ST_BRANCH="" ST_DIRTY="" ST_GO="" ST_GH="" ST_AUR="" ST_AHEAD="" ST_IN_HISTORY=""
 AUR_PROBE_FILE=""
 
@@ -486,8 +461,10 @@ git_remote() {
 # elsewhere would suggest, and try to publish, a version that already exists.
 fetch_tags() {
   if run_quiet "fetching tags from origin" git_remote fetch --quiet --tags origin; then
+    ST_FETCHED=1
     return 0
   fi
+  ST_FETCHED=0
   log_warn "could not fetch tags from origin — local tags may be out of date"
   return 1
 }
@@ -506,38 +483,6 @@ remote_latest_tag() {
     grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1
 }
 
-# suggest_action names the menu item that comes next, shown with a ★. It reads
-# local state only — it runs on every refresh, so it must never touch the
-# network. Once a version has been tagged the later steps (assets, AUR) are
-# followed through what this session has already done.
-ST_SUGGEST=""
-suggest_action() {
-  ST_SUGGEST=""
-  if [ -z "$VERSION" ] || [ "$VERSION_SOURCE" = "latest tag" ]; then
-    ST_SUGGEST="act_full_release"
-    return 0
-  fi
-  if notes_from_changelog && ! changelog_has_section "$VERSION"; then
-    ST_SUGGEST="act_notes"
-    return 0
-  fi
-  local tracked_dirty
-  tracked_dirty=$(git -C "$PROJECT_DIR" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
-  if [ "${tracked_dirty:-0}" -gt 0 ]; then
-    ST_SUGGEST="act_commit"
-  elif [ "${ST_AHEAD:-0}" -gt 0 ] 2>/dev/null; then
-    ST_SUGGEST="act_push"
-  elif ! git -C "$PROJECT_DIR" rev-parse -q --verify "refs/tags/$VERSION" >/dev/null 2>&1; then
-    ST_SUGGEST="act_release"
-  elif [ "${RESULT[act_aur_publish]:-}" = "ok" ]; then
-    ST_SUGGEST=""
-  elif [ "${RESULT[act_wait_assets]:-}" = "ok" ]; then
-    ST_SUGGEST="act_aur_publish"
-  else
-    ST_SUGGEST="act_wait_assets"
-  fi
-}
-
 refresh_status() {
   read_current_tag
   suggest_next_patch
@@ -547,7 +492,6 @@ refresh_status() {
   ST_BRANCH=$(git -C "$PROJECT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
   ST_DIRTY=$(git -C "$PROJECT_DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
   ST_AHEAD=$(ahead_of_origin)
-  suggest_action
   if command -v go >/dev/null 2>&1; then
     ST_GO=$(go version 2>/dev/null | awk '{print $3}' | sed 's/^go//')
   else
@@ -567,6 +511,7 @@ LOG=()
 LOG_MAX=500
 
 log_raw() {
+  SCROLL=0
   LOG+=("$1")
   if [ "${#LOG[@]}" -gt "$LOG_MAX" ]; then
     LOG=("${LOG[@]: -$LOG_MAX}")
@@ -586,24 +531,12 @@ format_time() {
   if [ "$seconds" -ge 60 ]; then echo "$((seconds / 60))m $((seconds % 60))s"; else echo "${seconds}s"; fi
 }
 
-# log_box TITLE COLOR LINE... draws a small framed panel into the log, for the
-# results worth seeing at a glance.
-log_box() {
-  local title=$1 color=$2; shift 2
-  local width=${#title} line w
-  for line in "$@"; do
-    w=$(visible_width "$line")
-    [ "$w" -gt "$width" ] && width=$w
-  done
-  width=$((width + 2))
-  local top=$((width - ${#title} - 1))
-  [ "$top" -lt 0 ] && top=0
+# log_summary TITLE COLOR LINE... sets a result apart from the output above it.
+log_summary() {
+  local title=$1 color=$2 line; shift 2
   log_raw ""
-  log_raw "  ${color}╭─${NC}${BOLD}${color}${title}${NC}${color}$(repeat_char '─' "$top")╮${NC}"
-  for line in "$@"; do
-    log_raw "  ${color}│${NC} $(pad_to $((width - 1)) "$line")${color}│${NC}"
-  done
-  log_raw "  ${color}╰$(repeat_char '─' "$width")╯${NC}"
+  log_raw "  ${BOLD}${color}${title}${NC}"
+  for line in "$@"; do log_raw "    ${line}"; done
 }
 
 # ── Running commands with live output ────────────────────────────────────────
@@ -777,9 +710,10 @@ ask() {
 tui_confirm() {
   local prompt=$1 default=${2:-n} hint answer=""
   if [ "$default" = "y" ]; then hint="Y/n"; else hint="y/N"; fi
-  PROMPT_KEYS="y yes · n no · enter takes the capitalised default · esc no"
+  PROMPT_KEYS="y yes   n no   enter ${default}   ↑↓ scroll"
   while [ -z "$answer" ]; do
     ask "$prompt" "$hint"
+    scroll_key "$READ_KEY_VALUE" && continue
     case "$READ_KEY_VALUE" in
       y | Y) answer=yes ;;
       n | N | $'\033') answer=no ;;
@@ -801,7 +735,9 @@ tui_input() {
   draw_frame
   tput cnorm 2>/dev/null
   stty echo 2>/dev/null
-  printf '\n  > '
+  # Typed on the bottom row, in place of the key hints.
+  tput cup $((ROWS - 1)) 0 2>/dev/null
+  printf '  > \033[K'
   IFS= read -r value
   stty -echo 2>/dev/null
   tput civis 2>/dev/null
@@ -812,69 +748,44 @@ tui_input() {
   draw_frame
 }
 
-# ── Menu model ───────────────────────────────────────────────────────────────
+# ── Screens ──────────────────────────────────────────────────────────────────
+# Two screens. The menu shows the next version, anything that needs attention
+# and three choices. Running a choice switches to a view of its output, which
+# stays up until dismissed. Dry run is toggled with `d` on either one.
 
-MENU_KIND=()   # header | item
-MENU_LABEL=()
-MENU_ACTION=()
-MENU_HINT=()
+MENU_LABEL=("Release" "Publish AUR" "Check")
+MENU_ACTION=("act_full_release" "act_aur_publish" "act_status")
 CURSOR=0
-# RESULT holds how each action last ended, for the ✓/✗ beside it.
-declare -A RESULT=()
-
-menu_header() { MENU_KIND+=("header"); MENU_LABEL+=("$1"); MENU_ACTION+=(""); MENU_HINT+=(""); }
-menu_item()   { MENU_KIND+=("item");   MENU_LABEL+=("$1"); MENU_ACTION+=("$2"); MENU_HINT+=("${3:-}"); }
-
-build_menu() {
-  MENU_KIND=(); MENU_LABEL=(); MENU_ACTION=(); MENU_HINT=()
-
-  menu_header "Release"
-  local pipeline="bump → verify → tag → wait for CI → AUR"
-  notes_from_changelog && pipeline="bump → notes → verify → tag → wait for CI → AUR"
-  menu_item   "Full release" "act_full_release" "$pipeline"
-  menu_item   "Check readiness" "act_check" "everything a release needs, checked at once"
-  menu_item   "Bump version" "act_bump" "patch, minor or major"
-  if notes_from_changelog; then
-    menu_item "Release notes" "act_notes" "promote Unreleased → \$VERSION in CHANGELOG.md"
-  fi
-
-  menu_header "Verify"
-  menu_item   "Run tests" "act_test" "go test ./..."
-  menu_item   "Run linter" "act_lint" "golangci-lint run"
-  menu_item   "Build binaries locally" "act_build" "compile check; CI builds the real assets"
-
-  menu_header "Publish"
-  menu_item   "Commit changes" "act_commit" "review, then commit the working tree"
-  menu_item   "Push $(git -C "$PROJECT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)" "act_push" "push the current branch"
-  menu_item   "Tag and release" "act_release" "push the tag; CI builds and publishes"
-  menu_item   "Wait for release assets" "act_wait_assets" "poll until CI uploads the tarballs"
-
-  menu_header "AUR"
-  menu_item   "Publish $AUR_PKGNAME" "act_aur_publish" "render PKGBUILD from the published checksums"
-  menu_item   "Show AUR package status" "act_aur_status" "compare AUR pkgver to the latest release"
-  menu_item   "AUR setup help" "act_aur_help" "SSH key and account setup"
-
-  # Park the cursor on the first selectable row.
-  if [ "${MENU_KIND[$CURSOR]:-header}" = "header" ]; then
-    move_cursor 1
-  fi
-}
+SCREEN="menu"     # menu | run
+RUN_TITLE=""
+RUN_DONE=0
+RUN_RC=0
+SCROLL=0          # output lines scrolled up from the newest
+SCROLL_MAX=0
+MENU_WIDTH=42
 
 move_cursor() {
-  local dir=$1 n=${#MENU_KIND[@]} i="$CURSOR" guard=0
-  while [ "$guard" -lt "$n" ]; do
-    i=$(((i + dir + n) % n))
-    guard=$((guard + 1))
-    if [ "${MENU_KIND[$i]}" = "item" ]; then
-      CURSOR=$i
-      return 0
-    fi
-  done
+  local n=${#MENU_LABEL[@]}
+  CURSOR=$(((CURSOR + $1 + n) % n))
 }
 
-# ── Pipeline tracker ─────────────────────────────────────────────────────────
-# A full release is a row of steps drawn under the banner, filling in as it
-# goes, so where it is and where it stopped are never a matter of scrolling.
+# scroll_key KEY moves the output view, or fails for a key that does not scroll.
+scroll_key() {
+  case "$1" in
+    $'\033[A' | k) SCROLL=$((SCROLL + 1)) ;;
+    $'\033[B' | j) SCROLL=$((SCROLL - 1)) ;;
+    $'\033[5~')    SCROLL=$((SCROLL + 10)) ;;
+    $'\033[6~')    SCROLL=$((SCROLL - 10)) ;;
+    *) return 1 ;;
+  esac
+  [ "$SCROLL" -gt "$SCROLL_MAX" ] && SCROLL=$SCROLL_MAX
+  [ "$SCROLL" -lt 0 ] && SCROLL=0
+  return 0
+}
+
+# ── Release progress ─────────────────────────────────────────────────────────
+# A full release is one line under the title: which step it is on, out of how
+# many, and where it stopped.
 
 PIPE_ACTIVE=0
 PIPE_NAMES=()
@@ -885,211 +796,134 @@ pipe_set()   { PIPE_STATE[$1]=$2; draw_frame; }
 
 draw_pipeline() {
   [ "$PIPE_ACTIVE" -eq 1 ] || return 0
-  local i out=" " mark sep="${DIM} ─ ${NC}" name
-  for ((i = 0; i < ${#PIPE_NAMES[@]}; i++)); do
-    name=${PIPE_NAMES[$i]}
+  local i total=${#PIPE_NAMES[@]} dots="" at=0 name="" state=""
+  for ((i = 0; i < total; i++)); do
     case "${PIPE_STATE[$i]}" in
-      done)    mark="${GREEN}●${NC} ${DIM}${name}${NC}" ;;
-      running) mark="${ACCENT}${SPIN_FRAMES:$SPIN_I:1}${NC} ${BOLD}${name}${NC}" ;;
-      failed)  mark="${RED}✗ ${name}${NC}" ;;
-      skipped) mark="${DIM}◌ ${name}${NC}" ;;
-      *)       mark="${DIM}○ ${name}${NC}" ;;
+      done)    dots+="${GREEN}━${NC}" ;;
+      running) dots+="${ACCENT}━${NC}"; at=$((i + 1)); name=${PIPE_NAMES[$i]}; state=running ;;
+      failed)  dots+="${RED}━${NC}";    at=$((i + 1)); name=${PIPE_NAMES[$i]}; state=failed ;;
+      *)       dots+="${DIM}─${NC}" ;;
     esac
-    [ "$i" -gt 0 ] && out+="$sep"
-    out+="$mark"
   done
-  # Too wide for the terminal: say where it is instead.
-  if [ "$(visible_width "$out")" -gt "$COLS" ]; then
-    local done_n=0 current="" state
-    for ((i = 0; i < ${#PIPE_NAMES[@]}; i++)); do
-      state=${PIPE_STATE[$i]}
-      [ "$state" = done ] || [ "$state" = skipped ] && done_n=$((done_n + 1))
-      [ "$state" = running ] || [ "$state" = failed ] && current="${PIPE_NAMES[$i]}"
-    done
-    out=" ${ACCENT}${done_n}/${#PIPE_NAMES[@]}${NC} ${BOLD}${current:-done}${NC}"
-  fi
-  frame_line "$out"
+  local label=""
+  case "$state" in
+    running) label="${at}/${total}  ${BOLD}${name}${NC}" ;;
+    failed)  label="${RED}stopped at ${name}${NC}" ;;
+  esac
+  frame_line " ${dots}  ${label}"
 }
 
 # ── Frame rendering ──────────────────────────────────────────────────────────
 
-status_cell() {
-  local label=$1 color=$2 value=$3
-  printf '%s' "${DIM}${label}${NC} ${color}${value}${NC}"
+# draw_title LEFT draws the heading, with the latest release
+# against the right edge of the menu column.
+draw_title() {
+  local left=$1 right=${ST_VERSION:-}
+  local tag="" tag_len=0
+  if [ "$DRY_RUN" -eq 1 ]; then tag="  ${YELLOW}dry run${NC}"; tag_len=9; fi
+  local width=$MENU_WIDTH
+  [ "$width" -gt $((COLS - 1)) ] && width=$((COLS - 1))
+  local gap=$((width - ${#left} - tag_len - ${#right} - 1))
+  [ "$gap" -lt 2 ] && gap=2
+  frame_line " ${BOLD}${ACCENT}${left}${NC}${tag}$(printf '%*s' "$gap" '')${DIM}${right}${NC}"
 }
 
-draw_header() {
-  local inner=$((COLS - 4))
-  [ "$inner" -gt 96 ] && inner=96
-
-  local title=" ${APP_GLYPH} ${APP_NAME} " subtitle=" release console " right=" v${DEPLOY_SCRIPT_VERSION} "
-  local painted
-  painted="$(gradient "$title")${DIM}${subtitle}${NC}"
-  local used=$(( ${#title} + ${#subtitle} ))
-  if [ "$DRY_RUN" -eq 1 ]; then
-    painted+=" ${YELLOW}${REV}${BOLD} DRY RUN ${NC}"
-    used=$((used + 10))
-  fi
-  local dashes=$((inner - used - ${#right} - 1))
-  if [ "$dashes" -lt 1 ]; then right=""; dashes=$((inner - used - 1)); fi
-  [ "$dashes" -lt 0 ] && dashes=0
-  frame_line "${ACCENT}╭─${NC}${painted}${ACCENT}$(repeat_char '─' "$dashes")${NC}${DIM}${right}${NC}${ACCENT}╮${NC}"
-
-  # Row 1: version and branch.
-  local ver_cell branch_cell short_branch
-  # A long feature-branch name would otherwise eat the whole status row.
-  short_branch="$ST_BRANCH"
-  if [ "${#short_branch}" -gt 18 ]; then short_branch="${short_branch:0:17}…"; fi
-  if [ "$ST_IN_HISTORY" = 0 ]; then
-    ver_cell=$(status_cell "version" "$YELLOW" "${ST_VERSION:-?} ⚠ not in this branch")
-  else
-    ver_cell=$(status_cell "version" "$GREEN" "${ST_VERSION:-?}")
-  fi
-  if [ -n "$VERSION" ] && [ "$VERSION" != "$ST_VERSION" ]; then
-    # A bump has been made: show what is actually going to be released, so a
-    # pending version is never invisible on the way to the tag step.
-    ver_cell+=" ${DIM}→${NC} ${BOLD}${ACCENT}releasing ${VERSION}${NC}"
-  elif [ -n "$ST_NEXT" ]; then
-    ver_cell+=" ${DIM}→${NC} ${ACCENT}${ST_NEXT}${NC}"
-  fi
-  if [ "${ST_DIRTY:-0}" -gt 0 ] 2>/dev/null; then
-    branch_cell=$(status_cell "git" "$YELLOW" "${short_branch} ⚠ ${ST_DIRTY} dirty")
-  elif [ "${ST_AHEAD:-0}" -gt 0 ] 2>/dev/null; then
-    branch_cell=$(status_cell "git" "$YELLOW" "${short_branch} ↑${ST_AHEAD} unpushed")
-  else
-    branch_cell=$(status_cell "git" "$GREEN" "${short_branch} ✓ clean")
-  fi
-  frame_line "${ACCENT}│${NC} $(pad_to $((inner - 1)) "${ver_cell}   ${branch_cell}")${ACCENT}│${NC}"
-
-  # Row 2: toolchain and credentials.
-  local go_cell gh_cell aur_cell
-  if [ -n "$ST_GO" ]; then go_cell=$(status_cell "go" "$GREEN" "$ST_GO"); else go_cell=$(status_cell "go" "$RED" "missing"); fi
+# draw_warnings lists only what is wrong; a healthy repository shows nothing.
+draw_warnings() {
+  local w=()
+  [ "$ST_IN_HISTORY" = 0 ] && w+=("${ST_VERSION} is not in this branch")
+  [ "$ST_FETCHED" = 0 ] && w+=("could not fetch tags from origin")
+  case "$ST_BRANCH" in
+    main | master | "") ;;
+    *) w+=("on branch ${ST_BRANCH}") ;;
+  esac
+  [ "${ST_DIRTY:-0}" -gt 0 ] 2>/dev/null && w+=("${ST_DIRTY} uncommitted change(s)")
+  [ "${ST_AHEAD:-0}" -gt 0 ] 2>/dev/null && w+=("${ST_AHEAD} unpushed commit(s)")
+  [ -n "$ST_GO" ] || w+=("go is not installed")
   case "$ST_GH" in
-    auth)    gh_cell=$(status_cell "gh" "$GREEN" "✓ auth") ;;
-    noauth)  gh_cell=$(status_cell "gh" "$YELLOW" "⚠ no auth") ;;
-    *)       gh_cell=$(status_cell "gh" "$RED" "✗ missing") ;;
+    noauth)  w+=("gh is not signed in") ;;
+    missing) w+=("gh is not installed") ;;
   esac
   case "${ST_AUR%%:*}" in
-    ok)      aur_cell=$(status_cell "aur" "$GREEN" "✓ ${ST_AUR#ok:}") ;;
-    denied)  aur_cell=$(status_cell "aur" "$YELLOW" "⚠ key rejected") ;;
-    probing) aur_cell=$(status_cell "aur" "$DIM" "${SPIN_FRAMES:$SPIN_I:1}") ;;
-    *)       aur_cell=$(status_cell "aur" "$YELLOW" "? unknown") ;;
+    denied)  w+=("the AUR rejected your SSH key") ;;
+    unknown | missing) w+=("could not verify AUR access") ;;
   esac
-  frame_line "${ACCENT}│${NC} $(pad_to $((inner - 1)) "${go_cell}   ${gh_cell}   ${aur_cell}   $(status_cell "pkg" "$ACCENT" "$AUR_PKGNAME")")${ACCENT}│${NC}"
-
-  frame_line "${ACCENT}╰$(repeat_char '─' "$inner")╯${NC}"
+  [ "${#w[@]}" -gt 0 ] || return 0
+  local line
+  frame_blank
+  for line in "${w[@]}"; do frame_line "   ${YELLOW}! ${line}${NC}"; done
 }
 
-MENU_OFFSET=0
-
-# draw_menu renders at most HEIGHT rows, scrolling so the cursor stays visible.
-# A short terminal must still leave room for the log pane underneath.
-draw_menu() {
-  local height=$1
-  local n=${#MENU_KIND[@]} i
-
-  if [ "$height" -ge "$n" ]; then
-    MENU_OFFSET=0
+draw_menu_screen() {
+  draw_title "$APP_NAME release"
+  frame_blank
+  if [ -n "$VERSION" ] && [ "$VERSION" != "$ST_VERSION" ]; then
+    frame_line "   ${DIM}releasing:${NC} ${BOLD}${VERSION}${NC}"
   else
-    # Keep one row of context around the cursor where possible.
-    if [ "$CURSOR" -lt $((MENU_OFFSET + 1)) ]; then
-      MENU_OFFSET=$((CURSOR - 1))
-    elif [ "$CURSOR" -gt $((MENU_OFFSET + height - 2)) ]; then
-      MENU_OFFSET=$((CURSOR - height + 2))
-    fi
-    [ "$MENU_OFFSET" -lt 0 ] && MENU_OFFSET=0
-    [ "$MENU_OFFSET" -gt $((n - height)) ] && MENU_OFFSET=$((n - height))
+    frame_line "   ${DIM}next:${NC} ${BOLD}${ST_NEXT:-?}${NC}"
   fi
-
-  local last=$((MENU_OFFSET + height))
-  [ "$last" -gt "$n" ] && last=$n
-
-  for ((i = MENU_OFFSET; i < last; i++)); do
-    local marker="  "
-    # Show that the list continues past the visible window.
-    if [ "$i" -eq "$MENU_OFFSET" ] && [ "$MENU_OFFSET" -gt 0 ]; then marker=" ${DIM}↑${NC}"; fi
-    if [ "$i" -eq $((last - 1)) ] && [ "$last" -lt "$n" ]; then marker=" ${DIM}↓${NC}"; fi
-
-    if [ "${MENU_KIND[$i]}" = "header" ]; then
-      frame_line "${marker}${ACCENT}${DIM}${MENU_LABEL[$i]^^}${NC}"
-      continue
-    fi
-    local badge=""
-    case "${RESULT[${MENU_ACTION[$i]}]:-}" in
-      ok)   badge=" ${GREEN}✓${NC}" ;;
-      fail) badge=" ${RED}✗${NC}" ;;
-    esac
-    # ★ marks the step that comes next, so a release can be followed by
-    # pressing enter until the stars run out.
-    local star=""
-    if [ -n "$ST_SUGGEST" ] && [ "${MENU_ACTION[$i]}" = "$ST_SUGGEST" ]; then
-      star=" ${ACCENT}★${NC}"
-    fi
+  draw_warnings
+  frame_blank
+  local i
+  for ((i = 0; i < ${#MENU_LABEL[@]}; i++)); do
     if [ "$i" -eq "$CURSOR" ]; then
-      local hint=""
-      [ -n "${MENU_HINT[$i]}" ] && hint="  ${DIM}${MENU_HINT[$i]}${NC}"
-      frame_line "${marker}${ACCENT}▸${NC} ${BOLD}${MENU_LABEL[$i]}${NC}${badge}${star}${hint}"
+      frame_line " ${ACCENT}${BOLD}> ${MENU_LABEL[$i]}${NC}"
     else
-      frame_line "${marker}  ${MENU_LABEL[$i]}${badge}${star}"
+      frame_line "   ${MENU_LABEL[$i]}"
     fi
   done
+  frame_blank
+  if [ -n "$BUSY_MSG" ]; then
+    frame_line "   ${DIM}${SPIN_FRAMES:$SPIN_I:1} ${BUSY_MSG}…${NC}"
+  else
+    frame_line " ${DIM}enter select   d dry run   q quit${NC}"
+  fi
 }
 
-# LOG_GUTTER runs down the left of the output, so a line of it can never be
-# read as a menu row, however close the two sit on a short terminal.
-LOG_GUTTER=""
-
-draw_log() {
-  local height=$1
-  [ "$height" -lt 1 ] && return 0
-  LOG_GUTTER="  ${ACCENT}${DIM}│${NC}"
-  # A clear break from the menu: a blank row, then a labelled divider.
+# draw_run_screen shows the newest output that fits, with the question or the
+# way back pinned to the bottom rows.
+draw_run_screen() {
+  draw_title "$APP_NAME · $RUN_TITLE"
+  draw_pipeline
   frame_blank
-  local label=" output "
-  local rule=$((COLS - ${#label} - 5))
-  [ "$rule" -lt 0 ] && rule=0
-  frame_line "  ${ACCENT}╭─${NC}${DIM}${label}$(repeat_char '─' "$rule")${NC}"
+
+  # Below the output: the busy line, a gap, the prompt and the key hints.
+  local tail_rows=2
+  [ -n "$PROMPT_TEXT" ] && tail_rows=3
+  [ -n "$BUSY_MSG" ] && tail_rows=$((tail_rows + 1))
+  local height=$((ROWS - FRAME_ROWS - tail_rows))
+  [ "$height" -lt 1 ] && height=1
+
+  local total=${#LOG[@]} first=0
+  # A log starts with the blank line that separates steps; skip it at the top.
+  [ "$total" -gt 0 ] && [ -z "${LOG[0]}" ] && first=1
+  SCROLL_MAX=$((total - first - height))
+  [ "$SCROLL_MAX" -lt 0 ] && SCROLL_MAX=0
+  [ "$SCROLL" -gt "$SCROLL_MAX" ] && SCROLL=$SCROLL_MAX
+  local start=$((first + SCROLL_MAX - SCROLL)) i
+  for ((i = start; i < total && i < start + height; i++)); do
+    frame_line "${LOG[$i]}"
+  done
 
   if [ -n "$BUSY_MSG" ]; then
     local elapsed=""
-    [ "$BUSY_START" -gt 0 ] && elapsed=" ${DIM}$(format_time $(($(date +%s) - BUSY_START)))${NC}"
-    frame_line "${LOG_GUTTER} ${ACCENT}${SPIN_FRAMES:$SPIN_I:1}${NC} ${BUSY_MSG}…${elapsed}"
-    height=$((height - 1))
+    [ "$BUSY_START" -gt 0 ] && elapsed=" $(format_time $(($(date +%s) - BUSY_START)))"
+    frame_line "  ${ACCENT}${SPIN_FRAMES:$SPIN_I:1}${NC} ${BUSY_MSG}…${DIM}${elapsed}${NC}"
   fi
-  [ "$height" -lt 1 ] && return 0
-
-  local total=${#LOG[@]} start=0
-  if [ "$total" -gt "$height" ]; then
-    start=$((total - height))
-  fi
-  local i
-  for ((i = start; i < total; i++)); do
-    frame_line "${LOG_GUTTER}${LOG[$i]}"
-  done
-}
-
-# draw_prompt renders the pending question on its own highlighted row, so it
-# can never be mistaken for log output.
-draw_prompt() {
-  [ -n "$PROMPT_TEXT" ] || return 0
-  frame_line " ${BOLD}${YELLOW}▶ ${PROMPT_TEXT}${NC}  ${DIM}[${PROMPT_HINT}]${NC}"
-}
-
-# draw_footer drops hints rather than letting the row be clipped, so the way
-# out of the console stays visible however narrow the terminal is.
-draw_footer() {
+  local pinned=2
+  [ -n "$PROMPT_TEXT" ] && pinned=3
+  while [ "$FRAME_ROWS" -lt $((ROWS - pinned)) ]; do frame_blank; done
+  frame_blank
   if [ -n "$PROMPT_TEXT" ]; then
+    frame_line " ${BOLD}${YELLOW}${PROMPT_TEXT}${NC}  ${DIM}[${PROMPT_HINT}]${NC}"
     frame_line " ${DIM}${PROMPT_KEYS}${NC}"
-    return 0
+  elif [ "$RUN_DONE" -eq 1 ]; then
+    local result="${GREEN}done${NC}"
+    [ "$RUN_RC" -ne 0 ] && result="${RED}not completed${NC}"
+    frame_line " ${result}   ${DIM}enter back   ↑↓ scroll   q quit${NC}"
+  else
+    frame_line " ${DIM}working — ctrl+c aborts${NC}"
   fi
-  local hint=" ↑↓/jk move · enter run · ★ next step · d dry-run · r refresh · c clear · q quit"
-  if [ "${#hint}" -gt "$COLS" ]; then
-    hint=" ↑↓ move · enter run · q quit"
-  fi
-  if [ "${#hint}" -gt "$COLS" ]; then
-    hint=" ↑↓ · enter · q"
-  fi
-  frame_line "${DIM}${hint}${NC}"
 }
 
 draw_frame() {
@@ -1100,36 +934,7 @@ draw_frame() {
   fi
   FRAME=""
   FRAME_ROWS=0
-  draw_header
-  draw_pipeline
-  # The header's rows, the tracker's, the gap and divider above the log, the
-  # gap above the footer, and the footer are fixed overhead.
-  local overhead=8
-  [ "$PIPE_ACTIVE" -eq 1 ] && overhead=$((overhead + 1))
-  [ -n "$PROMPT_TEXT" ] && overhead=$((overhead + 1))
-  local available=$((ROWS - overhead))
-  [ "$available" -lt 1 ] && available=1
-
-  # Split the remaining rows: the menu never grows past its own length and
-  # never squeezes the log pane below a usable height.
-  local menu_rows=${#MENU_KIND[@]}
-  local menu_height=$((available - 8))
-  [ "$menu_height" -lt 5 ] && menu_height=5
-  [ "$menu_height" -gt "$menu_rows" ] && menu_height=$menu_rows
-  [ "$menu_height" -gt "$available" ] && menu_height=$available
-
-  draw_menu "$menu_height"
-  local log_height=$((available - menu_height))
-  draw_log "$log_height"
-  # Push the prompt and footer onto the last rows so they never float mid-screen.
-  # A blank row always sits between the output and the footer, so the last
-  # line of output never runs into the key hints.
-  local tail_rows=2
-  [ -n "$PROMPT_TEXT" ] && tail_rows=3
-  while [ "$FRAME_ROWS" -lt $((ROWS - tail_rows)) ]; do frame_blank; done
-  frame_blank
-  draw_prompt
-  draw_footer
+  if [ "$SCREEN" = run ]; then draw_run_screen; else draw_menu_screen; fi
   frame_flush
 }
 
@@ -1165,7 +970,7 @@ readiness_checks() {
   esac
   case "${ST_AUR%%:*}" in
     ok)      check_line ok "the AUR accepts your SSH key (${ST_AUR#ok:})" ;;
-    denied)  check_line warn "the AUR rejected your SSH key — see 'AUR setup help'" ;;
+    denied)  check_line warn "the AUR rejected your SSH key — setup steps below" ;;
     probing) check_line warn "the AUR key check has not answered yet" ;;
     *)       check_line warn "could not tell whether the AUR accepts your key" ;;
   esac
@@ -1277,6 +1082,20 @@ act_check() {
   fi
 }
 
+# act_status is the menu's Check: readiness, then what the AUR has. A release
+# runs act_check alone.
+act_status() {
+  local rc=0
+  act_check || rc=1
+  # Cloning without an accepted key could stop at a passphrase prompt hidden
+  # behind the frame, so the package is only looked up once the key works.
+  case "${ST_AUR%%:*}" in
+    ok)     act_aur_status || rc=1 ;;
+    denied) act_aur_help ;;
+  esac
+  return "$rc"
+}
+
 # ── Actions: version and notes ───────────────────────────────────────────────
 
 act_bump() {
@@ -1327,7 +1146,7 @@ act_bump() {
   if [ -n "$choice" ]; then
     :
   elif [ -n "$patch" ]; then
-    PROMPT_KEYS="p patch · m minor · M major · c custom · enter patch · esc cancel"
+    PROMPT_KEYS="enter patch   esc cancel"
     while [ -z "$choice" ]; do
       ask "Release which version?" "p $patch · m $minor · M $major · c custom"
       case "$READ_KEY_VALUE" in
@@ -1611,7 +1430,7 @@ act_build() {
   ensure_version
   log_info "building as ${GREEN}${VERSION:-dev}${NC} ${DIM}(${VERSION_SOURCE:-no version})${NC}"
   if [ "$VERSION_SOURCE" = "latest tag" ]; then
-    log_detail "no version chosen this session — use 'Bump version' or --release to build a new one"
+    log_detail "no version chosen this session — use Release or --release to build a new one"
   fi
   log_info "local builds are a compile check — release assets come from CI"
   [ -n "$BUILD_NOTE" ] && log_detail "$BUILD_NOTE"
@@ -1841,11 +1660,11 @@ act_release() {
   if [ -z "$VERSION" ]; then
     read_current_tag
     if [ "$CURRENT_TAG" = "v0.0.0" ]; then
-      log_err "no version selected — run 'Bump version' first"
+      log_err "no version selected — choose Release to pick one"
       return 1
     fi
     log_warn "no version was bumped this session"
-    tui_confirm "Re-release the existing $CURRENT_TAG?" n || { log_info "run 'Bump version' first"; return 1; }
+    tui_confirm "Re-release the existing $CURRENT_TAG?" n || { log_info "choose Release to pick a new version"; return 1; }
     VERSION=$CURRENT_TAG
     VERSION_SOURCE="latest tag"
   fi
@@ -1856,7 +1675,7 @@ act_release() {
     if [ "$DRY_RUN" -eq 1 ]; then
       log_warn "the working tree has uncommitted changes, which the tag would leave out"
     else
-      log_err "uncommitted changes would not be in $VERSION — run 'Commit changes' first"
+      log_err "uncommitted changes would not be in $VERSION — commit them, then run Release again"
       return 1
     fi
   fi
@@ -1875,7 +1694,7 @@ act_release() {
   if notes_from_changelog && ! changelog_has_section "$VERSION"; then
     log_warn "CHANGELOG.md has no '## $VERSION' section"
     log_detail "the release workflow would publish empty notes for $VERSION"
-    log_detail "run 'Release notes' first to promote Unreleased"
+    log_detail "promote Unreleased in CHANGELOG.md first"
     if ! tui_confirm "Tag $VERSION anyway?" n; then
       return 1
     fi
@@ -1910,7 +1729,7 @@ act_release() {
     sum_lines+=("${DIM}notes${NC}    ${sum_n} entr$([ "$sum_n" = 1 ] && echo y || echo ies) from CHANGELOG.md")
   fi
   sum_lines+=("${DIM}assets${NC}   built by CI once the tag is pushed")
-  log_box " about to publish ${VERSION} " "$YELLOW" "${sum_lines[@]}"
+  log_summary "About to publish ${VERSION}" "$YELLOW" "${sum_lines[@]}"
 
   # Point of no return: pushing the tag is what makes the release public and
   # starts the build. Nothing before this leaves the machine irreversibly.
@@ -2049,7 +1868,7 @@ act_aur_help() {
   log_detail "  IdentityFile ~/.ssh/id_ed25519"
   log_plain ""
   log_info "the first push to $AUR_REMOTE creates the package"
-  log_info "status line shows 'aur ✓' once the key is accepted"
+  log_info "run Check again to confirm the key is accepted"
 }
 
 # aur_clone checks out the AUR package repository into DIR. A package that does
@@ -2091,7 +1910,7 @@ act_aur_status() {
 
   if ! git clone --quiet "$AUR_REMOTE" "$dir/pkg" 2>/dev/null; then
     log_err "could not reach the AUR over SSH"
-    log_detail "run 'AUR setup help' if the status line does not show 'aur ✓'"
+    act_aur_help
     rm -rf "$dir"
     return 1
   fi
@@ -2102,7 +1921,7 @@ act_aur_status() {
   pkgver=$(aur_current_pkgver "$dir/pkg" 2>/dev/null)
   if [ -z "$pkgver" ]; then
     log_warn "$AUR_PKGNAME is not published yet — the AUR repo is empty"
-    log_info "'Publish $AUR_PKGNAME' will create it"
+    log_info "Publish AUR will create it"
     rm -rf "$dir"
     return 0
   fi
@@ -2177,7 +1996,8 @@ act_aur_publish() {
   require_gh || return 1
 
   if [ "${ST_AUR%%:*}" = "denied" ]; then
-    log_err "the AUR rejected your SSH key — run 'AUR setup help'"
+    log_err "the AUR rejected your SSH key"
+    act_aur_help
     return 1
   fi
 
@@ -2365,9 +2185,6 @@ act_aur_publish() {
 
 act_full_release() {
   local start=$(date +%s)
-  log_raw ""
-  log_raw "  ${BOLD}${ACCENT}━━ Full release of ${APP_NAME} ━━${NC}"
-
   local steps=(check bump) funcs=(act_check act_bump)
   if notes_from_changelog; then steps+=(notes); funcs+=(act_notes); fi
   steps+=(test lint build commit push tag assets aur)
@@ -2380,7 +2197,7 @@ act_full_release() {
     if [ "${steps[$i]}" = "aur" ]; then
       if ! tui_confirm "Publish $AUR_PKGNAME $VERSION to the AUR now?" y; then
         pipe_set "$i" skipped
-        log_info "skipped the AUR — run 'Publish $AUR_PKGNAME' when ready"
+        log_info "skipped the AUR — choose Publish AUR when ready"
         continue
       fi
     fi
@@ -2400,31 +2217,45 @@ act_full_release() {
 
   local took
   took=$(format_time $(($(date +%s) - start)))
-  local title=" ✓ ${APP_NAME} ${VERSION} released "
-  [ "$DRY_RUN" -eq 1 ] && title=" ✓ ${APP_NAME} ${VERSION} rehearsed "
+  local title="✓ ${APP_NAME} ${VERSION} released"
+  [ "$DRY_RUN" -eq 1 ] && title="✓ ${APP_NAME} ${VERSION} rehearsed"
   local lines=("${DIM}github${NC}  https://github.com/${REPO}/releases/tag/${VERSION}")
   if [ -n "$AUR_PUBLISHED" ]; then
     lines+=("${DIM}aur${NC}     ${AUR_PKGNAME} ${AUR_PUBLISHED}")
   fi
   lines+=("${DIM}took${NC}    ${took}")
   [ "$DRY_RUN" -eq 1 ] && lines+=("${YELLOW}dry run — nothing was committed, pushed or published${NC}")
-  log_box "$title" "$GREEN" "${lines[@]}"
+  log_summary "$title" "$GREEN" "${lines[@]}"
 }
 
 # ── Main loop ────────────────────────────────────────────────────────────────
 
 run_action() {
-  local action=$1
-  [ -n "$action" ] || return 0
-  # A tracker belongs to the release that drew it; any other action clears it.
-  [ "$action" = "act_full_release" ] || PIPE_ACTIVE=0
+  local index=$1
+  local action=${MENU_ACTION[$index]}
+  SCREEN=run
+  RUN_TITLE=${MENU_LABEL[$index]}
+  RUN_DONE=0
+  PIPE_ACTIVE=0
+  LOG=()
+  SCROLL=0
+  draw_frame
   "$action"
-  local rc=$?
-  if [ "$rc" -eq 0 ]; then RESULT[$action]=ok; else RESULT[$action]=fail; fi
+  RUN_RC=$?
   clear_busy
   refresh_status
+  RUN_DONE=1
   draw_frame
-  return $rc
+  return "$RUN_RC"
+}
+
+quit_console() {
+  tui_leave
+  exit 0
+}
+
+toggle_dry_run() {
+  DRY_RUN=$((1 - DRY_RUN))
 }
 
 main() {
@@ -2443,7 +2274,7 @@ main() {
   fi
 
   if [ "$MODE" = "check" ]; then
-    printf '%s release readiness\n' "$(gradient " ${APP_GLYPH} ${APP_NAME} ")"
+    printf '%s release readiness\n' "${BOLD}${ACCENT}${APP_NAME}${NC}"
     CHECK_SINK=stdout
     aur_probe_start
     # Give the background AUR probe a moment, so the check can say something.
@@ -2472,69 +2303,48 @@ main() {
 
   aur_probe_start
   refresh_status
-  build_menu
   tui_enter
-
-  log_raw "  ${DIM}${APP_NAME} release console — press enter on ${NC}${ACCENT}★${NC}${DIM} for the next step, or pick any action.${NC}"
-  [ "$DRY_RUN" -eq 1 ] && log_warn "dry run ${BOLD}on${NC} — nothing will be committed, pushed, or published"
   draw_frame
-  # Read-only, so it runs in a dry run too: the status line and every version
+  # Read-only, so it runs in a dry run too: the status and every version
   # suggestion should describe origin, not a stale clone.
-  fetch_tags && refresh_status
+  fetch_tags
+  refresh_status
   draw_frame
 
-  local key
+  local key rc
   while :; do
-    # Pick up the background AUR probe without blocking the loop. While it is
-    # still running, wake up every second so the result appears on its own
-    # instead of waiting for the next keystroke.
-    aur_probe_read
-    local rc
     read_key 1
     rc=$?
-    if [ "$rc" -eq 1 ]; then
-      # stdin closed (piped input exhausted) — leave cleanly rather than spin.
-      tui_leave
-      exit 0
-    fi
+    # stdin closed (piped input exhausted) — leave cleanly rather than spin.
+    [ "$rc" -eq 1 ] && quit_console
     if [ "$rc" -eq 2 ]; then
-      # Idle tick: redraw only when something actually changed, so a quiet
-      # console costs nothing.
-      if [ "$RESIZE_PENDING" -eq 1 ] || [ "${ST_AUR%%:*}" = "probing" ]; then
-        SPIN_I=$(((SPIN_I + 1) % 10))
-        aur_probe_read
+      # Idle tick: redraw only when something changed, so a quiet console costs
+      # nothing. The background AUR probe is picked up here.
+      local before=$ST_AUR
+      aur_probe_read
+      if [ "$RESIZE_PENDING" -eq 1 ] || [ "$ST_AUR" != "$before" ]; then
         draw_frame
       fi
       continue
     fi
     key="$READ_KEY_VALUE"
     case "$key" in
-      $'\033[A' | k) move_cursor -1 ;;
-      $'\033[B' | j) move_cursor 1 ;;
-      $'\033[5~')    move_cursor -1 ;;
-      $'\033[6~')    move_cursor 1 ;;
-      "" | $'\n' | $'\r' | $'\033[C' | l)
-        run_action "${MENU_ACTION[$CURSOR]}"
-        ;;
-      r | R) refresh_status; log_info "status refreshed" ;;
-      d | D)
-        if [ "$DRY_RUN" -eq 1 ]; then
-          DRY_RUN=0
-          log_warn "dry run ${BOLD}off${NC} — actions now commit, push, and publish for real"
+      q | Q) quit_console ;;
+      d | D) toggle_dry_run ;;
+      *)
+        if [ "$SCREEN" = run ]; then
+          case "$key" in
+            "" | $'\n' | $'\r' | $'\033') SCREEN=menu ;;
+            *) scroll_key "$key" ;;
+          esac
         else
-          DRY_RUN=1
-          log_ok "dry run ${BOLD}on${NC} — nothing will be committed, pushed, or published"
+          case "$key" in
+            $'\033[A' | k) move_cursor -1 ;;
+            $'\033[B' | j) move_cursor 1 ;;
+            "" | $'\n' | $'\r') run_action "$CURSOR" ;;
+            $'\033') quit_console ;;
+          esac
         fi
-        ;;
-      c | C) LOG=(); log_raw "  ${DIM}log cleared${NC}" ;;
-      g)     CURSOR=0; move_cursor 1 ;;
-      G)     CURSOR=$((${#MENU_KIND[@]} - 1)); [ "${MENU_KIND[$CURSOR]}" = "header" ] && move_cursor -1 ;;
-      q | Q | $'\033')
-        tui_leave
-        echo
-        echo "  Bye."
-        echo
-        exit 0
         ;;
     esac
     draw_frame
