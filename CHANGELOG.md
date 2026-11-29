@@ -6,6 +6,8 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+## v1.10.3
+
 ### Added
 
 - Press `/`, type a query, then `Ctrl+G` in mail search to find and cache
