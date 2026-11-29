@@ -1,6 +1,6 @@
 # Themes
 
-TideMail ships 51 themes in 23 families, plus `match-omarchy`, which follows the
+TideMail ships 52 themes in 24 families, plus `match-omarchy`, which follows the
 current [Omarchy](https://omarchy.org) desktop theme. Press `T` to open the
 picker, or choose one under **Settings → Display → Theme**.
 
@@ -288,6 +288,14 @@ Upstream: <https://github.com/scottmckendry/cyberdream.nvim> · License: MIT
 | `cyberdream` | Dark | `#16181a` | `#ffffff` | `#5ea1ff` |
 | `cyberdream-light` | Light | `#ffffff` | `#16181a` | `#0057d1` |
 
+### Flatland
+
+Adapted from [Pixel Lab's Flatland Dark](https://github.com/thinkpixellab/flatland) · Original license: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+| Name | Variant | Background | Text | Accent |
+|---|---|---|---|---|
+| `flatland` | Dark | `#26292c` | `#f8f8f8` | `#72aaca` |
+
 ## Variants not included
 
 To keep the list free of near-duplicates, variants whose colors match an
@@ -317,7 +325,7 @@ Three themes include a value their upstream computes rather than lists:
 
 ## Licenses and attribution
 
-The palette values come from the projects below, each under the license shown.
+The shared palettes come from the projects below, each under the license shown.
 TideMail reproduces only color values, not code or other assets.
 
 | Family | License | Copyright |
@@ -346,7 +354,7 @@ The Tokyo Night palette is used under the Apache License 2.0, which
 
 ## Where the themes live
 
-The palettes are defined in the shared
+Most palettes are defined in the shared
 [tideui](https://github.com/allisonhere/tideui) library (`themes_collection.go`),
 which TideMail and its sibling apps use. TideMail adds the picker, the
 accent dimming for `vt100` and `vt52`, and the places the roles are applied.

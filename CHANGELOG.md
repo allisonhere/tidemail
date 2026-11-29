@@ -6,6 +6,10 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Added **Flatland Dark** as a built-in theme.
+
 ## v1.10.3
 
 ### Added

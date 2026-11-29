@@ -93,6 +93,23 @@ func TestThemePickerSearchJumpsAndEscClears(t *testing.T) {
 	}
 }
 
+func TestThemePickerFindsFlatland(t *testing.T) {
+	m := openedThemePickerModel(t)
+	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	m = typeThemeSearch(m, "flatland")
+
+	got := m.styles.Theme
+	if got.Name != "flatland" || got.Bg != "#26292c" || got.BorderFocus != "#72aaca" {
+		t.Fatalf("expected Flatland preview, got %q (background %s, accent %s)", got.Name, got.Bg, got.BorderFocus)
+	}
+
+	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyEnter}) // Leave search.
+	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyEnter}) // Confirm the theme.
+	if m.overlay != overlayNone || m.cfg.Theme != "flatland" {
+		t.Fatalf("Flatland was not confirmed: overlay %v, saved name %q", m.overlay, m.cfg.Theme)
+	}
+}
+
 func TestThemePickerSearchTextIsNotTreatedAsKeyBindings(t *testing.T) {
 	m := openedThemePickerModel(t)
 	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})

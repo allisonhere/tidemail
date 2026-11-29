@@ -15,11 +15,8 @@ import (
 // Warning, Link, Quote, Match, Tag and Cursor roles.
 type Theme = tideui.Theme
 
-// The palettes come from tideui, which owns the theme collection (families,
-// variants, upstream sources and licenses; see docs/themes.md). VT52 and VT100
-// are the exception: TideMail dims their focus/selection accent below tideui's
-// full-bright value to satisfy its stricter focused-pane contrast floor, so it
-// derives its own copy of those two.
+// Most palettes come from tideui (see docs/themes.md). TideMail adds Flatland
+// and uses its own copies of VT52 and VT100 with dimmer focus/selection accents.
 var CatppuccinMocha = tideui.CatppuccinMocha
 
 // retroAccent returns t with its focus, selection and modal-border accent
@@ -46,10 +43,34 @@ func retroBlack(t Theme) Theme {
 	return t
 }
 
-// BuiltinThemes is tideui's collection, grouped by family, with TideMail's
-// VT100 and VT52 in place of tideui's.
+// flatland adapts the Flatland Dark color scheme to TideMail's color roles.
+// TideMail supplies its standard alert colors when registering it.
+var flatland = Theme{
+	Name:          "flatland",
+	Family:        "Flatland",
+	Variant:       "Dark",
+	Bg:            "#26292c",
+	Fg:            "#f8f8f8",
+	Border:        "#2e3235",
+	BorderFocus:   "#72aaca",
+	Selected:      "#3c3f42",
+	Unread:        "#b9d977",
+	Dimmed:        "#798188",
+	StatusBar:     "#2e303a",
+	StatusFg:      "#f8f8f8",
+	Overlay:       "#353a3d",
+	OverlayBorder: "#72aaca",
+	Link:          "#cfe2f2",
+	Quote:         "#afc4db",
+	Match:         "#f6f080",
+	Tag:           "#dc8cc3",
+	Cursor:        "#bbbcbd",
+}
+
+// BuiltinThemes extends tideui's collection and replaces its retro variants
+// with TideMail's own.
 var BuiltinThemes = func() []Theme {
-	themes := slices.Clone(tideui.BuiltinThemes)
+	themes := append(slices.Clone(tideui.BuiltinThemes), flatland)
 	for i, t := range themes {
 		switch t.Name {
 		case ThemeNameVT100:
