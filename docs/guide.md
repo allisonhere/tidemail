@@ -218,15 +218,25 @@ first. As you type, TideMail searches the subjects, senders, recipients, and
 bodies of cached mail across all accounts and folders. Saving Settings refreshes
 the results for an open search.
 
-For older mail that has yet to download, press `Ctrl+G` or click **Search servers**
-while a query is open. You can also run **Search mail servers for the current
-query** from the command palette after pressing Enter. TideMail sends the query
-as text to each connected account's known mail folders, skipping Drafts. Server
-matching depends on the provider and treats local operators like `#tags` and
-`from:` as text. It downloads up to 25 of the newest matches per folder without
-marking them read. The status bar reports folders that could not be searched or
-reached the limit. Editing the query resumes cached search. Esc exits and
-cancels an in-progress search.
+To find older mail that has yet to download, search the mail servers: press `/`,
+type your query, then press `Ctrl+G`. With mouse support on, you can click
+**search servers** in the status bar instead. You can also run **Search mail
+servers for the current query** from the command palette after pressing Enter.
+`Ctrl+G` searches servers only while message search is open (in Compose it runs
+the grammar check).
+
+TideMail sends the query as text to each configured account's known mail folders,
+skipping Drafts. Server matching depends on the provider and treats local
+operators like `#tags` and `from:` as text, so plain words work best. It
+downloads up to 25 of the newest matches per folder without marking them read.
+
+The status bar shows **Searching servers…** and then **Server search**, noting how
+many folders were unavailable or limited to 25. The list then shows the server's
+matches. If they were all downloaded already, it can look much like the cached
+results. Each folder has 20 seconds to answer and the whole search has two
+minutes. If no folder can be searched, the cached results come back with an error.
+Editing the query resumes cached search. Esc exits and cancels an in-progress
+search.
 
 Limit a word to one header with an operator: `from:`, `to:`, `cc:`, or
 `subject:`. `to:work@example.com` finds mail addressed to that address in either

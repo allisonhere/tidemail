@@ -4,11 +4,9 @@ TideMail is a keyboard-first TUI email client for the terminal, built in Go with
 Bubble Tea. It supports multiple IMAP/SMTP accounts, a unified inbox, AI summaries,
 and push or interval sync. See `docs/architecture.md` for the architecture map.
 
-Current release: **v1.9.1**. `main` carries unreleased work beyond it: search
-operators and history, contact import and lookup improvements, and a 22-item
-correctness audit (UID-read validity, atomic message upsert, the outbox lease,
-suspend/resume reconnect, and smaller UI fixes) — see `CHANGELOG.md`
-Unreleased.
+Current release: **v1.10.2**. `main` carries unreleased work beyond it: server
+mail search (`Ctrl+G` in message search), a fuzzy folder filter, and cached
+search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 
 - **IMAP UID safety**: message fetches and read/star/move/delete actions reject
   UID zero. A batch containing zero fails before modifying any messages.
@@ -174,8 +172,12 @@ Unreleased.
 - **Search**: cached full-text with `from:`/`to:`/`cc:`/`subject:` operators (`to:` also
   covers Cc; a complete address matches exactly, not as a substring),
   combinable with free words and `#tags`. A loading state precedes results.
-  `Ctrl+G` in message search runs an IMAP text search across known selectable
-  folders except Drafts and caches up to 25 matches per folder. Search results
+  `Ctrl+G` in message search (press `/`, type a query, then `Ctrl+G`; clicking
+  **search servers** in the status bar also works) runs an IMAP text search across
+  known selectable folders except Drafts and caches up to 25 matches per folder.
+  Each folder has 20 seconds and the whole search two minutes. The status bar shows
+  **Searching servers…**, then **Server search** with the number of folders
+  unavailable or limited. Search results
   leave the backfill cursor intact. Remembers the last 30 kept searches
   (empty box lists them, `↑`/`↓` filters by what's typed, `Tab` completes,
   `Ctrl+D` forgets one). Unread-only filtering, command palette, desktop

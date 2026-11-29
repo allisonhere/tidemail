@@ -329,8 +329,9 @@ for uploads, with 30-second connection/authentication setup.
 ## Search, links, and attachments
 
 Global search matches cached mail and stays active while you move through results.
-Press `Ctrl+G` in search to find uncached mail on your IMAP servers. Server
-search uses the query as text and fetches up to 25 matches per folder.
+To find uncached mail on your IMAP servers, press `/`, type a query, then press
+`Ctrl+G`. The status bar shows **Server search** when it finishes. Server search
+uses the query as text and fetches up to 25 matches per folder.
 Limit a word in cached search to one
 header with `from:`, `to:`, `cc:`, or `subject:` (`to:` covers Cc too, useful for
 a shared inbox), combine operators with free words and `#tags`, and quote a name

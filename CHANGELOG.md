@@ -8,8 +8,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
-- Press `Ctrl+G` in mail search to find and cache uncached matches on IMAP
-  servers. The status bar reports partial results and folder limits.
+- Press `/`, type a query, then `Ctrl+G` in mail search to find and cache
+  uncached matches on IMAP servers (up to 25 per folder; 20 seconds per folder,
+  two minutes overall). The status bar reports **Searching servers…**, then
+  **Server search** with any folders that were unavailable or limited. Outside
+  message search, `Ctrl+G` keeps its other meanings, such as the grammar check in
+  Compose.
 
 - `mailboxes list` reports `server_count`, the number of messages the server
   held when a TUI sync last listed that folder, and `server_count_at`, when it
