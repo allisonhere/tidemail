@@ -19,7 +19,7 @@ All notable changes to TideMail are documented in this file.
   held when a TUI sync last listed that folder, and `server_count_at`, when it
   did. Both are null until then. Comparing
   `server_count` with `cached` shows how much of a folder is in the cache; the
-  CLI itself never syncs, so the count can be out of date.
+  CLI itself never syncs, so the count can be out of date. Thanks to @kgemici.
 - Fuzzy folder filter, suggested by @drjackyl. `G` opens **Go to folder**: type
   part of a folder's path (`acin` finds `Projects/Acme/Invoices`) and press
   Enter to jump to it, across all accounts, opening collapsed parents on the
@@ -30,38 +30,39 @@ All notable changes to TideMail are documented in this file.
   mail command in a session (cached reads, drafts, sends, interactive compose
   actions and outbox actions), even when a command omits `--agent` or passes
   `--agent=false`. It grants no capability, send approval still applies, and the
-  generated agent skill now tells agents to set it.
+  generated agent skill now tells agents to set it. Thanks to @kgemici.
 - `messages list` and `messages search` take `--account ID`, repeatable
   `--mailbox NAME`, `--since` / `--before` (`YYYY-MM-DD`), `--starred` and
   `--sort date|relevance`. Filters run before pagination, so totals and pages
   describe the selected scope. Scoped searches sort newest first, an empty
   search query matches everything in scope, and an unscoped list still opens on
-  the unified inbox.
+  the unified inbox. Thanks to @kgemici.
 - `mailboxes list [--account ID]` lists cached folders with raw and display
   names, special-use flags and local cached/unread counts. In agent mode it
-  needs `messages.metadata`.
+  needs `messages.metadata`. Thanks to @kgemici.
 - Cached read commands accept options before or after an ID or query, `--`
   makes the remaining arguments literal, and flags that do not apply to a
-  command are rejected.
+  command are rejected. Thanks to @kgemici.
 - Search now finds words in HTML-only messages. When a message has no plain
   text, the index holds text extracted from the HTML: link labels are kept;
   link URLs, scripts, styles and document metadata are not, and nothing is
-  fetched. Stored bodies are unchanged.
+  fetched. Stored bodies are unchanged. Thanks to @kgemici.
 - `messages search` accepts "quoted phrases" for adjacent words, a trailing `*`
   for a prefix on any word, and `--exact` to match whole words only (the last
-  word is otherwise still a prefix, as before).
+  word is otherwise still a prefix, as before). Thanks to @kgemici.
 - `messages read` also returns `text` and `text_source` (`plain`, `html` or
-  `none`) beside `body_text` and `body_html`.
+  `none`) beside `body_text` and `body_html`. Thanks to @kgemici.
 - `messages read` also returns `reply_to`, `in_reply_to`, `references` and the
   message's attachments (id, name, size, type, inline, and whether the contents
   are cached), never the contents. `--headers` adds the raw header block; it is
   kept for mail cached from now on, so older messages may have none.
+  Thanks to @kgemici.
 - `messages thread cache:ID` returns a conversation's metadata, oldest first,
   across every cached account and folder, using the same threading as the
-  client. It needs `messages.metadata` under `--agent`.
+  client. It needs `messages.metadata` under `--agent`. Thanks to @kgemici.
 - `messages list` and `messages search` accept `--dedupe`, which collapses
   copies of one Message-ID (a message in both Inbox and Archive) before the
-  total and the page are counted.
+  total and the page are counted. Thanks to @kgemici.
 - `messages attachments cache:ID --out DIR` saves a message's attachments,
   inline parts included, using cached contents or fetching them over IMAP
   without marking the mail read. Under `--agent` it needs the new
@@ -69,7 +70,7 @@ All notable changes to TideMail are documented in this file.
   `messages.read`. Files are never overwritten (`name-1.ext`), names are
   cleaned with the same rules as `Ctrl+D` (`Report Q3.PDF` → `report-q3.pdf`,
   names over 100 bytes shortened), and the fetch is refused unless the stored mailbox UIDVALIDITY
-  matches the server's.
+  matches the server's. Thanks to @kgemici.
 
 ### Changed
 
@@ -87,16 +88,17 @@ All notable changes to TideMail are documented in this file.
   Deleted folders by default** (detected by the `\Trash` / `\Junk` flags, then
   by name). Pass `--include-trash`, or name the folder with `--mailbox`, to get
   them back. Scripts that relied on results from those folders will see fewer
-  messages.
+  messages. Thanks to @kgemici.
 - Text output of message lists shows the date and the folder name.
+  Thanks to @kgemici.
 - The search index is rebuilt once after upgrading, to cover HTML-only mail. A
   cache of more than 2000 messages is rebuilt in the background in batches, so
   start-up is not delayed; search results fill in as it proceeds, and a command
-  that exits early resumes the work on the next run.
+  that exits early resumes the work on the next run. Thanks to @kgemici.
 - Saving attachments with `Ctrl+D` keeps only the last part of a name that
   contains a path (`../../etc/passwd` → `passwd`, previously `....etcpasswd`)
   and removes leading dots, so an attachment such as `.zshenv` can no longer
-  create a hidden file.
+  create a hidden file. Thanks to @kgemici.
 
 ### Fixed
 
@@ -115,6 +117,7 @@ All notable changes to TideMail are documented in this file.
   such as India, instead of at half past.
 - Replies and inline forwards preserve nested quotes from HTML emails without
   copying terminal quote bars into the outgoing message.
+  Thanks to @nathansizemore.
 - Scrolling a message containing keycap emoji (such as 1️⃣) no longer breaks the
   layout. The reader shows the plain digit or symbol instead.
 - A dialog opened over a message containing emoji (such as ☀️ or ▶️) no longer
