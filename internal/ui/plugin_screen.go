@@ -110,18 +110,6 @@ type pluginMenu struct {
 
 // ── Launching ────────────────────────────────────────────────────────────────
 
-// pluginHasScreen reports whether the plugin declares ui.screen.
-func (m Model) pluginHasScreen(pluginID string) bool {
-	p, ok := m.plugins.manager.Plugin(pluginID)
-	return ok && p.Manifest.HasCapability(plugin.CapabilityScreen)
-}
-
-// pluginHasTerminal reports whether the plugin declares ui.terminal.
-func (m Model) pluginHasTerminal(pluginID string) bool {
-	p, ok := m.plugins.manager.Plugin(pluginID)
-	return ok && p.Manifest.HasCapability(plugin.CapabilityTerminal)
-}
-
 // pluginLaunches lists the launch capabilities the plugin declares.
 func (m Model) pluginLaunches(pluginID string) []string {
 	if p, ok := m.plugins.manager.Plugin(pluginID); ok {

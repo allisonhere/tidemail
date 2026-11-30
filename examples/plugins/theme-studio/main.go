@@ -54,7 +54,7 @@ func main() { os.Exit(run(os.Stdin, os.Stdout, os.Stderr)) }
 func run(in io.Reader, out, errOut io.Writer) int {
 	var req request
 	if err := json.NewDecoder(in).Decode(&req); err != nil {
-		fmt.Fprintln(errOut, "theme-studio: unreadable request:", err)
+		_, _ = fmt.Fprintln(errOut, "theme-studio: unreadable request:", err)
 		return 1
 	}
 	resp := response{API: apiVersion, Type: "response", RequestID: req.RequestID, OK: true}
@@ -77,7 +77,7 @@ func run(in io.Reader, out, errOut io.Writer) int {
 		resp.OK, resp.Error = false, &errorBody{Code: "unsupported_method", Message: plain(req.Method, 60)}
 	}
 	if err := json.NewEncoder(out).Encode(resp); err != nil {
-		fmt.Fprintln(errOut, "theme-studio:", err)
+		_, _ = fmt.Fprintln(errOut, "theme-studio:", err)
 		return 1
 	}
 	return 0
@@ -123,11 +123,6 @@ type list struct {
 	Items      []item `json:"items"`
 	Filterable bool   `json:"filterable,omitempty"`
 	Page       *page  `json:"page,omitempty"`
-}
-
-type option struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
 }
 
 type field struct {

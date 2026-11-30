@@ -25,12 +25,6 @@ type pluginReportMsg struct {
 	Elapsed  time.Duration
 }
 
-// pluginHasReport reports whether the plugin declares report.run.
-func (m Model) pluginHasReport(pluginID string) bool {
-	p, ok := m.plugins.manager.Plugin(pluginID)
-	return ok && p.Manifest.HasCapability(plugin.CapabilityReport)
-}
-
 // reportContext describes where the report was started: the folder or
 // account selected in the sidebar, if any.
 func (m Model) reportContext() plugin.ReportContext {

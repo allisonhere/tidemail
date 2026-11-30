@@ -58,9 +58,6 @@ type studio struct {
 	active string // configured theme name, e.g. "user/ocean"
 }
 
-func yes() *bool { b := true; return &b }
-func no() *bool  { b := false; return &b }
-
 // handle answers one ui.screen request.
 func handle(sr screenRequest) (reply, error) {
 	s := &studio{active: sr.Context.ActiveTheme}

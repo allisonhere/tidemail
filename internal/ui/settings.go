@@ -567,7 +567,7 @@ func (s *Settings) syncMaskedEchoChars() {
 
 // ApplyTo merges the settings screen state back into a Config.
 func (s Settings) ApplyTo(cfg config.Config) config.Config {
-	if pt := PickableThemes(); s.themeIdx >= 0 && s.themeIdx < len(pt) && !(s.themeUnresolved && !s.themeTouched) {
+	if pt := PickableThemes(); s.themeIdx >= 0 && s.themeIdx < len(pt) && (!s.themeUnresolved || s.themeTouched) {
 		cfg.Theme = pt[s.themeIdx].Name
 	}
 	cfg.Display.Icons = s.icons

@@ -603,7 +603,7 @@ func parseScreenField(path string, f wireField) (ScreenField, error) {
 			if err := viewText(opath+".label", o.Label, MaxScreenOptionLabelLen, true); err != nil {
 				return ScreenField{}, err
 			}
-			out.Options = append(out.Options, ScreenOption{ID: o.ID, Label: o.Label})
+			out.Options = append(out.Options, ScreenOption(o))
 		}
 		out.Text = f.Options[0].ID
 		if hasValue {

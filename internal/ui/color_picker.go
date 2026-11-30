@@ -139,10 +139,9 @@ const (
 type colorTarget int
 
 const (
-	// colorTargetTag writes the color to a tag color (the default).
-	colorTargetTag colorTarget = iota
-	// colorTargetField writes the color into a plugin screen's form field.
-	colorTargetField
+	// colorTargetField writes the color into a plugin screen's form field. The
+	// zero value is the tag target, the picker's original behavior.
+	colorTargetField colorTarget = 1
 )
 
 type colorPickerFocusKind int
