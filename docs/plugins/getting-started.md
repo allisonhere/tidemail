@@ -239,6 +239,20 @@ methods. After a restart, users turn it on per plugin: select it in
 **Plugins (experimental)** and press `a`. Nothing is sent automatically until
 they do. See [events.md](events.md).
 
+## 12. Going further
+
+A plugin can do more than tag mail:
+
+- **Reports** that ask TideMail read-only questions and answer with text or a
+  structured view: [queries.md](queries.md), [views.md](views.md).
+- **Screens**: lists and forms that TideMail draws in its own windows and
+  theme, answered one key press at a time, and an optional hand-over of the
+  terminal to your own program: [ui.md](ui.md). The starter in
+  [`examples/plugins/screen/`](../../examples/plugins/screen/) is a complete
+  to-do list in about 150 lines.
+- **Testing** all of it without opening TideMail, including replaying screen
+  events: [developer-tools.md](developer-tools.md).
+
 ## The same plugin in Python
 
 ```python

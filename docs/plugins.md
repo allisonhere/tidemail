@@ -54,10 +54,15 @@ The developer documentation is in [`docs/plugins/`](plugins/README.md):
 | [security](plugins/security.md) | trust model and runtime restrictions |
 | [distribution](plugins/distribution.md) | the official catalog and how TideMail installs plugins |
 | [compatibility](plugins/compatibility.md) | what API v1 promises |
+| [ui](plugins/ui.md) | `ui.screen` and `ui.terminal`: declarative screens, theme previews, terminal hand-over |
+| [developer-tools](plugins/developer-tools.md) | `tidemail plugin scaffold`, `validate` and `test` (including screens) |
 
 Small, tested example plugins are in
-[`examples/plugins/example/`](../examples/plugins/example/) and
-[`examples/plugins/analytics/`](../examples/plugins/analytics/) (a report). A
+[`examples/plugins/example/`](../examples/plugins/example/),
+[`examples/plugins/analytics/`](../examples/plugins/analytics/) (a report) and
+[`examples/plugins/screen/`](../examples/plugins/screen/) (a screen). The
+first-party [Theme Studio](themes.md#theme-studio) is in
+[`examples/plugins/theme-studio/`](../examples/plugins/theme-studio/). A
 GnuPG plugin that decrypts, verifies, signs and encrypts mail is in
 [`plugins/pgp` in the plugins repository](https://github.com/allisonhere/tidemail-plugins/tree/main/plugins/pgp).
 

@@ -285,6 +285,32 @@ and error text. No message metadata, credentials, or plugin environment is
 included in this status. Manual runs remain independent of automatic-event
 failure counts and pause state.
 
+### Plugin screens and terminal hand-over
+
+`internal/plugin/screen.go` validates a `ui.screen` response (strict JSON from
+`jsoncheck.go`: UTF-8, depth, repeated keys; every limit and id rule) and
+`Manager.Screen` runs one call per event. `internal/ui/plugin_screen.go` owns the
+session: one call per key press, a request id so a stale reply is dropped, `Esc`
+cancels a call in flight, and an action is checked against the last accepted
+screen before it is sent. `plugin_screen_render.go` draws lists, forms and views
+in the user's theme, and a color field reuses the tag-color picker
+(`color_picker.go`). A plugin with the `theme_preview` permission may ask for an
+isolated preview (`theme_preview.go`); applying a theme is a separate,
+confirmed host action. `ui.terminal` programs are started by
+`Manager.TerminalCommand` through `tea.ExecProcess`, after an approval bound to a
+SHA-256 of the executable (`terminal.go`, `plugin_terminal.go`).
+
+### Custom themes
+
+`internal/themefile` parses and writes `themes/*.toml` and reads the folder
+through a pinned directory descriptor (no symlinks followed, no clobbering,
+identity-checked replace and delete). `internal/ui/theme_custom.go` publishes the
+validated palettes as an atomic registry snapshot; they are named `user/<stem>`,
+built with the same contrast correction as `match-omarchy`, and selected by
+name rather than index. The folder is rescanned when the theme picker or
+Settings opens. Theme Studio (`examples/plugins/theme-studio`) is a plugin that
+edits these files through the same store.
+
 ### Terminal images
 
 `rich_images.go` owns the image store. Moving the cursor only records which
