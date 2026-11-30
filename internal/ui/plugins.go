@@ -1160,7 +1160,8 @@ func permissionChecklist(p plugin.Permissions, plain bool) []string {
 		on    bool
 		label string
 	}{{p.MessagesQuery, "Read message lists"}, {p.ThreadsQuery, "Read conversations"},
-		{p.AnnotationsQuery, "Read stored tags"}, {p.AnalyticsRead, "Read statistics"}} {
+		{p.AnnotationsQuery, "Read stored tags"}, {p.AnalyticsRead, "Read statistics"},
+		{p.ThemePreview, "Preview themes"}} {
 		if q.on {
 			items = append(items, yes+q.label)
 		}

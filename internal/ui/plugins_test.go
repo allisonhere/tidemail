@@ -372,3 +372,17 @@ func TestPluginErrorListsUnknownKeysOnePerLine(t *testing.T) {
 		t.Fatalf("joined errors should be one per line: %q", got)
 	}
 }
+
+// A granted theme_preview permission must be visible in the plugin list: the
+// checklist is where a user sees what they are trusting.
+func TestPermissionChecklistShowsThemePreview(t *testing.T) {
+	has := func(p plugin.Permissions) bool {
+		return slices.Contains(permissionChecklist(p, true), "+ Preview themes")
+	}
+	if !has(plugin.Permissions{ThemePreview: true}) {
+		t.Fatal("granted theme_preview is missing from the checklist")
+	}
+	if has(plugin.Permissions{}) {
+		t.Fatal("theme_preview must not be listed when it is not granted")
+	}
+}

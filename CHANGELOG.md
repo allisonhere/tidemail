@@ -36,6 +36,8 @@ All notable changes to TideMail are documented in this file.
 - A saved theme that cannot be found (for example a custom theme whose file was
   removed) is no longer replaced by the default when you save other settings.
 - Terminal default colors are written only when they are plain `#rrggbb` values.
+- The plugin list now shows a granted `theme_preview` permission as
+  "Preview themes"; it was missing from the permission checklist.
 
 ## v1.10.3
 
