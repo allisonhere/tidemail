@@ -264,3 +264,14 @@ func TestNoDecryptHintWithoutAPlugin(t *testing.T) {
 		t.Errorf("offered a key that does nothing: %q", hint)
 	}
 }
+
+// Opening a protected message from another one must show the decrypt hint on
+// the first render, not only after the pane has been drawn twice.
+func TestPGPHintShowsWhenFirstOpeningAProtectedMessage(t *testing.T) {
+	m, msg := pgpModel(t)
+	m.contentMessageID = 0
+	m.setViewportMessage(msg)
+	if got := strings.Join(m.contentLines, "\n"); !strings.Contains(got, "Press D to decrypt or verify") {
+		t.Errorf("first render of a protected message has no hint:\n%s", got)
+	}
+}

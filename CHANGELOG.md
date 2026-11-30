@@ -38,6 +38,8 @@ All notable changes to TideMail are documented in this file.
 - Terminal default colors are written only when they are plain `#rrggbb` values.
 - The plugin list now shows a granted `theme_preview` permission as
   "Preview themes"; it was missing from the permission checklist.
+- Opening a signed or encrypted message now shows the "Press D to decrypt or
+  verify" hint straight away; it only appeared after the pane was redrawn.
 
 ## v1.10.3
 

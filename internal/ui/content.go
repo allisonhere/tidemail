@@ -395,6 +395,9 @@ func (m *Model) setViewportMessage(msg db.Message) {
 			m.contentAttachments = atts
 		}
 	}
+	// Set before rendering: the PGP status line checks that the attachments it
+	// reads belong to the message being drawn.
+	m.contentMessageID = msg.ID
 	key := m.viewportContentKey(
 		fmt.Sprintf("msg:%d", msg.ID),
 		len(msg.BodyHTML)+len(msg.BodyText)+len(m.contentAttachments),
@@ -404,7 +407,6 @@ func (m *Model) setViewportMessage(msg db.Message) {
 	m.contentSearchMatches = collectSearchMatches(vc.content, m.contentSearchQuery)
 	m.viewport.SetContent(vc.content)
 	m.applyViewportImages(vc.images)
-	m.contentMessageID = msg.ID
 	m.contentDraftID = 0
 	m.clearReaderMouseSelection()
 	m.contentLines, m.contentLineLinks = vc.lines, vc.lineLinks
