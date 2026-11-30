@@ -16,6 +16,7 @@ messages_query = false
 threads_query = false
 annotations_query = false
 analytics_read = false
+theme_preview = false
 ```
 
 | Permission | What TideMail does with it | Enforced by TideMail? |
@@ -31,6 +32,7 @@ analytics_read = false
 | `threads_query` | Allows `query.threads`: conversation summaries (participants, counts, latest message, Needs You / Waiting on Them state). | **Yes**, for every query. |
 | `annotations_query` | Allows `query.annotations`: stored plugin annotations on messages you name. With `analytics_read` it also allows `query.classification`. | **Yes**, for every query. |
 | `analytics_read` | Allows the `analytics.*` queries: computed counts and statistics, not message records. | **Yes**, for every query. |
+| `theme_preview` | Lets a `ui.screen` plugin answer a user's action with a candidate theme, which TideMail shows in an isolated preview and also sends the plugin the configured theme name. Nothing is applied unless the user confirms a separate host action, and tag colors are never touched. See [ui.md](ui.md#theme-previews). | **Yes**, on every response. |
 
 `message_raw` and `message_compose` are the deliberate exceptions to "plugins
 never see message content": they exist for cryptography plugins such as PGP.

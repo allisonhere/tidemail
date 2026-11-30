@@ -47,6 +47,10 @@ timeout = 60                         # optional; seconds for message.decode/prep
 events = ["message.received"]        # optional; automatic events
 capabilities = ["plugin.test"]       # optional; extra protocol features
 
+# default_action = "ui.screen"       # which launch capability Enter runs (needed with several)
+# screen_version = 1                 # declarative screen format for ui.screen (default 1)
+# terminal_command = "bin/tool"      # the program for ui.terminal, relative to this directory
+
 [permissions]                        # all default to false
 message_metadata = true
 annotations = true
@@ -59,6 +63,7 @@ messages_query = false               # read-only queries (report.run)
 threads_query = false
 annotations_query = false
 analytics_read = false
+theme_preview = false               # ui.screen: show a candidate theme (preview)
 
 [[settings]]                         # optional; zero or more
 key = "strict"
@@ -131,12 +136,14 @@ processing on for it. See [events.md](events.md).
 
 ### `capabilities` (optional)
 
-Optional protocol features. API v1 has two:
+Optional protocol features. API v1 has four:
 
 <!-- drift:capabilities -->
 ```text
 plugin.test
 report.run
+ui.screen
+ui.terminal
 ```
 
 - `plugin.test` adds a **Test plugin configuration** row to the plugin's
@@ -144,12 +151,44 @@ report.run
 - `report.run` makes the plugin a report: the user runs it with `enter` in the
   plugin list, and it can ask TideMail read-only queries. It grants no data by
   itself; each query needs its own permission. See [queries.md](queries.md).
+- `ui.screen` lets the user open the plugin's declarative screens (lists, forms
+  and views that TideMail draws). It grants no data. See [ui.md](ui.md).
+- `ui.terminal` lets the user hand the terminal to the plugin's own program
+  (`terminal_command`), after approving it. See
+  [ui.md](ui.md#terminal-hand-over).
+
+`report.run`, `ui.screen` and `ui.terminal` are the **launch capabilities**:
+they decide what `enter` does on the plugin in the plugin list. A plugin may
+declare several.
+
+### `default_action` (optional)
+
+Which launch capability `enter` runs: `report.run`, `ui.screen` or
+`ui.terminal`. It is **required** when more than one is declared, must be one of
+the declared ones, and is inferred (and may be omitted) when exactly one is. It
+is an error without any launch capability. The others stay reachable with `o` in
+the plugin list.
+
+### `screen_version` (optional)
+
+The declarative screen format the plugin speaks, an integer. Only valid with
+`ui.screen`. The default and the only supported value is `1`; any other value
+rejects the manifest ("unsupported screen_version"). It exists so later screen
+features do not need a new API version.
+
+### `terminal_command` (required with `ui.terminal`)
+
+The program to run on the terminal, as a path relative to the plugin directory,
+with the same rules as [`command`](#command-required): no absolute paths, no
+`..`, an existing regular file with an executable bit, a symlink only if it
+stays inside the directory. It is an error without `ui.terminal`.
 
 ### `[permissions]` (optional)
 
-Eleven booleans, all `false` by default: `message_metadata`, `annotations`,
-`network`, `message_body`, `message_raw`, `message_compose`, `contacts_read`, and the read-only query permissions
-`messages_query`, `threads_query`, `annotations_query`, `analytics_read`. What
+Twelve booleans, all `false` by default: `message_metadata`, `annotations`,
+`network`, `message_body`, `message_raw`, `message_compose`, `contacts_read`, the read-only query permissions
+`messages_query`, `threads_query`, `annotations_query`, `analytics_read`, and
+`theme_preview` (which needs `ui.screen`; see [ui.md](ui.md#theme-previews)). What
 each one allows (and what it cannot prevent) is in
 [permissions.md](permissions.md).
 
@@ -162,5 +201,6 @@ User settings TideMail renders in a generic form: `bool`, `select`, or
 
 Unknown keys anywhere in the manifest reject it. A typo such as `[permisions]`
 or `mesage_metadata` is reported instead of silently leaving a permission
-off. There are no fields for UI, colors, keybindings, or commands; see
-[compatibility.md](compatibility.md#not-supported).
+off. There are no fields for colors, keybindings, or commands; screens and
+terminal hand-over are described in [ui.md](ui.md), and
+[compatibility.md](compatibility.md#not-supported) lists what is not supported.

@@ -27,10 +27,17 @@ A plugin can:
   and thread lists, stored annotations, aggregate **analytics** such as volume
   and category counts) and return a report the user reads in TideMail, as
   text or as a **structured view** (tiles, sparklines, bars, heatmaps,
-  tables) that TideMail draws in the user's theme colors.
+  tables) that TideMail draws in the user's theme colors;
+- open **screens**: a list or a form (text, bool, select and color fields), an
+  optional structured view and a few actions, which TideMail draws in its own
+  windows and theme and answers one user step at a time
+  ([ui.md](ui.md));
+- **hand over the terminal** to a program of its own, after the user approves
+  that program ([ui.md](ui.md#terminal-hand-over)).
 
-A plugin cannot change mail, send mail, trigger TideMail actions, add UI,
-choose colors, or access TideMail's database directly. It reads message
+A plugin cannot change mail, send mail, trigger TideMail actions on its own,
+draw its own interface, choose colors for annotations, tags or any other part of
+the UI, or access TideMail's database directly. It reads message
 content only if it declares `message_raw` or `message_compose` (for
 cryptography plugins; see [permissions.md](permissions.md)). It sees another plugin's annotations only through `query.annotations`, with
 permission. Anything a plugin returns other than annotations is only
@@ -65,7 +72,8 @@ displayed.
 | [settings.md](settings.md) | bool/select/secret settings, storage, secrets, `plugin.test` |
 | [queries.md](queries.md) | `report.run`: rounds, read-only queries, fields, scopes, pagination, limits |
 | [analytics.md](analytics.md) | aggregate statistics: volume, categories, attention, response times, contacts |
-| [views.md](views.md) | structured report views: tiles, sparklines, bars, heatmaps, tables, drawn in the user's theme |
+| [views.md](views.md) | structured report views: tiles, sparklines, bars, heatmaps, tables, swatches, drawn in the user's theme |
+| [ui.md](ui.md) | `ui.screen` and `ui.terminal`: declarative list and form screens, actions, confirmations, previews, and terminal hand-over |
 | [security.md](security.md) | the trust model and every runtime restriction |
 | [distribution.md](distribution.md) | the official catalog: release layout, `catalog.json`, and how TideMail installs |
 | [compatibility.md](compatibility.md) | what API v1 promises, and what may change |

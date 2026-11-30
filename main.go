@@ -136,6 +136,14 @@ func run() (code int, restartExec string) {
 		// saying so in the environment; ask before the UI owns the terminal.
 		termimage.Probe()
 	}
+	// Custom themes must be registered before anything resolves cfg.Theme. A
+	// rejected file never stops startup; it is reported and skipped.
+	for _, problem := range ui.LoadCustomThemes() {
+		fmt.Fprintln(os.Stderr, "warning:", problem)
+	}
+	if !ui.ThemeKnownForConfig(cfg.Theme) {
+		fmt.Fprintf(os.Stderr, "warning: theme %q not found; using the default theme (the setting is kept)\n", cfg.Theme)
+	}
 
 	if setColors, resetColors := ui.TerminalColorSequences(cfg.Theme, cfg.Display.Transparent); setColors != "" {
 		fmt.Print(setColors)

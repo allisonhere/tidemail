@@ -90,9 +90,22 @@ redacted from surfaced process diagnostics and JSON reports.
 - **Read-only queries:** TideMail runs a report's queries itself, from fixed
   allowlists of methods, fields, scopes, and filters. No query can change
   mail or TideMail's state.
-- **No actions:** nothing in a response is treated as an instruction.
-  TideMail never moves, deletes, flags, or sends mail, opens URLs, runs
-  commands, or changes settings because of plugin output.
+- **No actions without the user:** nothing in a response is treated as an
+  instruction. TideMail never moves, deletes, flags, or sends mail, opens URLs,
+  runs commands, or changes settings because of plugin output. The only calls
+  that follow a plugin screen are ones the user caused with a key press, and
+  the only host effect a response can ask for is a theme preview, which the
+  user must have requested and which changes nothing until a separate,
+  confirmed host action applies it.
+- **Screens are validated and drawn by TideMail:** one JSON object of at most
+  1 MiB, at most 32 levels deep, no repeated or unknown keys, no control,
+  escape or bidi characters, and every limit in [ui.md](ui.md#limits). Ids
+  TideMail sends back come only from the last screen it accepted.
+- **Terminal programs are not filtered.** A `ui.terminal` program runs on the
+  real terminal with the user's privileges and the allowlisted environment;
+  TideMail approves it once per file content (a SHA-256 fingerprint), asks again
+  when it changes, and cannot limit what it does. Permissions and approvals are
+  not an operating-system sandbox.
 
 ## Advice for plugin authors
 

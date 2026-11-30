@@ -121,6 +121,7 @@ const (
 	rowSetting
 	rowTest
 	rowAdvancedCRM
+	rowRevokeTerminal
 )
 
 type settingsRow struct {
@@ -148,6 +149,9 @@ func (m Model) pluginSettingsRows(pluginID string) []settingsRow {
 	}
 	if p.Manifest.HasCapability(plugin.CapabilityTest) {
 		rows = append(rows, settingsRow{kind: rowTest})
+	}
+	if m.pluginTerminalApproved(pluginID) {
+		rows = append(rows, settingsRow{kind: rowRevokeTerminal})
 	}
 	if pluginID == "tidecontacts" {
 		rows = append(rows, settingsRow{kind: rowAdvancedCRM})
@@ -343,6 +347,19 @@ func (m Model) handlePluginSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if activate {
 			return m, m.openTideContactsAdvanced(m.tideContactsDemo())
 		}
+	case rowRevokeTerminal:
+		if activate {
+			previous := m.cfg
+			m.cfg.SetPluginTerminalConsent(st.pluginID, "")
+			if err := m.saveConfig(); err != nil {
+				m.cfg = previous
+				m.setStatus("could not save settings", true)
+				return m, m.clearStatusCmd()
+			}
+			st.cursor = max(0, min(st.cursor, len(rows)-2))
+			m.setStatus("terminal access revoked for "+m.pluginDisplayName(st.pluginID), false)
+			return m, m.clearStatusCmd()
+		}
 	case rowTest:
 		if activate && !st.testing {
 			st.testing = true
@@ -508,6 +525,8 @@ func (m Model) settingsRowText(pluginID string, row settingsRow) (string, string
 			v += " paused"
 		}
 		return "Auto-process new mail", v
+	case rowRevokeTerminal:
+		return "Revoke terminal access", "enter to revoke"
 	case rowTest:
 		if m.plugins.settings.testing {
 			if m.plugins.settings.pluginID == "tidecontacts" {

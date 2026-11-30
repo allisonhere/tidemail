@@ -19,6 +19,11 @@ RunPlugin,p,p,run plugin,main
 PGPDecode,D,D,decrypt and verify PGP message (needs a PGP plugin),main
 EditTags,e,e,correct classification and manage current message tags,message list+content
 PluginCatalog,b,b,browse available plugins (i install / u update / x remove),plugin list
+PluginMenu,o,o,open a plugin another way (when it offers a report, a screen or a terminal program),plugin list
+PluginScreenFocus,tab,tab,move between a plugin screen and its action bar,plugin screen
+PluginScreenFilter,/,/,filter the list on a plugin screen (this page only),plugin screen
+PluginScreenPage,"[,]",[/],previous / next page of a long plugin list,plugin screen
+PluginThemePreviewApply,a,a,apply the previewed theme after confirming (saved themes only),plugin theme preview
 PluginCardUnsubscribe,u,u,unsubscribe when offered,plugin result card
 MarkAllRead,"R,ctrl+x",R/ctrl+x,mark all read on server including uncached mail (retry if message operations are pending),main
 OpenBrowser,o,o,open explicitly selected or keyboard-focused visible link; mailto opens TideMail compose,main

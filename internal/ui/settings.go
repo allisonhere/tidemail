@@ -420,10 +420,16 @@ type Settings struct {
 	shouldSave         bool
 	shouldExit         bool
 	themeName          string // current picker selection (drives retro color fields)
-	themeIdx           int    // index into BuiltinThemes
-	retroBgInput       textinput.Model
-	retroFgInput       textinput.Model
-	retroAccentInput   textinput.Model
+	themeIdx           int    // index into PickableThemes
+	// themeUnresolved: the configured theme is not in the registry (a custom
+	// theme whose file is missing or invalid). themeTouched: the user changed
+	// the theme in this screen. An unresolved, untouched theme is left alone on
+	// save, so an unrelated settings change cannot erase the saved name.
+	themeUnresolved  bool
+	themeTouched     bool
+	retroBgInput     textinput.Model
+	retroFgInput     textinput.Model
+	retroAccentInput textinput.Model
 }
 
 func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
@@ -467,6 +473,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		showWaiting:             cfg.Display.ShowWaiting,
 		themeName:               cfg.Theme,
 		themeIdx:                themeIdx,
+		themeUnresolved:         !themeKnown(cfg.Theme),
 		retroBgInput:            mkInput(retroTweak.Bg, "optional #rrggbb", false),
 		retroFgInput:            mkInput(retroTweak.Fg, "optional #rrggbb", false),
 		retroAccentInput:        mkInput(retroTweak.Accent, "optional #rrggbb", false),
@@ -560,7 +567,7 @@ func (s *Settings) syncMaskedEchoChars() {
 
 // ApplyTo merges the settings screen state back into a Config.
 func (s Settings) ApplyTo(cfg config.Config) config.Config {
-	if pt := PickableThemes(); s.themeIdx >= 0 && s.themeIdx < len(pt) {
+	if pt := PickableThemes(); s.themeIdx >= 0 && s.themeIdx < len(pt) && !(s.themeUnresolved && !s.themeTouched) {
 		cfg.Theme = pt[s.themeIdx].Name
 	}
 	cfg.Display.Icons = s.icons
@@ -1475,12 +1482,14 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 		case keyMatches(key, keys.Left):
 			s.themeIdx = (s.themeIdx + len(pt) - 1) % len(pt)
 			s.themeName = pt[s.themeIdx].Name
+			s.themeTouched = true
 			s.syncMaskedEchoChars()
 			s.ensureSectionFieldVisible(ssDisplay)
 			s.setFocusedField(sfTheme)
 		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) || keyMatches(key, keys.Right):
 			s.themeIdx = (s.themeIdx + 1) % len(pt)
 			s.themeName = pt[s.themeIdx].Name
+			s.themeTouched = true
 			s.syncMaskedEchoChars()
 			s.ensureSectionFieldVisible(ssDisplay)
 			s.setFocusedField(sfTheme)

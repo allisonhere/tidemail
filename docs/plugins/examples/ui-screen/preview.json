@@ -1,0 +1,6 @@
+{"screen": {"title": "Themes",
+  "list": {"items": [{"id": "ocean", "label": "Ocean"}]},
+  "actions": [{"id": "preview", "label": "Preview", "default": true, "preview": true}]},
+ "preview": {"id": "user/ocean", "label": "Ocean",
+  "palette": {"background": "#0b1d2a", "foreground": "#d7e3ee", "accent": "#4fb3d9"}},
+ "state": {}}

@@ -55,6 +55,11 @@ type Permissions struct {
 	// AnalyticsRead allows the analytics.* queries: computed counts and
 	// statistics, not message records.
 	AnalyticsRead bool `toml:"analytics_read" json:"analytics_read,omitempty"`
+
+	// ThemePreview lets a ui.screen plugin ask the host to show a candidate
+	// theme in an isolated preview. TideMail draws the preview and applies a
+	// theme only after the user confirms it; nothing is sent to the plugin.
+	ThemePreview bool `toml:"theme_preview" json:"theme_preview,omitempty"`
 }
 
 // Names lists the granted permissions with short display names, in a fixed
@@ -77,6 +82,7 @@ func (p Permissions) Names() []string {
 		{p.ThreadsQuery, "threads query"},
 		{p.AnnotationsQuery, "annotations query"},
 		{p.AnalyticsRead, "analytics"},
+		{p.ThemePreview, "theme preview"},
 	} {
 		if perm.on {
 			names = append(names, perm.name)

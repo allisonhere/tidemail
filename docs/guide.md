@@ -1408,9 +1408,38 @@ under **Settings → Display → Appearance** changes the charts too. Scroll wit
 TideMail read-only questions, only those its permissions allow (the list shows
 them): for example message counts per day, category totals, or a list of
 conversations. TideMail answers from its local cache. A report never sees
-message bodies, cannot change your mail or TideMail's state, and cannot draw
-its own screens or colors. If a folder or account is selected in the sidebar,
+message bodies, cannot change your mail or TideMail's state, and cannot choose
+colors. If a folder or account is selected in the sidebar,
 the report can treat it as the current one.
+
+Other plugins open **screens**: the plugin list shows **enter  open**. A screen
+is a list or a form (text, on/off, choice and color fields) with a few action
+buttons, drawn by TideMail in its own window and your theme, so it looks like
+the rest of TideMail whatever the plugin is. `↑`/`↓` select, `Enter` runs the
+highlighted default action, `Tab` moves to the action bar (every action can be
+reached there; letters shown next to an action are shortcuts), `/` filters a long
+list, `[` and `]` change pages of very long lists, and `Esc` closes the screen.
+Actions that delete something ask first, with **Cancel** selected. A color field
+opens the same color picker the tag colors editor uses. Nothing is sent to the
+plugin until you press an action, and what you typed is kept if the plugin
+answers with an error. Closing a screen while the plugin is working stops it.
+
+A plugin can also open a program of its own in your terminal (**enter  open
+terminal**). TideMail stops drawing, the program takes over, and TideMail returns
+when it exits. Because TideMail cannot limit what that program does (it runs
+with your user privileges), it asks first, shows the program and a fingerprint,
+and asks again whenever the program changes. **Revoke terminal access** in the
+plugin's settings withdraws the approval. A plugin that offers several of these
+(a report, a screen, a terminal program) runs its default on `Enter`; press `o`
+in the plugin list to choose another.
+
+Screens can offer a **theme preview**: a small sample mailbox drawn with a
+candidate theme, inside the plugin window, plus any colors that had to be
+adjusted for readability. Nothing changes while it is open and `Esc` goes back.
+Press `a` and confirm to use a saved theme; TideMail does that itself, never the
+plugin, and only if the theme file is unchanged since the preview. The first-party
+**Theme Studio** plugin (built from the repository's `examples/plugins/theme-studio/`)
+uses this to manage your [custom themes](themes.md#theme-studio).
 
 Open **Settings → Plugins** to administer plugins directly in the right-hand
 pane. Press `→` to focus the list, `↑`/`↓` to select a plugin, and `s` to edit
@@ -1639,6 +1668,16 @@ dark Omarchy themes, applies the palette to both styled UI and terminal-default
 text at startup, and repaints within a couple of seconds when you switch your
 desktop theme — no restart. If Omarchy isn't installed it falls back to
 `catppuccin-mocha`.
+
+### Your own themes
+
+Save a TOML palette as `~/.config/tidemail/themes/<name>.toml` and it shows up in
+the theme picker under **Custom**. It needs three colors (`background`,
+`foreground`, `accent`) and may set `label`, `muted`, `selection`, `surface` and
+`unread`. TideMail corrects low-contrast colors, uses the fixed alert colors, and
+skips (with a warning) any file that is not valid. A saved custom theme whose file
+goes missing is kept in `config.toml`, not reset. The format, limits and rules are
+in [themes.md](themes.md#your-own-themes).
 
 ## Settings
 

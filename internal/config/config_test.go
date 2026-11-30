@@ -383,6 +383,80 @@ func TestPluginDirFollowsXDGConfigHome(t *testing.T) {
 	}
 }
 
+func TestThemesDirFollowsXDGConfigHome(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	got, err := ThemesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "tidemail", "themes"); got != want {
+		t.Fatalf("ThemesDir() = %q, want %q", got, want)
+	}
+}
+
+const testFingerprint = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func TestPluginTerminalConsentRoundTripsAndRevokes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := DefaultConfig()
+	if cfg.PluginTerminalConsent("term") != "" {
+		t.Fatal("no program is approved by default")
+	}
+	cfg.SetPluginAutoEvents("term", true)
+	cfg.SetPluginTerminalConsent("term", testFingerprint)
+	if !cfg.PluginAutoEvents("term") {
+		t.Fatal("approving a program changed another plugin setting")
+	}
+	if err := Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.PluginTerminalConsent("term") != testFingerprint || !loaded.PluginAutoEvents("term") || loaded.PluginTerminalConsent("other") != "" {
+		t.Fatalf("plugins = %+v", loaded.Plugins)
+	}
+	loaded.SetPluginTerminalConsent("term", "")
+	if err := Save(loaded); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Load(); err != nil || again.PluginTerminalConsent("term") != "" {
+		t.Fatalf("revoke did not persist: %+v %v", again.Plugins, err)
+	}
+}
+
+func TestMalformedTerminalConsentReadsAsNotApproved(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	path := filepath.Join(dir, "tidemail", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := "[plugins.a]\nterminal_consent = \"nothex\"\n[plugins.b]\nterminal_consent = 5\n[plugins.c]\nterminal_consent = \"" +
+		strings.ToUpper(testFingerprint) + "\"\n[plugins.d]\nterminal_consent = \"" + testFingerprint + "\"\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("a malformed approval stopped startup: %v", err)
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		if got := cfg.PluginTerminalConsent(id); got != "" {
+			t.Errorf("plugin %s: malformed consent read as %q", id, got)
+		}
+	}
+	if cfg.PluginTerminalConsent("d") != testFingerprint {
+		t.Fatal("a valid fingerprint was dropped")
+	}
+	cfg.SetPluginTerminalConsent("x", "not-a-fingerprint")
+	if cfg.PluginTerminalConsent("x") != "" {
+		t.Fatal("an invalid fingerprint must not be stored")
+	}
+}
+
 func TestPluginSettingsDefaultOffAndRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

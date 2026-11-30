@@ -1,0 +1,9 @@
+# An example TideMail theme. Copy it to ~/.config/tidemail/themes/ocean.toml and
+# pick "Ocean" in the theme picker (T), or import it with Theme Studio.
+# Format: docs/themes.md#your-own-themes
+label = "Ocean"
+background = "#102030"
+foreground = "#e0e8f0"
+accent = "#40a0d0"
+muted = "#708090"
+unread = "#f0c040"

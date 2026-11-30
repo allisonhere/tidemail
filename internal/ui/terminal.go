@@ -60,15 +60,40 @@ func TerminalColorSequences(themeName string, transparent bool) (set string, res
 	} else {
 		theme, _ = ThemeByName(themeName)
 	}
-	if theme.Fg != "" {
+	return themeColorSequences(theme, transparent)
+}
+
+// themeColorSequences builds the OSC 10/11 sequences for theme. A color that is
+// not a plain #rrggbb value is skipped (see safeTermColor).
+func themeColorSequences(theme Theme, transparent bool) (set string, reset string) {
+	if safeTermColor(theme.Fg) {
 		set += fmt.Sprintf("\x1b]10;%s\x07", string(theme.Fg))
 		reset += "\x1b]110\x07"
 	}
-	if bg := terminalDefaultBg(theme.Bg, transparent); bg != "" {
+	if bg := terminalDefaultBg(theme.Bg, transparent); safeTermColor(bg) {
 		set += fmt.Sprintf("\x1b]11;%s\x07", string(bg))
 		reset += "\x1b]111\x07"
 	}
 	return set, reset
+}
+
+// safeTermColor reports whether c is a plain #rrggbb value. Colors are
+// written into terminal escape sequences, so anything else (a name, a short
+// form, or text from a theme file that smuggles a BEL or an escape) is never
+// sent, whatever its source.
+func safeTermColor(c lipgloss.Color) bool {
+	s := string(c)
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		switch ch := s[i]; {
+		case ch >= '0' && ch <= '9', ch >= 'a' && ch <= 'f', ch >= 'A' && ch <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // setTermColorsCmd returns a Cmd that sets the terminal default foreground (OSC 10)
@@ -77,10 +102,10 @@ func TerminalColorSequences(themeName string, transparent bool) (set string, res
 func setTermColorsCmd(fg, bg lipgloss.Color) tea.Cmd {
 	return func() tea.Msg {
 		if tty, err := openTTY(); err == nil {
-			if fg != "" {
+			if safeTermColor(fg) {
 				_, _ = fmt.Fprintf(tty, "\x1b]10;%s\x07", string(fg))
 			}
-			if bg != "" {
+			if safeTermColor(bg) {
 				_, _ = fmt.Fprintf(tty, "\x1b]11;%s\x07", string(bg))
 			}
 			tty.Close()

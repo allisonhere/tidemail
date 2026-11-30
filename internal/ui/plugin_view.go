@@ -100,6 +100,8 @@ func (m Model) pluginViewLines(v *plugin.View, width int, chrome managerChrome) 
 					lines = append(lines, p.text().Render(part))
 				}
 			}
+		case plugin.BlockSwatch:
+			lines = append(lines, p.swatches(b.Items)...)
 		}
 		lines = append(lines, "")
 	}
@@ -115,6 +117,27 @@ func (p viewPainter) heading(title, note string) string {
 		return truncateStyled(left, p.width, p.chrome.baseBg)
 	}
 	return left + p.muted().Render(strings.Repeat(" ", gap)+note)
+}
+
+// swatches draws one row per color: a two-cell block of the color, the label,
+// and the hex value. The color was validated as #rrggbb. A plain theme has no
+// color cells, so the hex value carries the meaning.
+func (p viewPainter) swatches(items []plugin.ViewItem) []string {
+	labelW := 0
+	for _, it := range items {
+		labelW = max(labelW, lipgloss.Width(sanitizePluginLine(it.Label)))
+	}
+	labelW = min(labelW, max(8, p.width/2))
+	var rows []string
+	for _, it := range items {
+		cell := "  "
+		if !p.plain {
+			cell = lipgloss.NewStyle().Background(lipgloss.Color(it.Color)).Render("  ")
+		}
+		line := cell + p.text().Render(" "+padRight(truncate(sanitizePluginLine(it.Label), labelW), labelW)+"  ") + p.muted().Render(it.Color)
+		rows = append(rows, truncateStyled(line, p.width, p.chrome.baseBg))
+	}
+	return rows
 }
 
 // stats draws tiles, wrapping to as many rows as the width needs.

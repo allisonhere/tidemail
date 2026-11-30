@@ -20,7 +20,10 @@ plugin returns is treated as an instruction.
   thread lists, stored annotations, aggregate analytics). TideMail runs them
   itself; plugins never get database access.
 - Plugins provide semantics; TideMail controls presentation. Tag styles and
-  colors come from the user's settings and theme, never from a plugin.
+  colors come from the user's settings and theme, never from a plugin. A plugin
+  can still open **screens** (lists and forms that TideMail draws) or, after
+  your approval, a **terminal program** of its own; see
+  [plugins/ui.md](plugins/ui.md).
 - Plugins are not sandboxed by the operating system. Only install plugins you
   trust.
 

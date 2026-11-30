@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/allisonhere/tidemail/docs/plugins/schema/ui-screen.schema.json",
+  "title": "TideMail ui.screen response data",
+  "description": "The `data` of a successful ui.screen response (Plugin API v1). The schema checks structure and the numeric limits; TideMail additionally rejects control, format and escape characters in every string, repeated keys (case-insensitively), invalid UTF-8, duplicate ids, nesting deeper than 32 levels, and anything that breaks the rules in docs/plugins/ui.md. `tidemail plugin test` applies the real checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "screen": { "$ref": "#/$defs/screen" },
+    "close": { "$ref": "#/$defs/close" },
+    "preview": { "$ref": "#/$defs/preview" },
+    "state": { "description": "Opaque to TideMail; sent back verbatim with the next event. At most 65536 bytes.", "type": ["object", "array", "string", "number", "boolean", "null"] }
+  },
+  "oneOf": [
+    { "required": ["screen"], "not": { "required": ["close"] } },
+    { "required": ["close"], "not": { "required": ["screen", "preview"] } }
+  ],
+  "$defs": {
+    "tone": { "enum": ["neutral", "positive", "attention", "critical"] },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tone": { "$ref": "#/$defs/tone" }
+      }
+    },
+    "close": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "message": { "$ref": "#/$defs/message" } }
+    },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "detail": { "type": "string", "maxLength": 120 },
+        "tone": { "$ref": "#/$defs/tone" }
+      }
+    },
+    "list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "label": { "type": "string", "maxLength": 40 },
+        "empty": { "type": "string", "maxLength": 80 },
+        "items": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/item" } },
+        "filterable": { "type": "boolean" },
+        "page": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["number", "total"],
+          "properties": {
+            "number": { "type": "integer", "minimum": 1, "maximum": 1000 },
+            "total": { "type": "integer", "minimum": 1, "maximum": 1000 }
+          }
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "enum": ["text", "bool", "select", "color"] },
+        "value": { "type": ["string", "boolean"] },
+        "placeholder": { "type": "string", "maxLength": 80 },
+        "max": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "options": { "type": "array", "minItems": 2, "maxItems": 12, "items": { "$ref": "#/$defs/option" } },
+        "optional": { "type": "boolean" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "select" } } }, "then": { "required": ["options", "value"] } },
+        { "if": { "properties": { "type": { "const": "color" } }, "required": ["value"] }, "then": { "properties": { "value": { "$ref": "#/$defs/color" } } } }
+      ]
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fields"],
+      "properties": { "fields": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/field" } } }
+    },
+    "confirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "text": { "type": "string", "maxLength": 120 },
+        "destructive": { "type": "boolean" }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "key": { "type": "string", "pattern": "^[a-z]$", "description": "Not one of h j k l q o a s c b r; not allowed on a screen with a form." },
+        "scope": { "enum": ["screen", "item", "form"] },
+        "default": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "disabled_reason": { "type": "string", "maxLength": 80 },
+        "confirmation": { "$ref": "#/$defs/confirmation" },
+        "preview": { "type": "boolean", "description": "Needs the theme_preview permission." }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subtitle": { "type": "string", "maxLength": 80 },
+        "view": { "description": "A structured view; see docs/plugins/views.md.", "type": "object" },
+        "list": { "$ref": "#/$defs/list" },
+        "form": { "$ref": "#/$defs/form" },
+        "actions": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/action" } },
+        "message": { "$ref": "#/$defs/message" }
+      },
+      "not": { "required": ["list", "form"] }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "palette"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^user/[a-z0-9][a-z0-9-]{0,39}$", "description": "Set only for a theme that is saved in the themes folder; omit for a draft." },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "palette": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["background", "foreground", "accent"],
+          "properties": {
+            "background": { "$ref": "#/$defs/color" },
+            "foreground": { "$ref": "#/$defs/color" },
+            "accent": { "$ref": "#/$defs/color" },
+            "muted": { "$ref": "#/$defs/color" },
+            "selection": { "$ref": "#/$defs/color" },
+            "surface": { "$ref": "#/$defs/color" },
+            "unread": { "$ref": "#/$defs/color" }
+          }
+        }
+      }
+    }
+  }
+}

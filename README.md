@@ -60,7 +60,7 @@ this one.
 
 ![TideMail running in several terminal themes](banner.png)
 
-One inbox, 51 built-in themes in 23 families — Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Solarized and more, with their variants ([the list](docs/themes.md)). 
+One inbox, 51 built-in themes in 23 families — Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Solarized and more, with their variants ([the list](docs/themes.md)). Add your own by dropping a TOML palette in `~/.config/tidemail/themes/` ([how](docs/themes.md#your-own-themes)).
 
 ## Highlights
 
@@ -476,7 +476,10 @@ finds an unsubscribe option; the plugin never receives the link, and TideMail st
 shows its normal confirmation before acting. Report plugins (press `enter` on one in **Plugins
 (experimental)**) can ask TideMail read-only questions, such as message volume
 or category totals, and show the answer; they never see message bodies or get
-database access.
+database access. Plugins can also open **screens** (lists and forms that TideMail draws
+in its own windows and theme) or hand the terminal to a program you approve once;
+see [Plugin screens](docs/plugins/ui.md). **Theme Studio**, built from this repository,
+uses screens to manage your [custom themes](docs/themes.md#theme-studio).
 
 Administer installed plugins directly in **Settings → Plugins**. Select a
 plugin and press `s` to edit its settings in the right-hand pane.

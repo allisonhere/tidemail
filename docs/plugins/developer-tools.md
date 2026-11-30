@@ -103,6 +103,52 @@ plus `in_reply_to`, `references`, `read`, `starred`, `has_attachment`, and
 in the first account's first folder. `validate` lists the declared permissions
 and capabilities, in both human and `--json` output.
 
+### Screens and terminal programs
+
+For a plugin that declares `ui.screen`, `plugin test` opens the screen the way
+TideMail does (an `open` event with no state), parses the response with the
+production screen parser and applies the same permission rules (a `preview`
+action or a preview without `theme_preview` fails). The check shows what came
+back:
+
+```text
+✓ ui.screen ("Tasks", 2 actions, 0 items)
+```
+
+`--screen-fixture` replays your own events after the open, with each reply's
+`state` sent back with the next event, as TideMail does:
+
+```sh
+tidemail plugin test --screen-fixture ./events.json ./my-screens
+```
+
+```json
+[
+  {"action": "add"},
+  {"action": "save", "values": {"title": "Water plants"}},
+  {"action": "done", "item": "0"}
+]
+```
+
+Each event is checked against the **previous** screen, so only things a user
+could do are replayed: the action must exist and be enabled, an item action
+needs an item that is in the list, `page.prev` and `page.next` need a paged
+list, and nothing can follow a `close`. `type` defaults to `"action"`; `open`
+events are not allowed because the test always opens first. A failing step
+names itself, for example `✗ ui.screen step 2 (done): action "done" names item
+"7", which is not on this screen`. The replay stops at the first failure.
+
+The test never launches a `ui.terminal` program: it can take over the terminal
+and do anything, so it only checks that `terminal_command` exists and is
+executable. Try it by hand, in TideMail.
+
+A JSON Schema for the response data is published at
+[`schema/ui-screen.schema.json`](schema/ui-screen.schema.json), with example
+responses in [`examples/ui-screen/`](examples/ui-screen/) (a list, a form, a
+close and a preview). The schema checks structure and numeric limits; the real
+parser, run by `plugin test`, checks everything else. A complete starter is
+[`examples/plugins/screen/`](../../examples/plugins/screen/).
+
 ### Presentation preview
 
 When a metadata response carries a `presentation`, `plugin test` prints what

@@ -31,10 +31,13 @@ func newThemePicker(name string) tideui.ThemePicker {
 	return picker
 }
 
-// openThemePicker shows the picker on the confirmed theme with no filter.
-func (m *Model) openThemePicker() {
+// openThemePicker shows the picker on the confirmed theme with no filter. It
+// rescans the themes directory first so the list is current.
+func (m *Model) openThemePicker() tea.Cmd {
+	cmd := m.rescanCustomThemes()
 	m.overlay = overlayThemePicker
-	m.themePicker = newThemePicker(pickableThemeNameAt(m.confirmedTheme))
+	m.themePicker = newThemePicker(m.confirmedThemeName)
+	return cmd
 }
 
 // renderThemePicker draws the picker as a finished panel.
@@ -67,10 +70,10 @@ func (m Model) themePickerKey(msg tea.KeyMsg) (tea.KeyMsg, bool) {
 	return msg, false
 }
 
-// previewTheme applies theme idx across the app without saving it.
-func (m *Model) previewTheme(idx int) {
-	m.activeTheme = idx
-	m.setStyles(BuildStyles(MergedBuiltinThemeAtIndex(m.cfg, m.activeTheme), m.cfg.Display.Density, m.cfg.Display.PaneCorners))
+// previewTheme applies the theme called name across the app without saving it.
+func (m *Model) previewTheme(name string) {
+	m.activeThemeName = name
+	m.setStyles(BuildStyles(MergedThemeByName(m.cfg, name), m.cfg.Display.Density, m.cfg.Display.PaneCorners))
 	if m.activeMessageRowCount() > 0 {
 		m.setViewportForCurrentRow()
 	}
@@ -81,27 +84,29 @@ func (m Model) handleThemePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	prevTheme := m.activeTheme
+	prevTheme := m.activeThemeName
 	var themeCmd tea.Cmd
 
 	switch m.themePicker.Update(key) {
 	case tideui.ThemePickerConfirm:
-		_, idx := ThemeByName(m.themePicker.ConfirmedTheme().Name)
-		m.confirmedTheme = idx
+		if name := m.themePicker.ConfirmedTheme().Name; themeKnown(name) {
+			m.confirmedThemeName = name
+			m.cfg.Theme = name
+			m.themeMissing = ""
+			_ = m.saveConfig()
+		}
 		m.overlay = overlayNone
-		m.cfg.Theme = pickableThemeNameAt(m.confirmedTheme)
-		_ = m.saveConfig()
 		themeCmd = m.startOmarchyWatchIfNeeded()
 	case tideui.ThemePickerCancel:
 		m.overlay = overlayNone
-		m.previewTheme(m.confirmedTheme)
+		m.previewTheme(m.confirmedThemeName)
 	default:
 		// Navigation and search move the highlighted theme: preview it.
-		if _, idx := ThemeByName(m.themePicker.PreviewTheme().Name); idx != m.activeTheme {
-			m.previewTheme(idx)
+		if name := m.themePicker.PreviewTheme().Name; name != m.activeThemeName && themeKnown(name) {
+			m.previewTheme(name)
 		}
 	}
-	if m.activeTheme != prevTheme {
+	if m.activeThemeName != prevTheme {
 		return m, tea.Batch(themeCmd, m.termColorsCmd(m.styles.Theme.Fg, m.styles.Theme.Bg))
 	}
 	return m, themeCmd

@@ -29,6 +29,9 @@ type Plugin struct {
 	Dir string
 	// Executable is the absolute path of the plugin command.
 	Executable string
+	// TerminalExecutable is the absolute path of terminal_command, for plugins
+	// that declare ui.terminal; "" otherwise.
+	TerminalExecutable string
 }
 
 // DiscoveryError explains why one plugin directory was skipped.
@@ -131,18 +134,48 @@ func loadPlugin(dir string) (Plugin, error) {
 		return Plugin{}, err
 	}
 	// The manifest already guarantees Command is a local relative path.
-	exe := filepath.Join(absDir, manifest.Command)
+	exe, err := checkExecutable(absDir, manifest.Command, "command")
+	if err != nil {
+		return Plugin{}, err
+	}
+	p := Plugin{Manifest: manifest, Dir: absDir, Executable: exe}
+	if manifest.TerminalCommand != "" {
+		if p.TerminalExecutable, err = checkExecutable(absDir, manifest.TerminalCommand, "terminal_command"); err != nil {
+			return Plugin{}, err
+		}
+	}
+	return p, nil
+}
+
+// checkExecutable resolves rel inside absDir and checks that it is an existing
+// regular file with an execute bit. field names the manifest key in errors.
+func checkExecutable(absDir, rel, field string) (string, error) {
+	exe := filepath.Join(absDir, rel)
 	info, err := os.Stat(exe)
 	switch {
 	case err != nil:
-		return Plugin{}, fmt.Errorf("command %q: %w", manifest.Command, err)
+		return "", fmt.Errorf("%s %q: %w", field, rel, err)
 	case !info.Mode().IsRegular():
-		return Plugin{}, fmt.Errorf("command %q is not a regular file", manifest.Command)
+		return "", fmt.Errorf("%s %q is not a regular file", field, rel)
 	// Windows has no execute bits, so Go never reports them there.
 	case goos != "windows" && info.Mode().Perm()&0o111 == 0:
-		return Plugin{}, fmt.Errorf("command %q is not executable", manifest.Command)
+		return "", fmt.Errorf("%s %q is not executable", field, rel)
 	}
-	return Plugin{Manifest: manifest, Dir: absDir, Executable: exe}, nil
+	return exe, nil
+}
+
+// checkInsideDir verifies that exe, after resolving symlinks, still lives
+// inside resolvedDir.
+func checkInsideDir(resolvedDir, exe, rel, field string) error {
+	resolvedExe, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return fmt.Errorf("%s %q: %w", field, rel, err)
+	}
+	r, err := filepath.Rel(resolvedDir, resolvedExe)
+	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || filepath.IsAbs(r) {
+		return fmt.Errorf("%s %q resolves outside the plugin directory", field, rel)
+	}
+	return nil
 }
 
 // LoadPlugin validates and loads one plugin directory. Unlike Discover, it
@@ -170,13 +203,13 @@ func LoadPlugin(path string) (Plugin, error) {
 	if err != nil {
 		return Plugin{}, fmt.Errorf("resolve plugin directory: %w", err)
 	}
-	resolvedExe, err := filepath.EvalSymlinks(p.Executable)
-	if err != nil {
-		return Plugin{}, fmt.Errorf("command %q: %w", p.Manifest.Command, err)
+	if err := checkInsideDir(resolvedDir, p.Executable, p.Manifest.Command, "command"); err != nil {
+		return Plugin{}, err
 	}
-	rel, err := filepath.Rel(resolvedDir, resolvedExe)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return Plugin{}, fmt.Errorf("command %q resolves outside the plugin directory", p.Manifest.Command)
+	if p.TerminalExecutable != "" {
+		if err := checkInsideDir(resolvedDir, p.TerminalExecutable, p.Manifest.TerminalCommand, "terminal_command"); err != nil {
+			return Plugin{}, err
+		}
 	}
 	return p, nil
 }
@@ -225,7 +258,7 @@ func (m *Manager) Errors() []DiscoveryError {
 // (MessageMetadata) and are refused here, so the check cannot be bypassed.
 func (m *Manager) Call(ctx context.Context, pluginID, method string, data json.RawMessage) (Response, error) {
 	if method == MethodMessageMetadata || method == EventMessageReceived || method == MethodReportRun ||
-		method == MethodMessageDecode || method == MethodMessagePrepare || method == MethodContactsSearch {
+		method == MethodMessageDecode || method == MethodMessagePrepare || method == MethodContactsSearch || method == MethodScreen {
 		return Response{}, fmt.Errorf("plugin %q: %s must go through its permission-checked entry point", pluginID, method)
 	}
 	p, ok := m.Plugin(pluginID)

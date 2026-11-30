@@ -1,0 +1,10 @@
+# A minimal ui.screen plugin manifest. See docs/plugins/manifest.md and
+# docs/plugins/ui.md.
+id = "screen-example"
+name = "Screen Example"
+version = "0.1.0"
+description = "A to-do list drawn by TideMail"
+api = 1
+command = "tidemail-plugin-screen"
+capabilities = ["ui.screen"]
+screen_version = 1

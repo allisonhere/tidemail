@@ -289,11 +289,13 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		m.overlay = overlayFilterManager
 		return m, nil
 	case "settings":
+		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.overlay = overlaySettings
-		return m, nil
+		return m, cmd
 	case "support":
+		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.settings.setActiveSection(ssSupport)
@@ -302,7 +304,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 			m.settings.setFocusedField(supportOpenField(0))
 		}
 		m.overlay = overlaySettings
-		return m, m.settings.supportPulseCmd()
+		return m, tea.Batch(cmd, m.settings.supportPulseCmd())
 	case "plugin-catalog":
 		cmd := m.openPluginCatalog(overlayNone)
 		return m, cmd

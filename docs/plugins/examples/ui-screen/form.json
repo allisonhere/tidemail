@@ -1,0 +1,12 @@
+{"screen": {"title": "New note", "subtitle": "fill in and save",
+  "form": {"fields": [
+    {"id": "title", "label": "Title", "type": "text", "value": "", "max": 60, "placeholder": "What is it about?"},
+    {"id": "pinned", "label": "Pinned", "type": "bool", "value": false},
+    {"id": "folder", "label": "Folder", "type": "select", "value": "inbox",
+     "options": [{"id": "inbox", "label": "Inbox"}, {"id": "work", "label": "Work"}]},
+    {"id": "tint", "label": "Tint", "type": "color", "value": "#4fb3d9", "optional": true}]},
+  "actions": [
+    {"id": "save", "label": "Save", "default": true},
+    {"id": "cancel", "label": "Cancel"}],
+  "message": {"text": "Title is required", "tone": "critical"}},
+ "state": {"screen": "form"}}

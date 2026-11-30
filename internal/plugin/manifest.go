@@ -70,6 +70,16 @@ type Manifest struct {
 	Events []string `toml:"events"`
 	// Capabilities lists optional protocol features, e.g. plugin.test.
 	Capabilities []string `toml:"capabilities"`
+	// DefaultAction names the launch capability (report.run, ui.screen or
+	// ui.terminal) that Enter runs in the plugin list. It is required when more
+	// than one is declared and inferred when exactly one is.
+	DefaultAction string `toml:"default_action"`
+	// ScreenVersion is the declarative screen format the plugin speaks; 0 means
+	// the default, 1.
+	ScreenVersion int `toml:"screen_version"`
+	// TerminalCommand is the program run on the real terminal for ui.terminal,
+	// relative to the plugin directory.
+	TerminalCommand string `toml:"terminal_command"`
 	// Settings declares user settings TideMail renders generically.
 	Settings []SettingSpec `toml:"settings"`
 }
@@ -160,6 +170,7 @@ func (m Manifest) Validate() error {
 		errs = append(errs, fmt.Errorf("timeout must be between 0 and %d seconds", MaxCryptoTimeoutSeconds))
 	}
 	errs = append(errs, validateCapabilities(m.Capabilities)...)
+	errs = append(errs, m.validateLaunch()...)
 	errs = append(errs, validateSettings(m.Settings)...)
 	if len(errs) > 0 {
 		return fmt.Errorf("invalid manifest: %w", errors.Join(errs...))
@@ -171,11 +182,17 @@ func (m Manifest) Validate() error {
 // command is a file path, never a shell string, and it is never looked up on
 // $PATH.
 func validateCommand(command string) error {
+	return validateRelativeCommand("command", command)
+}
+
+// validateRelativeCommand is validateCommand for any manifest field that names
+// an executable.
+func validateRelativeCommand(field, command string) error {
 	if command == "" {
-		return errors.New("command is required")
+		return fmt.Errorf("%s is required", field)
 	}
 	if filepath.IsAbs(command) || !filepath.IsLocal(command) {
-		return fmt.Errorf("command %q must be a relative path inside the plugin directory", command)
+		return fmt.Errorf("%s %q must be a relative path inside the plugin directory", field, command)
 	}
 	return nil
 }

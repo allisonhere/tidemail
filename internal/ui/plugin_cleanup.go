@@ -31,6 +31,9 @@ const (
 	enableAutoEvents
 	// runPluginBulk confirms a large manual run (plugin_bulk.go).
 	runPluginBulk
+	// trustTerminal asks the user to approve running a plugin's terminal
+	// program (plugin_terminal.go).
+	trustTerminal
 )
 
 // pluginConfirmAction is a pending or finished cleanup. The plugin ID always
@@ -46,6 +49,9 @@ type pluginConfirmAction struct {
 	count int
 	scope string
 	view  bool
+	// command and fingerprint describe the terminal program for trustTerminal.
+	command     string
+	fingerprint string
 }
 
 // pluginAnnotationCountsMsg carries freshly loaded per-plugin counts.
@@ -263,10 +269,14 @@ func (m Model) handlePluginListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.openPluginSettings(e.pluginID)
 		}
 	case msg.Type == tea.KeyEnter && len(entries) > 0:
-		if e := entries[clamp(m.plugins.listCursor, 0, len(entries)-1)]; e.installed && m.pluginHasReport(e.pluginID) {
-			return m.startPluginReport(e.pluginID)
+		if e := entries[clamp(m.plugins.listCursor, 0, len(entries)-1)]; e.installed && len(m.pluginLaunches(e.pluginID)) > 0 {
+			return m.launchDefault(e.pluginID)
 		} else if e.installed && e.pluginID == "tidecontacts" {
 			return m.openPluginSettings(e.pluginID)
+		}
+	case msg.String() == "o" && len(entries) > 0:
+		if e := entries[clamp(m.plugins.listCursor, 0, len(entries)-1)]; e.installed {
+			return m.openPluginMenu(e.pluginID)
 		}
 	case keyMatches(msg, m.keys.Up):
 		if m.plugins.listCursor > 0 {
@@ -358,6 +368,9 @@ func (m Model) handlePluginConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.setAutoEvents(action.pluginID, true)
 			return m, m.clearStatusCmd()
 		}
+		if action.kind == trustTerminal {
+			return m.approveAndRunTerminal(*action)
+		}
 		if action.kind == runPluginBulk {
 			return m.startBulk(action.pluginID)
 		}
@@ -421,6 +434,16 @@ func (m Model) renderPluginConfirm() string {
 		text = "Let " + a.label + " process new mail automatically?\n\n" +
 			"This plugin will automatically receive metadata (sender, recipients, subject, date, flags) for newly received messages. Message bodies are not sent.\n\n" +
 			"You can turn this off at any time with a in the plugin list."
+	} else if a != nil && a.kind == trustTerminal {
+		title, verb = "run terminal program?", "run"
+		fp := a.fingerprint
+		if len(fp) > 12 {
+			fp = fp[:12] + "…"
+		}
+		text = "Run " + a.label + "'s terminal program?\n\n" +
+			"It runs with your user privileges and draws directly on your terminal while TideMail is suspended. TideMail cannot filter, limit or inspect what it does.\n\n" +
+			"Program: " + sanitizePluginLine(a.command) + "\nSHA-256: " + fp + "\n\n" +
+			"You are asked again if the program changes. Revoke the approval any time in the plugin's settings."
 	} else if a != nil {
 		switch a.kind {
 		case clearPluginOnMessage:

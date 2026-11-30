@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -27,10 +28,11 @@ const (
 	BlockHeatmap   = "heatmap"
 	BlockTable     = "table"
 	BlockText      = "text"
+	BlockSwatch    = "swatch"
 )
 
 // BlockTypes lists every block type in documentation order.
-var BlockTypes = []string{BlockStats, BlockSparkline, BlockBars, BlockHeatmap, BlockTable, BlockText}
+var BlockTypes = []string{BlockStats, BlockSparkline, BlockBars, BlockHeatmap, BlockTable, BlockText, BlockSwatch}
 
 // Tones say what a number means; TideMail picks the color.
 const (
@@ -65,6 +67,9 @@ const (
 	MaxViewTextLen     = 4000
 )
 
+// MaxViewSwatches is the most color swatches one swatch block may show.
+const MaxViewSwatches = 16
+
 // View is a validated structured report.
 type View struct {
 	Title    string  `json:"title"`
@@ -97,6 +102,7 @@ type ViewItem struct {
 	Count float64 `json:"count,omitempty"` // bars: the bar length
 	Note  string  `json:"note,omitempty"`
 	Tone  string  `json:"tone,omitempty"`
+	Color string  `json:"color,omitempty"` // swatch: "#rrggbb"
 }
 
 // ViewSeries is one sparkline.
@@ -119,6 +125,7 @@ var blockFields = map[string]map[string]bool{
 	BlockHeatmap:   set("title", "note", "columns", "rows"),
 	BlockTable:     set("title", "note", "columns", "cells"),
 	BlockText:      set("title", "text"),
+	BlockSwatch:    set("title", "note", "items"),
 }
 
 // ParseView validates a report's view. Unknown fields, block types, and
@@ -245,6 +252,8 @@ func parseBlock(raw json.RawMessage) (Block, error) {
 				}
 			}
 		}
+	case BlockSwatch:
+		return b, checkSwatches(b.Items)
 	case BlockText:
 		if b.Text == "" || len(b.Text) > MaxViewTextLen || !utf8.ValidString(b.Text) || hasHiddenRunes(strings.ReplaceAll(b.Text, "\n", "")) {
 			return Block{}, fmt.Errorf("text must be 1 to %d bytes of plain text (newlines allowed)", MaxViewTextLen)
@@ -268,6 +277,9 @@ func checkItems(items []ViewItem, maxItems int, stats bool) error {
 		if it.Tone != "" && !tones[it.Tone] {
 			return fmt.Errorf("tone %q is not one of %s", it.Tone, strings.Join(Tones, ", "))
 		}
+		if it.Color != "" {
+			return errors.New("color is only for swatch blocks")
+		}
 		if stats {
 			if err := viewText("value", it.Value, MaxViewValueLen, true); err != nil {
 				return err
@@ -286,6 +298,30 @@ func checkItems(items []ViewItem, maxItems int, stats bool) error {
 	}
 	return nil
 }
+
+// checkSwatches validates a swatch block's items: a label and a #rrggbb color
+// each. The color is stored lower-case.
+func checkSwatches(items []ViewItem) error {
+	if len(items) == 0 || len(items) > MaxViewSwatches {
+		return fmt.Errorf("items must list 1 to %d swatches", MaxViewSwatches)
+	}
+	for i := range items {
+		it := &items[i]
+		if err := viewText("label", it.Label, MaxViewLabelLen, true); err != nil {
+			return err
+		}
+		if !swatchColor.MatchString(it.Color) {
+			return errors.New("swatch color must be #rrggbb")
+		}
+		if it.Value != "" || it.Count != 0 || it.Note != "" || it.Tone != "" {
+			return errors.New("swatch items take label and color only")
+		}
+		it.Color = strings.ToLower(it.Color)
+	}
+	return nil
+}
+
+var swatchColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func checkValues(values []float64, maxValues int) error {
 	if len(values) > maxValues {

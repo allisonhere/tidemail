@@ -133,6 +133,18 @@ const (
 	colorPickerModeHSL
 )
 
+// colorTarget says where a confirmed color goes. The picker was built for the
+// tag colors editor; a plugin screen's color field reuses it unchanged and only
+// the destination differs.
+type colorTarget int
+
+const (
+	// colorTargetTag writes the color to a tag color (the default).
+	colorTargetTag colorTarget = iota
+	// colorTargetField writes the color into a plugin screen's form field.
+	colorTargetField
+)
+
 type colorPickerFocusKind int
 
 const (
@@ -179,6 +191,11 @@ type colorPicker struct {
 	message   string
 
 	origRGB [3]uint8
+
+	// target, title and fieldIndex are used only for colorTargetField.
+	target     colorTarget
+	title      string
+	fieldIndex int
 }
 
 func newColorPicker(origin overlayMode, key, field string, r, g, b uint8) colorPicker {
@@ -491,6 +508,22 @@ func (m Model) openColorPicker(origin overlayMode, key, field string, r, g, b ui
 	return m, nil
 }
 
+// openFieldColorPicker opens the same picker for a plugin screen's color
+// field. hex is the field's current color ("" when unset). Confirming stores
+// the color in that field; Esc leaves it as it was. Tag colors are not touched.
+func (m Model) openFieldColorPicker(origin overlayMode, title, hex string, fieldIndex int) (tea.Model, tea.Cmd) {
+	r, g, b, ok := parseHexRGB(hex)
+	if !ok {
+		r, g, b = 0x80, 0x80, 0x80
+	}
+	m.colorPicker = newColorPicker(origin, "", "", r, g, b)
+	m.colorPicker.target = colorTargetField
+	m.colorPicker.title = title
+	m.colorPicker.fieldIndex = fieldIndex
+	m.overlay = overlayColorPicker
+	return m, nil
+}
+
 func (m Model) handleColorPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	cp := &m.colorPicker
 	cp.message = ""
@@ -518,12 +551,15 @@ func (m Model) handleColorPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case cpFocusMode:
 			cp.toggleMode()
 		default:
-			if cp.origin == overlayMailTags || cp.origin == overlayClassification {
+			switch {
+			case cp.target == colorTargetField:
+				m.setScreenFieldColor(cp.fieldIndex, cp.hex())
+			case cp.origin == overlayMailTags || cp.origin == overlayClassification:
 				if err := m.saveMailTagColor(cp.key, cp.hex()); err != nil {
 					cp.message = err.Error()
 					return m, nil
 				}
-			} else {
+			default:
 				m.setTagColor(cp.key, cp.field, cp.hex())
 			}
 			m.overlay = cp.origin
@@ -583,6 +619,9 @@ func (m Model) renderColorPicker() string {
 		label = "Mail tag: " + cp.key
 	}
 	title := label + " · " + map[string]string{"bg": "background", "fg": "foreground"}[cp.field]
+	if cp.target == colorTargetField {
+		title = sanitizePluginLine(cp.title)
+	}
 	lines := []string{
 		muted.Render(truncate(title, bodyW)),
 		"",

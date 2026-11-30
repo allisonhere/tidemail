@@ -72,16 +72,23 @@ func ThemeByName(name string) (Theme, int) {
 			return t, i
 		}
 	}
+	if t, idx, ok := customThemeByName(name); ok {
+		return t, idx
+	}
 	return BuiltinThemes[0], 0
 }
 
-// PickableThemes is BuiltinThemes plus the runtime-resolved "match-omarchy"
-// pseudo-theme. The theme pickers (Settings screen and the T overlay) iterate
-// this; contrast tests keep iterating BuiltinThemes only.
+// PickableThemes is BuiltinThemes, then the runtime-resolved "match-omarchy"
+// pseudo-theme, then any custom themes loaded from the themes directory. The
+// theme pickers (Settings screen and the T overlay) iterate this; contrast
+// tests keep iterating BuiltinThemes only. Positions after the built-ins shift
+// when custom themes come and go, so selection is kept by name.
 func PickableThemes() []Theme {
-	out := make([]Theme, 0, len(BuiltinThemes)+1)
+	custom := customSnapshot().themes
+	out := make([]Theme, 0, len(BuiltinThemes)+1+len(custom))
 	out = append(out, BuiltinThemes...)
 	out = append(out, omarchyPlaceholderTheme)
+	out = append(out, custom...)
 	return out
 }
 

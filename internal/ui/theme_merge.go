@@ -43,25 +43,23 @@ func ApplyDisplayOverrides(t Theme, cfg config.Config) Theme {
 	}
 }
 
-// MergedThemeFromConfig resolves cfg.Theme to a builtin theme and applies retro overrides.
+// MergedThemeFromConfig resolves cfg.Theme to a theme and applies retro
+// overrides. The index is the theme's position in PickableThemes (0 when the
+// name is unknown).
 func MergedThemeFromConfig(cfg config.Config) (Theme, int) {
-	if isMatchOmarchy(cfg.Theme) {
-		return ApplyDisplayOverrides(omarchyOrFallbackTheme(), cfg), omarchyIndex
-	}
-	base, idx := ThemeByName(cfg.Theme)
-	return ApplyDisplayOverrides(base, cfg), idx
+	_, idx := ThemeByName(cfg.Theme)
+	return MergedThemeByName(cfg, cfg.Theme), idx
 }
 
-// MergedBuiltinThemeAtIndex returns the theme at idx with cfg-based retro overrides applied.
-func MergedBuiltinThemeAtIndex(cfg config.Config, idx int) Theme {
-	if idx == omarchyIndex {
+// MergedThemeByName returns the pickable theme called name with cfg-based
+// retro overrides applied. match-omarchy resolves the live desktop palette; an
+// unknown name gives the default theme.
+func MergedThemeByName(cfg config.Config, name string) Theme {
+	if isMatchOmarchy(name) {
 		return ApplyDisplayOverrides(omarchyOrFallbackTheme(), cfg)
 	}
-	if idx < 0 || idx >= len(BuiltinThemes) {
-		idx = 0
-	}
-	t := BuiltinThemes[idx]
-	return ApplyDisplayOverrides(t, cfg)
+	base, _ := ThemeByName(name)
+	return ApplyDisplayOverrides(base, cfg)
 }
 
 // omarchyOrFallbackTheme resolves the live Omarchy palette, or falls back to

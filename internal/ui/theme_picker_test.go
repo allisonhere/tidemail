@@ -18,7 +18,7 @@ func openedThemePickerModel(t *testing.T) Model {
 	t.Cleanup(func() { configSave = orig })
 	m, _ := newNeedsYouModel(t)
 	m.cfg.Theme = "catppuccin-mocha"
-	m.confirmedTheme, m.activeTheme = 0, 0
+	m.confirmedThemeName, m.activeThemeName = BuiltinThemes[0].Name, BuiltinThemes[0].Name
 	m.openThemePicker()
 	return m
 }
@@ -48,8 +48,8 @@ func TestThemePickerPreviewsConfirmsAndReverts(t *testing.T) {
 	startBg := m.styles.Theme.Bg
 
 	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyDown})
-	if m.activeTheme != 1 {
-		t.Fatalf("down did not preview the next theme: active %d", m.activeTheme)
+	if m.activeThemeName != BuiltinThemes[1].Name {
+		t.Fatalf("down did not preview the next theme: active %q", m.activeThemeName)
 	}
 	if m.styles.Theme.Name != BuiltinThemes[1].Name {
 		t.Fatalf("styles still use %q while previewing %q", m.styles.Theme.Name, BuiltinThemes[1].Name)
@@ -59,16 +59,16 @@ func TestThemePickerPreviewsConfirmsAndReverts(t *testing.T) {
 	}
 
 	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyEsc})
-	if m.overlay != overlayNone || m.activeTheme != 0 || m.styles.Theme.Bg != startBg {
-		t.Fatalf("esc did not revert: overlay %v active %d", m.overlay, m.activeTheme)
+	if m.overlay != overlayNone || m.activeThemeName != BuiltinThemes[0].Name || m.styles.Theme.Bg != startBg {
+		t.Fatalf("esc did not revert: overlay %v active %q", m.overlay, m.activeThemeName)
 	}
 
 	m.openThemePicker()
 	m = moveThemePicker(m, 2)
 	want := BuiltinThemes[2].Name
 	m = pickerKey(m, tea.KeyMsg{Type: tea.KeyEnter})
-	if m.overlay != overlayNone || m.confirmedTheme != 2 || m.cfg.Theme != want {
-		t.Fatalf("enter did not confirm %s: overlay %v confirmed %d cfg %q", want, m.overlay, m.confirmedTheme, m.cfg.Theme)
+	if m.overlay != overlayNone || m.confirmedThemeName != want || m.cfg.Theme != want {
+		t.Fatalf("enter did not confirm %s: overlay %v confirmed %q cfg %q", want, m.overlay, m.confirmedThemeName, m.cfg.Theme)
 	}
 }
 
@@ -115,17 +115,17 @@ func TestThemePickerHonoursRemappedKeys(t *testing.T) {
 	}
 
 	m = press(m, "w")
-	if m.activeTheme != 1 {
-		t.Fatalf("remapped down key did not move to the next theme: active %d", m.activeTheme)
+	if m.activeThemeName != BuiltinThemes[1].Name {
+		t.Fatalf("remapped down key did not move to the next theme: active %q", m.activeThemeName)
 	}
 	m = press(m, "s")
-	if m.activeTheme != 0 {
-		t.Fatalf("remapped up key did not move back: active %d", m.activeTheme)
+	if m.activeThemeName != BuiltinThemes[0].Name {
+		t.Fatalf("remapped up key did not move back: active %q", m.activeThemeName)
 	}
 	// j was Down in the default map; with it unbound the picker must ignore it.
 	m = press(m, "j")
-	if m.activeTheme != 0 {
-		t.Fatalf("an unbound key moved the picker: active %d", m.activeTheme)
+	if m.activeThemeName != BuiltinThemes[0].Name {
+		t.Fatalf("an unbound key moved the picker: active %q", m.activeThemeName)
 	}
 }
 

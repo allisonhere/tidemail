@@ -1,0 +1,10 @@
+{"screen": {"title": "Notes", "subtitle": "three notes",
+  "list": {"label": "Notes", "empty": "No notes", "filterable": true, "items": [
+    {"id": "n1", "label": "Buy milk", "detail": "today"},
+    {"id": "n2", "label": "Call Sam", "detail": "tomorrow", "tone": "attention"},
+    {"id": "n3", "label": "Old note", "detail": "archived"}]},
+  "actions": [
+    {"id": "open", "label": "Open", "default": true},
+    {"id": "new", "label": "New", "scope": "screen", "key": "n"},
+    {"id": "delete", "label": "Delete", "key": "d", "confirmation": {"title": "Delete note?", "text": "The note is removed.", "destructive": true}}]},
+ "state": {"screen": "list"}}

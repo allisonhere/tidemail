@@ -1,0 +1,11 @@
+id = "theme-studio"
+name = "Theme Studio"
+version = "0.1.0"
+description = "Create, import, edit, preview and export custom themes"
+api = 1
+command = "tidemail-plugin-theme-studio"
+capabilities = ["ui.screen"]
+screen_version = 1
+
+[permissions]
+theme_preview = true

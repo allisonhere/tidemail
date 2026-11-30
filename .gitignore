@@ -29,6 +29,8 @@ cmd/editortest/editortest
 dist/
 # Example plugin build output.
 examples/plugins/example/tidemail-plugin-example
+examples/plugins/theme-studio/tidemail-plugin-theme-studio
+examples/plugins/screen/tidemail-plugin-screen
 # Nix build output
 result
 result-*

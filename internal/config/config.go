@@ -55,6 +55,9 @@ type PluginSettings struct {
 	// Settings holds the plugin's declared non-secret settings (bool and
 	// string values only). Secrets live in the keychain, never here.
 	Settings map[string]any `toml:"settings,omitempty"`
+	// TerminalConsent is the SHA-256 (hex) of the ui.terminal program the user
+	// approved running. Approval lapses when the program changes.
+	TerminalConsent string `toml:"terminal_consent,omitempty"`
 }
 
 // PluginSettingsMap maps plugin IDs to their settings. It decodes leniently:
@@ -73,6 +76,9 @@ func (p *PluginSettingsMap) UnmarshalTOML(data any) error {
 			}
 			auto, _ := table["auto_events"].(bool)
 			ps := PluginSettings{AutoEvents: auto}
+			if fp, ok := table["terminal_consent"].(string); ok && isTerminalFingerprint(fp) {
+				ps.TerminalConsent = fp
+			}
 			if values, ok := table["settings"].(map[string]any); ok {
 				for k, v := range values {
 					switch v.(type) {
@@ -102,6 +108,39 @@ func (c Config) PluginAutoEvents(pluginID string) bool {
 func (c *Config) SetPluginAutoEvents(pluginID string, on bool) {
 	next, settings := c.clonePlugin(pluginID)
 	settings.AutoEvents = on
+	next[pluginID] = settings
+	c.Plugins = next
+}
+
+// isTerminalFingerprint reports whether s is a lower-case hex SHA-256.
+func isTerminalFingerprint(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// PluginTerminalConsent returns the fingerprint of the terminal program the
+// user approved for a plugin, or "" when none is approved.
+func (c Config) PluginTerminalConsent(pluginID string) string {
+	return c.Plugins[pluginID].TerminalConsent
+}
+
+// SetPluginTerminalConsent records (or, with "", revokes) the approval to run
+// a plugin's terminal program. A value that is not a lower-case hex SHA-256 is
+// stored as "". It copies the map so a Config value shared elsewhere is not
+// changed.
+func (c *Config) SetPluginTerminalConsent(pluginID, fingerprint string) {
+	if !isTerminalFingerprint(fingerprint) {
+		fingerprint = ""
+	}
+	next, settings := c.clonePlugin(pluginID)
+	settings.TerminalConsent = fingerprint
 	next[pluginID] = settings
 	c.Plugins = next
 }
@@ -908,6 +947,16 @@ func PluginDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(filepath.Dir(cfgPath), "plugins"), nil
+}
+
+// ThemesDir returns the directory of custom theme files (alongside
+// config.toml). It may not exist.
+func ThemesDir() (string, error) {
+	cfgPath, err := configPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(cfgPath), "themes"), nil
 }
 
 // TemplatesDir returns the directory of mail template files (alongside

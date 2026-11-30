@@ -8,9 +8,11 @@ warms from the accent toward the highlight color.
 
 > **Plugins provide semantics. TideMail controls presentation.**
 >
-> A view says what the numbers are, never how they look. There are no color,
-> style, width, or escape fields; unknown fields are errors, and every string
-> is plain text.
+> A view says what the numbers are, never how they look. There are no style,
+> width, or escape fields; unknown fields are errors, and every string is plain
+> text. The one place a color appears is a `swatch` block, which shows a color
+> the plugin is *talking about* (a palette it is editing), as a validated
+> `#rrggbb` value. It never colors anything else.
 
 Reports are described in [queries.md](queries.md). A complete example is the
 [TideMail Analytics](https://github.com/allisonhere/tidemail-plugins/tree/main/plugins/analytics)
@@ -51,6 +53,7 @@ bars
 heatmap
 table
 text
+swatch
 ```
 
 Every block may have a `title` and a `note` (shown right-aligned beside the
@@ -64,6 +67,7 @@ title), except `text`, which takes only `title`.
 | `heatmap` | `columns[]`, `rows`: `{label, values[]}` | a grid shaded from faint to strong; zero cells are dots |
 | `table` | `columns[]`, `cells[][]` (one string per column) | aligned columns, the widest shrunk to fit, striped rows |
 | `text` | `text` (newlines allowed) | wrapped plain text |
+| `swatch` | `items`: `{label, color}`, 1 to 16; `color` is `#rrggbb` | one row per color: a two-cell block of that color, the label, and the hex value (the hex value alone on a plain theme). Meant for screens that show a palette; see [ui.md](ui.md) |
 
 Numbers (`count`, `values`) must be finite and not negative.
 
@@ -99,6 +103,7 @@ max_table_columns = 6
 max_table_rows = 50
 max_cell = 120
 max_text_bytes = 4000
+max_swatches = 16
 ```
 
 Titles, notes, labels, values, and cells are counted in characters and must

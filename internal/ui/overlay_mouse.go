@@ -253,7 +253,7 @@ func wheelScrolls(o overlayMode) bool {
 		overlayPluginCatalog, overlayPlugins, overlayPluginPicker, overlayOutbox, overlayContactManager,
 		overlayFilterManager, overlayScheduleSend, overlayHelp, overlaySummary,
 		overlaySource, overlayLogViewer, overlayPluginResult, overlayPluginAnnotations,
-		overlayGrammarPreview, overlayUpdateConfirm:
+		overlayGrammarPreview, overlayUpdateConfirm, overlayPluginScreen, overlayPluginMenu:
 		return true
 	}
 	return false

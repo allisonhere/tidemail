@@ -136,6 +136,7 @@ type testOptions struct {
 	verbose      bool
 	metadata     string
 	reportData   string
+	screenData   string
 	sets         []string
 	secretEnvs   []string
 	timeout      time.Duration
@@ -173,6 +174,7 @@ func runTest(args []string, out, errOut io.Writer) int {
 	fs.BoolVar(&opts.verbose, "verbose", false, "show elapsed time and sanitized diagnostics")
 	fs.StringVar(&opts.metadata, "metadata", "", "JSON metadata fixture path")
 	fs.StringVar(&opts.reportData, "report-fixture", "", "JSON synthetic mailbox for report.run (default: built-in)")
+	fs.StringVar(&opts.screenData, "screen-fixture", "", "JSON list of events to replay on a ui.screen plugin after the open event")
 	fs.Var(stringList(&opts.sets), "set", "override a non-secret setting: key=value")
 	fs.Var(stringList(&opts.secretEnvs), "secret-env", "inject a secret from the environment: key=ENV_VAR")
 	fs.DurationVar(&opts.timeout, "timeout", plugin.DefaultTimeout, "maximum time per plugin call (1ms-1m)")
@@ -308,6 +310,29 @@ func runTest(args []string, out, errOut io.Writer) int {
 		report.Checks = append(report.Checks, testCheck{Name: plugin.MethodReportRun, Status: "fail", Error: "plugin does not declare capability report.run"})
 		return finishTest(out, errOut, opts, report)
 	}
+	if p.Manifest.HasCapability(plugin.CapabilityScreen) {
+		var events []plugin.ScreenEvent
+		if opts.screenData != "" {
+			if events, err = readScreenFixture(opts.screenData); err != nil {
+				report.Checks = append(report.Checks, testCheck{Name: plugin.MethodScreen, Status: "fail", Error: sanitizeError(err.Error())})
+				return finishTest(out, errOut, opts, report)
+			}
+		}
+		checks := testScreens(ctx, p, opts, settings, secrets, events)
+		report.Checks = append(report.Checks, checks...)
+		if checks[len(checks)-1].Status != "pass" {
+			return finishTest(out, errOut, opts, report)
+		}
+	} else if opts.screenData != "" {
+		report.Checks = append(report.Checks, testCheck{Name: plugin.MethodScreen, Status: "fail", Error: "plugin does not declare capability ui.screen"})
+		return finishTest(out, errOut, opts, report)
+	}
+	if p.Manifest.HasCapability(plugin.CapabilityTerminal) {
+		// The program is never launched here: it takes over the terminal and can
+		// do anything. The test only proves the manifest points at a real file.
+		report.Checks = append(report.Checks, testCheck{Name: plugin.CapabilityTerminal, Status: "pass",
+			Detail: "terminal_command " + p.Manifest.TerminalCommand + " exists; not launched"})
+	}
 	if opts.configTest {
 		if !p.Manifest.HasCapability(plugin.CapabilityTest) {
 			report.Checks = append(report.Checks, testCheck{Name: plugin.MethodTest, Status: "fail", Error: "plugin does not declare capability plugin.test"})
@@ -404,7 +429,10 @@ func printTestHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage: tidemail plugin test [options] <plugin-dir|plugin.toml>")
 	_, _ = fmt.Fprintln(w, "Run offline ping and metadata protocol checks without opening TideMail.")
 	_, _ = fmt.Fprintln(w, "Plugins with report.run also run a full report against a synthetic mailbox.")
-	_, _ = fmt.Fprintln(w, "\nOptions: --metadata FILE  --report-fixture FILE  --set key=value  --secret-env key=ENV_VAR")
+	_, _ = fmt.Fprintln(w, "Plugins with ui.screen open their screen and validate it; --screen-fixture replays")
+	_, _ = fmt.Fprintln(w, "events (a JSON list) the way a user could send them. A ui.terminal program is never run.")
+	_, _ = fmt.Fprintln(w, "\nOptions: --metadata FILE  --report-fixture FILE  --screen-fixture FILE")
+	_, _ = fmt.Fprintln(w, "         --set key=value  --secret-env key=ENV_VAR")
 	_, _ = fmt.Fprintln(w, "         --timeout 8s     --json       --verbose")
 	_, _ = fmt.Fprintln(w, "         --config-test requires --allow-network")
 	_, _ = fmt.Fprintln(w, "\nExample: tidemail plugin test --set mode=local ./my-plugin")

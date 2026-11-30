@@ -117,7 +117,7 @@ A failed call never changes stored annotations.
 
 ## Methods
 
-API v1 has seven methods:
+API v1 has these methods:
 
 <!-- drift:methods -->
 ```text
@@ -128,6 +128,7 @@ plugin.test
 report.run
 message.decode
 message.prepare
+ui.screen
 ```
 
 | Method | Caller and timing | Requires | `data` sent | Your `data` |
@@ -140,6 +141,7 @@ message.prepare
 | `message.decode` | the user opening a received message that is encrypted or signed; once per protected part | `message_raw` | one [decode request](#messagedecode) | the plaintext and a signature verdict |
 | `message.prepare` | the user sending a message with Sign or Encrypt on | `message_compose` | one [prepare request](#messageprepare) | an armored signature or an armored encrypted message |
 | `contacts.search` | the user pressing `ctrl+t` in a recipient field | `contacts_read`, and the user naming the plugin in `[contacts] provider` | one [search request](#contactssearch) | a list of matching contacts |
+| `ui.screen` | the user, with `enter` (or `o`) on the plugin in the plugin list, and then once per action they press | `capabilities = ["ui.screen"]` | an [event](ui.md#the-loop), your opaque `state`, and (with `theme_preview`) the active theme | a screen or a close, with new `state`; see [ui.md](ui.md) |
 
 `message.metadata` and `message.received` go through the same permission
 checks, validation, and storage. Treat them the same way; the method name
@@ -150,6 +152,16 @@ message (see
 For `plugin.test`, TideMail shows your `message` on the status line and the
 whole `data` in a result window. The inner `ok` is for your own reporting;
 TideMail does not act on it.
+
+### `ui.screen`
+
+Opens and drives a declarative screen: a list or a form, an optional
+structured view, and up to six actions. Every call is one short-lived process
+with the same request and response envelopes as any other method; your `data` is
+exactly one of `{"screen": …, "state": …}` or `{"close": …}`. The format, the
+validation rules and every limit are in [ui.md](ui.md). `ui.terminal` is not a
+protocol method: it launches the manifest's `terminal_command` as an ordinary
+program on the terminal.
 
 ### `message.metadata`
 

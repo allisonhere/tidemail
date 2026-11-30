@@ -198,7 +198,8 @@ func (m Model) renderOverlay(base string) string {
 	case overlayClassification:
 		box = m.renderClassificationOverlay()
 
-	case overlayPlugins, overlayPluginPicker, overlayPluginResult, overlayPluginAnnotations, overlayPluginConfirm, overlayPluginSettings:
+	case overlayPlugins, overlayPluginPicker, overlayPluginResult, overlayPluginAnnotations, overlayPluginConfirm, overlayPluginSettings,
+		overlayPluginScreen, overlayPluginMenu:
 		box = m.renderPluginOverlay()
 
 	case overlayOutbox:

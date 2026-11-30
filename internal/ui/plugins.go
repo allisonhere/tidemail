@@ -100,6 +100,13 @@ type pluginUI struct {
 	reportOrigin overlayMode
 	// resultOrigin returns a report opened from Settings to its plugin list.
 	resultOrigin overlayMode
+
+	// screen is the open declarative screen session (plugin_screen.go) and
+	// sessionSeq numbers sessions, so a reply for a closed one is recognised.
+	screen     *pluginScreen
+	sessionSeq int
+	// menu is the launch-capability menu (plugin_screen.go).
+	menu *pluginMenu
 }
 
 type pluginResult struct {
@@ -526,6 +533,10 @@ func (m Model) handlePluginKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handlePluginConfirm(msg)
 	case overlayPluginSettings:
 		return m.handlePluginSettingsKey(msg)
+	case overlayPluginScreen:
+		return m.handlePluginScreenKey(msg)
+	case overlayPluginMenu:
+		return m.handlePluginMenuKey(msg)
 	case overlayPluginResult:
 		switch {
 		case msg.String() == "u" && m.plugins.result != nil && m.plugins.result.message != nil &&
@@ -605,6 +616,10 @@ func (m Model) renderPluginOverlay() string {
 		return m.renderPluginConfirm()
 	case overlayPluginSettings:
 		return m.renderPluginSettings()
+	case overlayPluginScreen:
+		return m.renderPluginScreen()
+	case overlayPluginMenu:
+		return m.renderPluginMenu()
 	case overlayPluginAnnotations:
 		lines, _ := m.annotationLines(winW-4, chrome)
 		pairs := []string{"esc", "close"}
@@ -633,8 +648,13 @@ func (m Model) pluginListHintPairs() []string {
 		e := entries[clamp(m.plugins.listCursor, 0, len(entries)-1)]
 		eventHints := m.pluginEventHints(e)
 		pairs = append(pairs, eventHints...)
-		if e.installed && m.pluginHasReport(e.pluginID) {
-			pairs = append(pairs, "enter", "run report")
+		if p, ok := m.plugins.manager.Plugin(e.pluginID); ok && e.installed {
+			if launches := p.Manifest.Launches(); len(launches) > 0 {
+				pairs = append(pairs, "enter", launchLabel(p.Manifest.DefaultLaunch()))
+				if len(launches) > 1 {
+					pairs = append(pairs, "o", "more")
+				}
+			}
 		}
 		if e.installed && m.hasPluginSettingsPage(e.pluginID) {
 			pairs = append(pairs, "s", "settings")

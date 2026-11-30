@@ -196,12 +196,34 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   through the same folder-browser picker attachments use; both in
   chronological (oldest-first) order with errors marked. Separate from the
   on-disk `fetch.log` IMAP/IDLE sync diagnostics next to `config.toml`.
+- **Custom themes**: TOML palettes in `~/.config/tidemail/themes/<name>.toml`
+  load into the theme picker and Settings as `user/<name>` (a "Custom" group
+  after `match-omarchy`). Files are strictly validated (hex colors only, 4 KiB,
+  256 files, no symlinks or special files), contrast-corrected, rescanned when
+  the picker or Settings opens, and a saved theme whose file is missing is kept.
 - **Experimental plugins**: manual and automatic metadata classification,
   stored tags with local corrections (`e` on a message), Needs You with immediate
   sidebar count updates for delete, archive, move and undo, result cards
   with technical Details, and a host-owned `u` unsubscribe action that uses TideMail's existing confirmed flow without
   exposing unsubscribe links to plugins. Background fetching and automatic
   classification preserve read status.
+- **Plugin screens and terminal hand-over** (experimental): the `ui.screen`
+  capability opens lists, forms (text, bool, select and color fields) and
+  structured views that TideMail draws in its own windows, one call per key
+  press, with filtering, paging, confirmations, `Tab` access to every action,
+  and stale replies dropped. The `ui.terminal` capability runs a plugin's own
+  program on the terminal after a one-time, fingerprint-bound approval that can
+  be revoked. `enter` runs a plugin's default launch (`default_action`); `o`
+  lists the others. The color field reuses the tag-color picker.
+- **Theme Studio** (first-party plugin, built from `examples/plugins/theme-studio/`,
+  not in the catalog yet): a library, file browser, editor, built-in copies,
+  duplicate, export and delete for custom themes, using the hardened theme
+  store. The host draws an isolated theme preview (with the readability
+  adjustments listed) behind the `theme_preview` permission; applying is a
+  separate `a` plus confirmation in TideMail, for saved, unchanged themes only.
+- **Plugin developer tools**: `tidemail plugin test` opens `ui.screen` plugins,
+  validates every response and replays `--screen-fixture` events; it never runs
+  a `ui.terminal` program. A JSON Schema and examples are in `docs/plugins/`.
 - **Plugin catalog**: Settings → Plugins → `b` (and the palette) lists the
   official plugins from the plugins repository's release `catalog.json` and
   installs, updates and removes them (HTTPS GitHub only, SHA-256 checked, plain

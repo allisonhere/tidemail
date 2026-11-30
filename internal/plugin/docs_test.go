@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -99,7 +100,7 @@ func TestDocsEventsAndCapabilities(t *testing.T) {
 
 func TestDocsMethods(t *testing.T) {
 	got := lines(driftBlocks(t, readDoc(t, "protocol.md"), "methods")[0])
-	want := []string{MethodPing, MethodMessageMetadata, EventMessageReceived, MethodTest, MethodReportRun, MethodMessageDecode, MethodMessagePrepare}
+	want := []string{MethodPing, MethodMessageMetadata, EventMessageReceived, MethodTest, MethodReportRun, MethodMessageDecode, MethodMessagePrepare, MethodScreen}
 	if !slices.Equal(got, want) {
 		t.Fatalf("documented methods %v, want %v", got, want)
 	}
@@ -277,7 +278,7 @@ func TestDocsViews(t *testing.T) {
 		"max_value": MaxViewValueLen, "max_stats": MaxViewStats, "max_series": MaxViewSeries,
 		"max_points": MaxViewPoints, "max_bars": MaxViewBars, "max_heat_rows": MaxViewHeatRows,
 		"max_heat_columns": MaxViewHeatColumns, "max_table_columns": MaxViewTableCols,
-		"max_table_rows": MaxViewTableRows, "max_cell": MaxViewCellLen, "max_text_bytes": MaxViewTextLen,
+		"max_table_rows": MaxViewTableRows, "max_cell": MaxViewCellLen, "max_text_bytes": MaxViewTextLen, "max_swatches": MaxViewSwatches,
 	}
 	got := map[string]int{}
 	for _, l := range lines(driftBlocks(t, doc, "view-limits")[0]) {
@@ -305,6 +306,63 @@ func TestDocsViews(t *testing.T) {
 	}
 	if !strings.Contains(doc, `"view": {"title": "Mail Analytics"`) {
 		t.Fatal("views.md example changed; update the copy in this test")
+	}
+}
+
+// The screen reference lists exactly the implemented limits, and its examples
+// are the ones the tests parse.
+func TestDocsScreens(t *testing.T) {
+	doc := readDoc(t, "ui.md")
+	want := map[string]int{
+		"max_state_bytes": MaxScreenStateBytes, "max_depth": MaxScreenDepth, "max_title": MaxScreenTitleLen,
+		"max_items": MaxScreenItems, "max_pages": MaxScreenPages, "max_item_id_bytes": MaxScreenItemIDBytes,
+		"max_item_label": MaxScreenItemLabelLen, "max_detail": MaxScreenDetailLen, "max_list_label": MaxScreenListLabelLen,
+		"max_empty": MaxScreenEmptyLen, "max_fields": MaxScreenFields, "max_field_label": MaxScreenFieldLabelLen,
+		"max_text_value": MaxScreenTextValueLen, "max_placeholder": MaxScreenPlaceholderLen,
+		"min_options": MinScreenOptions, "max_options": MaxScreenOptions, "max_option_label": MaxScreenOptionLabelLen,
+		"max_actions": MaxScreenActions, "max_action_label": MaxScreenActionLabelLen, "max_disabled_reason": MaxScreenReasonLen,
+		"max_confirm_title": MaxScreenConfirmTitle, "max_confirm_text": MaxScreenConfirmText,
+		"max_message": MaxScreenMessageLen, "max_preview_label": MaxScreenPreviewLabel,
+	}
+	got := map[string]int{}
+	for _, l := range lines(driftBlocks(t, doc, "screen-limits")[0]) {
+		k, v, _ := strings.Cut(l, "=")
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			t.Fatalf("bad limit line %q", l)
+		}
+		got[strings.TrimSpace(k)] = n
+	}
+	if len(got) != len(want) {
+		t.Fatalf("documented screen limits %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("documented %s = %d, code has %d", k, got[k], v)
+		}
+	}
+	// The documented examples are the tested ones, and both parse.
+	for name, example := range map[string]string{"screen-example": screenExample, "screen-form-example": screenFormExample} {
+		block := driftBlocks(t, doc, name)[0]
+		var documented, tested any
+		if err := json.Unmarshal([]byte(block), &documented); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := json.Unmarshal([]byte(example), &tested); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(documented, tested) {
+			t.Fatalf("%s in ui.md differs from the example the tests parse; update both", name)
+		}
+		if _, err := ParseScreenResponse(json.RawMessage(block)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	// The launch capabilities and screen_version named in the docs are real.
+	for _, c := range []string{CapabilityScreen, CapabilityTerminal, "default_action", "screen_version", "terminal_command", "theme_preview"} {
+		if !strings.Contains(doc, c) || !strings.Contains(readDoc(t, "manifest.md"), c) {
+			t.Errorf("%s is not documented in both ui.md and manifest.md", c)
+		}
 	}
 }
 

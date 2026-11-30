@@ -6,6 +6,37 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Custom themes. Save a TOML palette as `~/.config/tidemail/themes/<name>.toml`
+  and pick it from the theme picker (`T`) or Settings; it is stored as
+  `theme = "user/<name>"`. Files are validated strictly, colors are
+  contrast-corrected, and the folder is rescanned whenever the picker or
+  Settings opens. See [Themes](docs/themes.md#your-own-themes).
+- Plugin screens and terminal hand-over (experimental). A plugin that declares
+  the `ui.screen` capability opens declarative lists, forms and views that
+  TideMail draws in its own windows and theme; every plugin call follows a key
+  press, and color fields use the same picker as the tag colors editor. A plugin
+  that declares `ui.terminal` runs its own program on the terminal after you
+  approve that exact program (revocable under the plugin's settings). `enter` in
+  the plugin list runs a plugin's default (`default_action` when it has
+  several); `o` opens the others. Views gain a `swatch` block. See
+  [plugins/ui.md](docs/plugins/ui.md).
+- Theme Studio, a first-party plugin built from `examples/plugins/theme-studio/`,
+  to create, import, edit, preview, export and delete custom themes. Plugins with
+  the new `theme_preview` permission can ask TideMail for an isolated theme
+  preview; applying a theme stays a separate, confirmed TideMail action
+  (`a` in the preview). See [Themes](docs/themes.md#theme-studio).
+- `tidemail plugin test` checks `ui.screen` plugins (`--screen-fixture` replays
+  events) and confirms a `ui.terminal` program exists without running it. A JSON
+  Schema and example responses for screens are published in `docs/plugins/`.
+
+### Fixed
+
+- A saved theme that cannot be found (for example a custom theme whose file was
+  removed) is no longer replaced by the default when you save other settings.
+- Terminal default colors are written only when they are plain `#rrggbb` values.
+
 ## v1.10.3
 
 ### Added

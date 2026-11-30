@@ -119,7 +119,7 @@ or finish with a **structured view** that TideMail draws in the user's theme
 - Query names are yours: 1 to 32 characters of `a-z`, `0-9`, `_`, `.`, `-`.
 - `report` is display-only. A string is shown line by line as is; an object
   or array is shown as a readable key/value tree. TideMail strips control and
-  escape characters: **plugins cannot draw terminal UI or choose colors**. For
+  escape characters: **a report cannot draw terminal UI or choose colors**. For
   color and charts, return a `view`; TideMail picks the colors.
 
 ### Limits

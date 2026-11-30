@@ -106,6 +106,8 @@ const (
 	overlayPluginAnnotations
 	overlayPluginConfirm
 	overlayPluginSettings
+	overlayPluginScreen
+	overlayPluginMenu
 	overlaySnooze
 	overlayTagColors
 	overlayColorPicker
@@ -326,10 +328,19 @@ type Model struct {
 	commandPaletteOrigin  overlayMode
 	commandPaletteContext commandPaletteContext
 
-	confirmedTheme int
-	activeTheme    int
-	styles         Styles
-	themePicker    tideui.ThemePicker
+	// confirmedThemeName and activeThemeName are the Name of a pickable theme
+	// (see PickableThemes): the saved selection and the one currently shown
+	// (a preview while a picker is open). They are names, not indices, so a
+	// custom theme appearing or disappearing cannot change which theme they
+	// mean.
+	confirmedThemeName string
+	activeThemeName    string
+	// themeMissing is the configured theme name that is not in the registry
+	// (its file is missing or invalid), "" when the configured theme exists.
+	// The saved setting is kept; this only drives the visible note.
+	themeMissing string
+	styles       Styles
+	themePicker  tideui.ThemePicker
 	// composeBackdrop owns display-keyed render stages behind compact compose.
 	// Pointer-owned so the render-time cache survives Model's value receivers.
 	composeBackdrop *composeBackdropCache
@@ -546,8 +557,8 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		previewManualUpdateUI:  previewManualUpdate,
 		updater:                update.New(),
 		focused:                paneAccounts,
-		confirmedTheme:         themeIdx,
-		activeTheme:            themeIdx,
+		confirmedThemeName:     pickableThemeNameAt(themeIdx),
+		activeThemeName:        pickableThemeNameAt(themeIdx),
 		omarchySig:             omarchySignature(),
 		omarchyWatchGeneration: 1,
 		styles:                 BuildStyles(merged, cfg.Display.Density, cfg.Display.PaneCorners),
@@ -1734,6 +1745,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleLogsSaved(msg)
 	case pluginReportMsg:
 		return m.handlePluginReport(msg)
+	case pluginScreenMsg:
+		m.invalidateComposePanes()
+		return m.handlePluginScreenMsg(msg)
+	case pluginTerminalClosedMsg:
+		return m.handlePluginTerminalClosed(msg)
 
 	case pluginBulkStepMsg:
 		m.invalidateComposePanes()
@@ -2246,8 +2262,8 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case keyMatches(msg, m.keys.ThemePicker):
-		m.openThemePicker()
-		return m, nil
+		cmd := m.openThemePicker()
+		return m, cmd
 
 	case keyMatches(msg, m.keys.Search):
 		if m.focused == paneContent && m.contentMessageID != 0 {
@@ -2832,10 +2848,11 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case keyMatches(msg, m.keys.Settings):
+		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.overlay = overlaySettings
-		return m, nil
+		return m, cmd
 
 	case msg.String() == "U":
 		if m.showAvailableUpdatePrompt() {
@@ -3508,7 +3525,8 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case overlayPluginCatalog:
 		return m.handleCatalogKey(msg)
 
-	case overlayPlugins, overlayPluginPicker, overlayPluginResult, overlayPluginAnnotations, overlayPluginConfirm, overlayPluginSettings:
+	case overlayPlugins, overlayPluginPicker, overlayPluginResult, overlayPluginAnnotations, overlayPluginConfirm, overlayPluginSettings,
+		overlayPluginScreen, overlayPluginMenu:
 		return m.handlePluginKey(msg)
 
 	case overlaySnooze:
@@ -3715,7 +3733,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cfgThemeIdx := ThemeByName(m.cfg.Theme)
 	previewingTheme := m.settings.themeIdx != cfgThemeIdx
 	if tickChanged && !done {
-		m.setStyles(BuildStyles(MergedBuiltinThemeAtIndex(m.cfg, m.settings.themeIdx), m.cfg.Display.Density, m.cfg.Display.PaneCorners))
+		m.setStyles(BuildStyles(MergedThemeByName(m.cfg, m.settings.themeName), m.cfg.Display.Density, m.cfg.Display.PaneCorners))
 		if m.activeMessageRowCount() > 0 {
 			m.setViewportForCurrentRow()
 		}
@@ -3808,6 +3826,8 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			setEditorWordWrap(m.cfg.Display.ComposeWordWrap)
 			setEditorSpell(m.cfg.Display.ComposeSpell, m.cfg.Display.ComposeSpellLang, loadSpellWords(m.db))
 			merged, _ := MergedThemeFromConfig(m.cfg)
+			m.confirmedThemeName = canonicalThemeName(m.cfg.Theme)
+			m.activeThemeName = m.confirmedThemeName
 			m.setStyles(BuildStyles(merged, m.cfg.Display.Density, m.cfg.Display.PaneCorners))
 			if ThemeUsesASCII(merged.Name) {
 				m.spinner.Spinner = spinner.Line
