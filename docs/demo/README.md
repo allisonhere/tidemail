@@ -46,9 +46,12 @@ scripts/term-shot/k.sh shot C-p                          # send keys (palette)
 scripts/term-shot/k.sh shot "Plugins (exp"
 scripts/term-shot/k.sh shot Enter
 scripts/term-shot/s.sh shot plugins.png                  # screen to PNG
+scripts/term-shot/crop.sh plugins.png list.png 36 7 78 17  # crop to cells: col row cols rows
 tmux kill-session -t shot
 ```
 
 `run.sh` clears the environment on purpose: `NO_COLOR` or `TERM=dumb` in your
-shell would make TideMail draw without colors. Check each PNG before publishing:
+shell would make TideMail draw without colors. Crop a screenshot to the part that
+matters (a dialog, the reading pane) with `crop.sh`; the cell box is easiest to pick
+with a labelled grid over the image. Check each PNG before publishing:
 screenshots must come from the demo sandbox, never from a real profile.
