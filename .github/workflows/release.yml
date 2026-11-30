@@ -66,6 +66,21 @@ jobs:
           echo "----- SHA256SUMS -----"
           cat dist/SHA256SUMS
 
+      # Theme Studio imports TideMail's internal packages, so it can only be
+      # built here. Its tarballs go into dist/plugins, kept apart from the app
+      # archives so SHA256SUMS (which the updater and the AUR package read)
+      # stays exactly as it was. The official plugin catalog points at these.
+      - name: Build Theme Studio plugin
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          bash scripts/build-theme-studio.sh dist/plugins \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG"
+          echo "----- SHA256SUMS-theme-studio -----"
+          cat dist/plugins/SHA256SUMS-theme-studio
+          echo "----- theme-studio-catalog.json -----"
+          cat dist/plugins/theme-studio-catalog.json
+
       - name: Extract release notes
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -99,3 +114,4 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/SHA256SUMS
+            dist/plugins/*
