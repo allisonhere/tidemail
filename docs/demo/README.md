@@ -30,3 +30,25 @@ go build -o /tmp/tm-single/bin/tidemail .
 go run ./cmd/demoseed -single /tmp/tm-single
 XDG_CONFIG_HOME=/tmp/tm-single/config XDG_DATA_HOME=/tmp/tm-single/data /tmp/tm-single/bin/tidemail
 ```
+
+## Screenshots of a running TideMail
+
+`scripts/term-shot/` renders what TideMail draws to a PNG without opening a
+window on your desktop, so wiki and documentation screenshots can be retaken
+the same way. It needs `tmux` and `chromium`.
+
+```bash
+go build -o /tmp/tm-dev .
+rm -rf /tmp/pd && go run ./cmd/demoseed /tmp/pd          # fictional mail only
+
+scripts/term-shot/run.sh shot /tmp/pd 150x48             # TideMail in a tmux session
+scripts/term-shot/k.sh shot C-p                          # send keys (palette)
+scripts/term-shot/k.sh shot "Plugins (exp"
+scripts/term-shot/k.sh shot Enter
+scripts/term-shot/s.sh shot plugins.png                  # screen to PNG
+tmux kill-session -t shot
+```
+
+`run.sh` clears the environment on purpose: `NO_COLOR` or `TERM=dumb` in your
+shell would make TideMail draw without colors. Check each PNG before publishing:
+screenshots must come from the demo sandbox, never from a real profile.

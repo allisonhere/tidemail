@@ -53,7 +53,7 @@ const (
 // knownTagCategories have their own color keys ("category.github"); any
 // other category uses the "category" default.
 var knownTagCategories = []string{
-	"github", "shipping", "security", "calendar", "newsletter", "support",
+	"github", "shipping", "security", "suspicious", "calendar", "newsletter", "support",
 	"social", "billing", "receipt", "notification", "personal",
 }
 

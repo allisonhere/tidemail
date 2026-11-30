@@ -40,6 +40,12 @@ All notable changes to TideMail are documented in this file.
   "Preview themes"; it was missing from the permission checklist.
 - Opening a signed or encrypted message now shows the "Press D to decrypt or
   verify" hint straight away; it only appeared after the pane was redrawn.
+- The `suspicious` tag category (set by Spam & Phishing Guard) now has its own
+  editable tag color, red by default; it was drawn in the generic category
+  color because the category was missing from the list of known ones.
+- Installing a plugin from the catalog now makes a `ui.terminal` plugin's
+  separate `terminal_command` program executable, so such plugins can be
+  installed in the app. The program still asks for your approval on first launch.
 
 ## v1.10.3
 

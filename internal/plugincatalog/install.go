@@ -201,19 +201,29 @@ func extract(archive, dest string) error {
 	return nil
 }
 
-// markExecutable makes the manifest's command runnable. Files are unpacked
-// non-executable so that nothing but the one declared command can be run.
+// markExecutable makes the manifest's programs runnable: the command and, for a
+// ui.terminal plugin, its terminal_command. Files are unpacked non-executable
+// so that nothing but the declared programs can be run. The terminal program
+// still asks for the user's approval, by checksum, the first time it launches.
 func markExecutable(dir string) error {
 	m, err := plugin.LoadManifest(filepath.Join(dir, plugin.ManifestFile))
 	if err != nil {
 		return fmt.Errorf("the downloaded plugin is not valid: %w", err)
 	}
-	exe := filepath.Join(dir, m.Command)
-	info, err := os.Lstat(exe)
-	if err != nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("the downloaded plugin has no command %q", m.Command)
+	for _, p := range []struct{ field, rel string }{{"command", m.Command}, {"terminal_command", m.TerminalCommand}} {
+		if p.rel == "" {
+			continue
+		}
+		exe := filepath.Join(dir, p.rel)
+		info, err := os.Lstat(exe)
+		if err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("the downloaded plugin has no %s %q", p.field, p.rel)
+		}
+		if err := os.Chmod(exe, 0o755); err != nil {
+			return err
+		}
 	}
-	return os.Chmod(exe, 0o755)
+	return nil
 }
 
 // swap moves staged into target. An existing target is moved aside first and

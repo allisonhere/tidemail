@@ -1355,8 +1355,8 @@ tags**:
   preserve subject space. Tag icons uses a colored tag glyph, or `#` with icons disabled.
 - **Tag colors** opens an editor for the background and foreground of each
   tag: needs reply, urgency, importance, the default category color, and the
-  known categories (github, shipping, security, calendar, newsletter, support,
-  social, billing, receipt, notification, personal). Other categories use the
+  known categories (github, shipping, security, suspicious, calendar,
+  newsletter, support, social, billing, receipt, notification, personal). Other categories use the
   default category color. Select a tag and press `b` or `f` to open a visual
   color picker for that swatch: `tab` moves between the RGB sliders (or the
   HSL field in HSL mode, toggled with `m`) and the hex/R/G/B/H/S/L fields,

@@ -489,3 +489,21 @@ func TestTagPillEnds(t *testing.T) {
 		t.Error("square is the default; values are case-insensitive")
 	}
 }
+
+// A category with its own fallback color must be reachable through the color
+// keys; Spam & Phishing Guard's "suspicious" had a fallback but no key.
+func TestEveryCategoryFallbackColorHasAnEditableKey(t *testing.T) {
+	keys := map[string]bool{}
+	for _, k := range tagColorKeys() {
+		keys[k] = true
+	}
+	for k := range tagFallbacks {
+		if !keys[k] {
+			t.Errorf("fallback color %q has no editable tag color key", k)
+		}
+	}
+	tag := annotationTag{kind: tagCategory, category: "suspicious"}
+	if tag.colorKey() != "category.suspicious" {
+		t.Errorf("suspicious uses key %q, want its own", tag.colorKey())
+	}
+}

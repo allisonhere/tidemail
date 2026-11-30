@@ -353,3 +353,57 @@ func TestFetchRejectsBadCatalogs(t *testing.T) {
 		t.Errorf("untrusted catalog URL: %v", err)
 	}
 }
+
+const terminalManifestTOML = `id = "demo"
+name = "Demo"
+version = "1.2.0"
+api = 1
+command = "tidemail-demo"
+terminal_command = "tidemail-demo-tui"
+capabilities = ["ui.terminal"]
+description = "A demo plugin"
+
+[permissions]
+message_metadata = true
+annotations = true
+`
+
+// A ui.terminal plugin's separate terminal program must come out executable,
+// and nothing else may.
+func TestInstallMakesTheTerminalProgramExecutable(t *testing.T) {
+	c, entry := server(t, tarball(t,
+		file{name: "plugin.toml", body: terminalManifestTOML},
+		file{name: "tidemail-demo", body: "#!/bin/sh\n"},
+		file{name: "tidemail-demo-tui", body: "#!/bin/sh\n"},
+		file{name: "README.md", body: "demo"}))
+	root := filepath.Join(t.TempDir(), "plugins")
+	p, err := c.Install(context.Background(), entry, root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"tidemail-demo", "tidemail-demo-tui"} {
+		if info, err := os.Stat(filepath.Join(p.Dir, name)); err != nil || info.Mode().Perm()&0o111 == 0 {
+			t.Errorf("%s is not executable: %v %v", name, info, err)
+		}
+	}
+	if info, _ := os.Stat(filepath.Join(p.Dir, "README.md")); info == nil || info.Mode().Perm()&0o111 != 0 {
+		t.Error("only the declared programs may be executable")
+	}
+	mgr, err := plugin.Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.TerminalCommand("demo"); err != nil {
+		t.Errorf("the installed plugin cannot launch its terminal program: %v", err)
+	}
+}
+
+func TestInstallRefusesAMissingTerminalProgram(t *testing.T) {
+	c, entry := server(t, tarball(t,
+		file{name: "plugin.toml", body: terminalManifestTOML},
+		file{name: "tidemail-demo", body: "#!/bin/sh\n"}))
+	root := filepath.Join(t.TempDir(), "plugins")
+	if _, err := c.Install(context.Background(), entry, root, ""); err == nil || !strings.Contains(err.Error(), "terminal_command") {
+		t.Fatalf("installed without the terminal program: %v", err)
+	}
+}

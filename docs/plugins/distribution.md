@@ -95,8 +95,9 @@ TideMails reject the plugin's manifest.
 3. Downloads the tarball (GitHub hosts only, including redirects; at most 64
    MiB), and requires its SHA-256 to equal the catalog's.
 4. Unpacks it into a hidden staging directory inside the plugins directory,
-   makes only the manifest's `command` executable, and validates the manifest
-   exactly as at startup.
+   makes only the manifest's `command` (and, for a `ui.terminal` plugin, its
+   `terminal_command`) executable, and validates the manifest exactly as at
+   startup.
 5. Checks the manifest against the catalog entry (`id`, `version`, `api`,
    permissions). Any difference stops the install.
 6. Moves the staged directory into place. When updating, the old directory is
