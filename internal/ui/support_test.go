@@ -387,8 +387,8 @@ func TestSupportCafeGravityBouncesAndFits(t *testing.T) {
 	for _, w := range []int{24, 60, 100} {
 		s.detailHeight = 28
 		chase := cafeChaseFrames(w)
-		end := chase + cafeCatchFrames + cafeBurstFrames + cafeHopFrames + cafePauseFrames + cafeSweepFrames
-		for f := chase - 1; f <= end; f++ {
+		end := cafeSequenceFrames(w)
+		for f := chase - 1; f <= end+5; f++ {
 			s.supportPulseFrame = f
 			body := s.renderSupportCafeSection(w)
 			for _, line := range body.lines {
@@ -400,7 +400,7 @@ func TestSupportCafeGravityBouncesAndFits(t *testing.T) {
 	}
 }
 
-func TestSupportCafeCatchBurstAndRestart(t *testing.T) {
+func TestSupportCafeCatchBurstAndEnd(t *testing.T) {
 	const w, h = 60, 28
 	chase := cafeChaseFrames(w)
 	render := func(frame int) string {
@@ -424,8 +424,59 @@ func TestSupportCafeCatchBurstAndRestart(t *testing.T) {
 	if got := render(pause); strings.ContainsAny(got, "☕✦*") || !strings.Contains(got, "𜱭") {
 		t.Fatal("Pac-Man must rest on the floor during the pause")
 	}
-	if render(pause+cafePauseFrames+cafeSweepFrames) != render(0) {
-		t.Fatal("sequence did not restart")
+	// The sequence plays once: after the broom, the counter stays empty for good.
+	end := cafeSequenceFrames(w)
+	if end != pause+cafePauseFrames+cafeSweepFrames {
+		t.Fatalf("sequence ends at %d, want %d", end, pause+cafePauseFrames+cafeSweepFrames)
+	}
+	done := render(end)
+	if strings.ContainsAny(done, "☕✦*𜱭●🧹·") || !strings.Contains(done, "▔") {
+		t.Fatalf("Pac-Man animation still showing after it ended:\n%s", done)
+	}
+	for _, later := range []int{end + 1, end + 500, end + 100000} {
+		if render(later) != done {
+			t.Fatalf("frame %d differs from the finished counter", later)
+		}
+	}
+}
+
+// Once Pac-Man has left, the lane he ran in is the panel's own background, not
+// the darker floor color that framed him.
+func TestSupportCafeLaneTakesThePanelBackgroundAfterTheChase(t *testing.T) {
+	const w, h = 60, 28
+	lane := func(frame int) sceneRGB {
+		c := newSceneCanvas(w, h)
+		for y := range h {
+			for x := range w {
+				c.set(x, y, ' ', cafeText, cafeBgTop)
+			}
+		}
+		cafeChase(c, frame, h-2)
+		return c.at(w-1, h-1).bg
+	}
+	if got := lane(0); got != cafeFloor {
+		t.Fatalf("lane during the chase is %v, want the floor color %v", got, cafeFloor)
+	}
+	if got := lane(cafeSequenceFrames(w)); got != cafeBgTop {
+		t.Fatalf("lane after the chase is %v, want the panel background %v", got, cafeBgTop)
+	}
+}
+
+// The catch happens on the first pass: the cup is on screen only once, running
+// from the left edge to the middle of the counter, never lapping the page.
+func TestSupportCafeCatchesOnTheFirstPass(t *testing.T) {
+	for _, w := range []int{24, 60, 100} {
+		if _, cup := cafeChaseAt(0, w); cup >= 0 {
+			t.Fatalf("width %d: the chase does not start off the left edge (cup at %d)", w, cup)
+		}
+		prev := -1 << 30
+		for f := 0; f <= cafeChaseFrames(w); f++ {
+			pac, cup := cafeChaseAt(f, w)
+			if cup < prev || cup > cafeCatchX(w) || pac >= cup {
+				t.Fatalf("width %d frame %d: pac %d cup %d", w, f, pac, cup)
+			}
+			prev = cup
+		}
 	}
 }
 

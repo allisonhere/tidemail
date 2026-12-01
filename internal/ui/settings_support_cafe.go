@@ -7,8 +7,9 @@ import (
 
 // Settings → Support, "Café": a neon café at night. String lights sway along
 // the top, a big mug steams (and every so often the steam drifts into a
-// heart), and along the counter Pac-Man chases a runaway coffee cup, then
-// catches it and bounces to rest in a caffeine rush. The
+// heart), and along the counter Pac-Man chases a runaway coffee cup, catches it
+// on the first pass, bounces to rest in a caffeine rush and is swept off. That
+// plays once each time the page opens; afterwards the counter stays empty. The
 // Support copy and the sponsor buttons sit in the middle. Plain (VT52) themes
 // keep the original dotted-frame Support page.
 
@@ -336,37 +337,48 @@ func cafeButton(c *sceneCanvas, cx, y int, label string, focused bool, fade floa
 	}
 }
 
-// cafeChaseAt returns where Pac-Man and the cup are on a counter of the
-// given width at a frame during the ordinary chase.
+// cafeChaseAt returns where Pac-Man and the cup are on the counter at a frame
+// of the chase: both run in from the left edge, the cup cafeChaseGap ahead.
 func cafeChaseAt(frame, width int) (pac, cup int) {
-	period := width + cafeChaseGap + 6
-	pac = (frame/2)%period - cafeChaseGap - 3
+	pac = frame/2 - cafeChaseGap - 3
 	return pac, pac + cafeChaseGap
 }
 
-// Catch at the middle of the counter after the first full lap. The extra
-// approach frames let both sprites reach the center without teleporting.
+// Catch at the middle of the counter, on the first pass. The extra approach
+// frames let both sprites reach the center without teleporting.
 func cafeCatchX(width int) int { return min(width/2, max(0, width-2)) }
 
+// cafeChaseFrames is how long the cup runs before it reaches the catch point.
 func cafeChaseFrames(width int) int {
-	return 2*(width+cafeChaseGap+6) + 2*(cafeCatchX(width)+3)
+	return 2 * (cafeCatchX(width) + 3)
+}
+
+// cafeSequenceFrames is the whole Pac-Man sequence: chase, catch, burst, hops,
+// a pause, and the broom. After it the counter is left empty.
+func cafeSequenceFrames(width int) int {
+	return cafeChaseFrames(width) + cafeCatchFrames + cafeBurstFrames + cafeHopFrames + cafePauseFrames + cafeSweepFrames
 }
 
 // cafeChase draws the counter edge at row y and, on the row below, Pac-Man
-// chomping dots as he chases a runaway coffee cup.
+// chomping dots as he chases a runaway coffee cup; once the sequence is over
+// only the counter edge is drawn and the row below keeps the panel background.
 func cafeChase(c *sceneCanvas, frame, y int) {
+	// One pass, then catch, burst, damped hops, a pause, and broom cleanup, once.
+	// The lane below the counter edge has its own floor color only while
+	// Pac-Man is on it; afterwards it takes the panel's background again.
+	over := frame >= cafeSequenceFrames(c.w)
 	for x := range c.w {
 		if p := c.at(x, y); p != nil {
 			c.put(x, y, '▔', cafeCounter)
 		}
-		if p := c.at(x, y+1); p != nil {
+		if p := c.at(x, y+1); p != nil && !over {
 			p.bg = cafeFloor
 		}
 	}
-	// One complete pass, then catch, burst, damped hops, a pause, and broom cleanup.
+	if over {
+		return
+	}
 	chaseFrames := cafeChaseFrames(c.w)
-	cycle := chaseFrames + cafeCatchFrames + cafeBurstFrames + cafeHopFrames + cafePauseFrames + cafeSweepFrames
-	frame %= cycle
 	if frame >= chaseFrames+cafeCatchFrames {
 		effect := frame - chaseFrames - cafeCatchFrames
 		if effect < cafeBurstFrames {
