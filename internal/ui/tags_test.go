@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -505,5 +506,110 @@ func TestEveryCategoryFallbackColorHasAnEditableKey(t *testing.T) {
 	tag := annotationTag{kind: tagCategory, category: "suspicious"}
 	if tag.colorKey() != "category.suspicious" {
 		t.Errorf("suspicious uses key %q, want its own", tag.colorKey())
+	}
+}
+
+// A build briefly kept tag colors per theme. Starting folds them into the one
+// table, the active theme's value winning, and the file is not touched.
+func TestStartupFoldsPerThemeTagColorsBackIntoOneTable(t *testing.T) {
+	writes := 0
+	orig := configSave
+	configSave = func(config.Config) error { writes++; return nil }
+	t.Cleanup(func() { configSave = orig })
+
+	cfg := config.DefaultConfig()
+	cfg.Theme = "match-omarchy"
+	cfg.Display.ThemeTagColors = map[string]map[string]config.TagColor{
+		"match-omarchy":    {"category.github": {Bg: "#be00ff"}},
+		"omarchy-paper":    {"category.github": {Bg: "#111111"}, "reply": {Bg: "#222222"}},
+		"catppuccin-latte": {"reply": {Fg: "#ffffff"}},
+	}
+	m := NewModel(nil, cfg, "dev", false)
+	want := map[string]config.TagColor{
+		"category.github": {Bg: "#be00ff"},
+		"reply":           {Bg: "#222222", Fg: "#ffffff"},
+	}
+	if m.cfg.Display.ThemeTagColors != nil || len(m.cfg.Display.TagColors) != len(want) {
+		t.Fatalf("not folded: %+v / %+v", m.cfg.Display.TagColors, m.cfg.Display.ThemeTagColors)
+	}
+	for k, v := range want {
+		if m.cfg.Display.TagColors[k] != v {
+			t.Errorf("%s = %+v, want %+v", k, m.cfg.Display.TagColors[k], v)
+		}
+	}
+	if cfg.Display.ThemeTagColors == nil || writes != 0 {
+		t.Errorf("the caller's config changed or the file was written (%d writes)", writes)
+	}
+}
+
+func chipBackground(t *testing.T, m Model, key string, rowBg lipgloss.Color) (lipgloss.Color, string) {
+	t.Helper()
+	row := lipgloss.NewStyle().Background(rowBg).Foreground(m.styles.Theme.Fg)
+	chip := tagChip{text: "TAG", colorKey: key, filled: true, colored: true, ends: config.TagEndsNone}
+	out := m.renderChips([]tagChip{chip}, row)
+	return pillBackground(t, out), out
+}
+
+// pillBackground reads the 48;2 background of the first colored cell in out.
+func pillBackground(t *testing.T, out string) lipgloss.Color {
+	t.Helper()
+	m := sgrPattern.FindAllStringSubmatch(out, -1)
+	for _, g := range m {
+		p := strings.Split(g[1], ";")
+		for i := 0; i+4 < len(p); i++ {
+			if p[i] == "48" && p[i+1] == "2" {
+				var r, gr, b int
+				fmt.Sscan(p[i+2], &r)
+				fmt.Sscan(p[i+3], &gr)
+				fmt.Sscan(p[i+4], &b)
+				return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, gr, b))
+			}
+		}
+	}
+	t.Fatalf("no background in %q", out)
+	return ""
+}
+
+// One custom color works on every theme (as a gray on the monochrome ones): it keeps its hue, stands out from the
+// row at least tagFillMinContrast, carries readable text, and a color that
+// already works is not touched.
+func TestCustomTagColorIsFittedToEveryThemeAndRow(t *testing.T) {
+	trueColor(t)
+	for _, custom := range []string{"#be00ff", "#ffee00", "#101010", "#f4f4f4", "#00aa44"} {
+		for _, th := range BuiltinThemes {
+			m, _ := newMailboxListModel(7, 1)
+			m.cfg.Theme = th.Name
+			m.cfg.Display.TagColors = map[string]config.TagColor{"category.github": {Bg: custom}}
+			m.setStyles(BuildStyles(th, "comfortable", "square"))
+			// The page and each row color a tag can sit on.
+			sel := styleColor(m.styles.ArticleSelected.GetBackground())
+			unread := styleColor(m.styles.ArticleUnread.GetBackground())
+			// A monochrome theme draws the color as the gray of the same lightness.
+			want := lipgloss.Color(custom)
+			if m.styles.Mono {
+				want = grayOf(want)
+			}
+			for _, row := range []lipgloss.Color{th.Bg, sel, unread} {
+				got, out := chipBackground(t, m, "category.github", row)
+				if r := contrastRatio(got, row); r < tagFillMinContrast-0.05 {
+					t.Errorf("%s on %s row %s: fill %s is %.2f:1", custom, th.Name, row, got, r)
+				}
+				fitted := fitTagColor(tagColor{bg: want, fg: contrastFg(want)}, row)
+				if r := contrastRatio(fitted.fg, fitted.bg); r < tagTextMinContrast {
+					t.Errorf("%s on %s: text %.2f:1", custom, th.Name, r)
+				}
+				if contrastRatio(want, row) >= tagFillMinContrast && !strings.Contains(out, background(t, want)) {
+					t.Errorf("%s on %s row %s: a color that already works became %s", custom, th.Name, row, got)
+				}
+			}
+		}
+	}
+	// Hue survives the adjustment.
+	row := lipgloss.Color("#f5f5f5")
+	fitted := fitTagColor(tagColor{bg: "#ffee00", fg: "#000000"}, row).bg
+	r, g, b, _ := hexToRGB(fitted)
+	h, s, _ := rgbToHSL(r, g, b)
+	if h < 0.12 || h > 0.2 || s < 0.5 {
+		t.Errorf("yellow turned into %s (hue %.2f sat %.2f)", fitted, h, s)
 	}
 }

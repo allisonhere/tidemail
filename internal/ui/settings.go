@@ -2110,6 +2110,9 @@ func settingsScrollOffset(totalLines, anchorLine, height int) int {
 }
 
 func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSectionBody {
+	// The About and Support pages are illustrations with fixed palettes; a
+	// monochrome theme draws them in gray.
+	mono := isMonochromeTheme(chrome.theme)
 	if s.activeSection == ssAbout {
 		var body settingsSectionBody
 		if chrome.plainUI {
@@ -2118,10 +2121,17 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 			body = s.renderAboutOceanSection(width, chrome)
 		}
 		body = s.prependBackLink(body, width, chrome)
+		if mono {
+			body = body.grayscale()
+		}
 		return body
 	}
 	if s.activeSection == ssSupport {
-		return s.renderSupportSection(width, chrome)
+		body := s.renderSupportSection(width, chrome)
+		if mono {
+			body = body.grayscale()
+		}
+		return body
 	}
 	if s.activeSection == ssChangelog {
 		return s.renderChangelogSection(width, chrome)
@@ -2653,7 +2663,8 @@ func (b *settingsFormBuilder) addAction(label, hint string, field settingsField)
 func (b *settingsFormBuilder) addThemeSelector() {
 	b.markAnchor(sfTheme)
 	b.addLine(b.s.renderThemeSelector(b.width, b.chrome))
-	if isMatchOmarchy(pickableThemeNameAt(b.s.themeIdx)) {
+	switch name := pickableThemeNameAt(b.s.themeIdx); {
+	case isMatchOmarchy(name):
 		if name := currentOmarchyThemeName(); name != "" {
 			b.addFieldHint(sfTheme, "following Omarchy: "+name+" (updates live, contrast-corrected)")
 		} else {

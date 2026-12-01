@@ -1,15 +1,16 @@
 # Themes
 
-TideMail ships 51 themes in 23 families, plus `match-omarchy`, which follows the
-current [Omarchy](https://omarchy.org) desktop theme. Press `T` to open the
-picker, or choose one under **Settings → Display → Theme**.
+TideMail ships 54 themes in 24 families, plus `match-omarchy`, which follows the
+current [Omarchy](https://omarchy.org) desktop theme. Press `T` to open the picker, or choose one under
+**Settings → Display → Theme**. The three [Omarchy Mono](#omarchy-mono) themes are
+a gray-only family built for Omarchy.
 
 ## Using themes
 
 | Where | How |
 |---|---|
 | Picker | `T`. Themes are grouped by family. `↑`/`↓` (or `j`/`k`) move and **preview the theme across the whole app**; `Enter` keeps it and saves it; `Esc` puts the previous theme back. |
-| Search | `/` in the picker, then type. Every word must match the family, the variant, the stored name, or `light` / `dark`: `rose dawn`, `night`, `light`. `Enter` stops typing, `Esc` clears the search, a second `Esc` leaves the search box, and one more closes the picker. |
+| Search | `/` in the picker, then type. Every word must match the family, the variant, the stored name, or `light` / `dark`: `rose dawn`, `night`, `light`, `mono`. `Enter` stops typing, `Esc` clears the search, a second `Esc` leaves the search box, and one more closes the picker. |
 | Swatch and sample | Each row shows five color cells: accent, success, warning, error and tag. Below the list, a sample shows a selected row, body, muted, link and quoted text, and the success, warning, error, tag and search-match colors in the highlighted theme. |
 | Settings | **Settings → Display → Theme** steps through the same list with `←`/`→`. |
 | Background | Every theme paints a solid background, the color the picker shows, even when your terminal has background opacity set. To let that opacity show through instead, turn on **Settings → Display → Transparent background** (`transparent = true` under `[display]`); selected rows, overlays and other surfaces stay solid. |
@@ -48,7 +49,10 @@ unread = "#82c9aa"       # optional
 A theme is corrected the way `match-omarchy` is: text, borders, the accent and
 the selection are nudged until they meet the same contrast minimums as the
 built-in themes, and success, warning and error use the [fixed alert
-colors](#alert-colors). The picker and Settings show the corrected result, so a
+colors](#alert-colors). A palette made only of neutral grays (`#rrggbb` with equal
+red, green and blue in every color you set) is a [monochrome
+theme](#custom-and-theme-studio-monochrome-themes) and gets the Omarchy Mono treatment
+instead. The picker and Settings show the corrected result, so a
 low-contrast palette cannot make the interface unreadable. Link, quote,
 search-match, tag and cursor colors are not settable and follow the theme.
 
@@ -79,6 +83,10 @@ color, copies of the built-in themes as a starting point, duplicate, export
 and delete. It is built from this repository
 (`examples/plugins/theme-studio/`, see [plugins/ui.md](plugins/ui.md)) and is
 not part of the plugin catalog yet.
+
+The three Omarchy Mono themes are in Studio's built-in list, so you can copy one and
+change it; a copy stays monochrome as long as its colors stay gray (see
+[below](#custom-and-theme-studio-monochrome-themes)).
 
 Studio is an ordinary plugin: TideMail draws its screens, and TideMail itself,
 not the plugin, loads your themes folder. Studio writes through the same checks as
@@ -143,7 +151,9 @@ Outbox badge and form messages, uses one color of the pair: the fill color on
 dark themes and the text color on light ones.
 
 For that alert text, the single-hue retro themes `vt100` and `vt52` keep their
-own colors, and `match-omarchy` follows the Omarchy desktop palette. Themes
+own colors, `match-omarchy` follows the Omarchy desktop palette, and the
+[Omarchy Mono](#omarchy-mono) themes draw alerts in tones of gray with a glyph
+instead. Themes
 drawn without color (`vt52`) show pills as plain `[brackets]`. The theme picker's swatch
 and sample show these alert colors, not the upstream palette's own.
 
@@ -182,6 +192,121 @@ below the library's full-bright value (`#116611` for `vt100`, `#664400` for
 `vt52`) so the focused-pane border clears its 7:1 contrast floor, and `vt52`'s page background is pure
 black like `vt100`'s. The `[display.vt100]` and
 `[display.vt52]` config tables can still override their colors.
+
+## Omarchy Mono
+
+Omarchy Mono is a family of three gray-only themes, drawn to sit next to the
+[Omarchy](https://omarchy.org) desktop: near-black or paper-white pages, crisp type,
+and one inverse bar for the selected row. They keep TideMail's Unicode icons,
+rounded borders and pills; only the hue is gone. Every one is held to the same
+[contrast floors](#legibility) as the other built-in themes.
+
+| Name | Variant | Background | Text | Accent | Inactive border | Focused border | Selected bar | Selected text | Muted | Surface | Unread |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `omarchy-noir` | Noir | `#080808` | `#ededed` | `#ffffff` | `#606060` | `#ffffff` | `#eeeeee` | `#080808` | `#999999` | `#202020` | `#ffffff` |
+| `omarchy-graphite` | Graphite | `#181818` | `#dddddd` | `#e0e0e0` | `#707070` | `#d4d4d4` | `#666666` | `#ffffff` | `#a0a0a0` | `#282828` | `#f5f5f5` |
+| `omarchy-paper` | Paper | `#f5f5f5` | `#151515` | `#222222` | `#888888` | `#222222` | `#222222` | `#ffffff` | `#626262` | `#e0e0e0` | `#000000` |
+
+![Noir](../screenshots/omarchy-mono/noir-inbox.png)
+![Graphite](../screenshots/omarchy-mono/graphite-inbox.png)
+![Paper](../screenshots/omarchy-mono/paper-inbox.png)
+
+**Noir** is the flagship: near-black with strong contrast. **Graphite** is the
+softer dark theme for long days. **Paper** is the light one, inspired by print.
+Two values differ from the design targets so the contrast tests pass unchanged:
+Graphite's selected bar is `#666666` (`#555555` is 2.4:1 against its page, under
+the 3:1 selected-row floor) and the Graphite and Paper surfaces sit a step further
+from their pages (`#282828`, `#e0e0e0`) to keep the status bar and dialogs at least
+1.2:1 apart from the page. Paper's selected text is `#ffffff`; Noir's is the page
+color.
+
+### Choosing one
+
+- Press `T`, search `mono` (or `noir`, `graphite`, `paper`), and move: the whole
+  app previews each one. `Enter` keeps it, `Esc` goes back.
+
+  ![The theme picker narrowed to the Omarchy Mono family](../screenshots/omarchy-mono/theme-picker.png)
+- Or step through **Settings → Display → Theme** with `←`/`→`.
+- Or set `theme = "omarchy-noir"` (`omarchy-graphite` or `omarchy-paper`) in
+  `config.toml`.
+
+The picker's swatches and sample show the real monochrome roles, and the app
+behind it repaints in the theme as you move, so you see the actual result,
+including alerts and tags. (The sample's "selected row" is the picker toolkit's
+quieter tone; the app itself uses the inverse bar described below.)
+
+### How a monochrome theme draws things
+
+A theme counts as monochrome when every core color is a neutral gray, so the same
+rules apply to the three variants and to any [custom
+theme](#custom-and-theme-studio-monochrome-themes) of grays. Nothing else about the
+other themes changes. Meaning never rests on tone alone:
+
+| State | How it shows |
+|---|---|
+| Selected row | The one inverse bar on screen: the theme's selected color behind its selected text, bold. A selected row in an unfocused pane is a quieter tone. Pane and message headers are raised tones with bold text, not a second bar. |
+| Focused pane | A bright border (at least 7:1 on the page) against a dimmer one (at least 3:1), and a bold header against a regular one. |
+| Unread / read | Unread rows are bold, tinted and start with the `⬤` dot; read rows are muted and use `·`. |
+| Starred | The `★` marker. |
+| Search matches | Inverse, bold and underlined (underlined and bold in the compose editor). |
+| Links | Underlined, in the accent. Quoted text is muted behind a `│` bar. |
+| Errors, warnings, success | Status bar pills in three loudness steps with a glyph: `✗` error (the strongest ink as a fill), `!` warning or pending action (a mid-tone fill; the undo pill drains tonally), `✓` success (a quiet raised chip). Alert text uses the same three tones. |
+| Disabled / enabled | Muted text and the `●` / `○` toggles, as on every theme. |
+| Annotation tags | A tonal scale with their usual glyphs and labels; see below. |
+| About and Support pages | Their illustrations are drawn in gray. |
+| Per-account colors | Not drawn, as on `vt100` and `vt52`. The saved colors are kept and return on any other theme. |
+
+### Tags
+
+Every semantic tag key has an intentional gray default, loudest for what needs you
+and for risk, quietest for routine mail:
+
+| Tone | Keys |
+|---|---|
+| Strongest ink | `urgent`, `category.suspicious` |
+| High | `reply`, `category.security` |
+| Raised | `important`, `category.billing`, `category.shipping` |
+| Mid | `category.github`, `category.support`, `category.calendar`, `category.personal` |
+| Quiet | `category` (the default), `category.receipt`, `category.newsletter`, `category.social`, `category.notification` |
+
+The tag's label (`↩ REPLY`, `! URGENT`, `◆ IMPORTANT`, `GITHUB`) and glyph carry the
+meaning, so a screenshot in grayscale reads the same. On the inverse selection bar a
+tag whose tone would match the bar flips to the row's own colors so it stays visible.
+All tag styles (pills, glyph pills, compact, plain, tag icons) and pill ends work as
+before.
+
+![Needs You in Noir, every row tagged](../screenshots/omarchy-mono/triage-tags-noir.png)
+
+**Your colors still win, on every theme.** Tag colors follow the same order on every
+theme: what you set under [Settings → Display → Tag colors](guide.md) (`tag_colors`
+in `config.toml`), then the theme's semantic value, then TideMail's fallback. On an
+Omarchy Mono theme a color you set is drawn as the gray of the same lightness, so a
+purple tag stays distinct from a yellow one without breaking the palette; the hex
+in your config is never rewritten, and the color comes back on any other theme. It is
+one color for all themes, adjusted when drawn so it reads on each: the
+fill keeps its hue and saturation and moves lighter or darker until it stands out from
+the row it sits on (the page, an unread row or the selection bar) by at least 2.2:1,
+and its text is black or white unless the one you chose already reads at 4.5:1. A color
+that already works is drawn exactly as chosen. A key you did not touch stays gray.
+(A short-lived build kept tag colors per theme; they are folded back into this single
+table at startup.)
+The five Thunderbird label colors TideMail seeds for `$label1`–`$label5` (red,
+orange, green, blue, purple) count as defaults rather than a choice: on a monochrome
+theme those tags take the gray tone, and any other color you picked for an IMAP tag
+is kept.
+
+### Custom and Theme Studio monochrome themes
+
+Monochrome is decided by the colors, so there is no new setting and no change to the
+theme file format. A custom theme whose `background`, `foreground`, `accent` and any
+`muted`, `selection`, `surface` and `unread` you set are all neutral grays is
+monochrome and gets everything above. Open Theme Studio, choose **A built-in
+theme…**, pick *Omarchy Mono Noir* (or Graphite, Paper), and edit the copy: it stays
+monochrome while its colors stay gray, and the Studio preview shows the real
+monochrome sample. Give any color a hue and the theme is drawn like any other custom
+theme, with the fixed [alert colors](#alert-colors). Because a theme file has one
+accent for both the focus border and links, a copy's inactive border is the page and
+text tones 40% apart rather than a separate value.
 
 ## Themes and variants
 

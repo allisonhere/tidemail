@@ -8,6 +8,38 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Omarchy Mono, a family of three gray-only themes: `omarchy-noir` (near-black),
+  `omarchy-graphite` (softer dark) and `omarchy-paper` (light). Selected rows are
+  one inverse bar; alerts are tonal pills with `✓` `!` `✗` glyphs instead of
+  green, yellow and red; every tag key has a gray default tone, with its usual
+  label and glyph. A tag color you set is kept, and drawn as the gray of the same
+  lightness so the theme stays monochrome. See
+  [Omarchy Mono](docs/themes.md#omarchy-mono).
+- A custom theme made only of neutral grays is drawn as a monochrome theme, and
+  Theme Studio can copy Noir, Graphite and Paper as starting points. The theme
+  file format is unchanged.
+- `demoseed -showcase -theme NAME -now TIME` builds a fictional, triaged mailbox
+  for screenshots (see `docs/demo/README.md`).
+
+### Changed
+
+- The Support page's Pac-Man now catches the coffee on the first pass instead of the
+  second, and the animation plays once: after the broom sweeps him away the counter
+  stays empty, with the lane in the panel's own background, until you reopen the page. The plain (VT52) Support page is unchanged.
+
+- A tag color you choose is adjusted when it is drawn so it works on any theme: it
+  keeps its hue and saturation, moves lighter or darker until it stands out from the
+  row it sits on, and gets readable text. A color that already works is unchanged.
+  Per-tag IMAP colors are fitted the same way. On the monochrome themes the color is
+  drawn as the gray of the same lightness.
+- On monochrome themes the Settings About and Support illustrations are drawn in
+  gray and per-account accent colors are not drawn (they are kept and return on any
+  other theme).
+
+## v1.11.0
+
+### Added
+
 - Custom themes. Save a TOML palette as `~/.config/tidemail/themes/<name>.toml`
   and pick it from the theme picker (`T`) or Settings; it is stored as
   `theme = "user/<name>"`. Files are validated strictly, colors are

@@ -11,7 +11,9 @@ import (
 	"github.com/allisonhere/tideui"
 
 	"github.com/allisonhere/tidemail/internal/config"
+	"github.com/allisonhere/tidemail/internal/monotheme"
 	"github.com/allisonhere/tidemail/internal/plugin"
+	"github.com/allisonhere/tidemail/internal/themefile"
 )
 
 // harness plays TideMail: it sends events, validates every response with the
@@ -78,6 +80,16 @@ func (h *harness) itemIDs() []string {
 		}
 	}
 	return ids
+}
+
+func (h *harness) itemLabels() []string {
+	var labels []string
+	if h.res.Screen != nil && h.res.Screen.List != nil {
+		for _, it := range h.res.Screen.List.Items {
+			labels = append(labels, it.Label)
+		}
+	}
+	return labels
 }
 
 func oceanValues(name string) map[string]any {
@@ -338,6 +350,49 @@ func TestEveryBuiltinCanBeCopiedAndSaved(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) < len(tideui.BuiltinThemes)/2 {
 		t.Fatalf("only %d files for %d built-ins", len(ents), len(tideui.BuiltinThemes))
+	}
+}
+
+// The Omarchy Mono variants are offered after tideui's themes, and a copy saves
+// the exact palette: the same neutral colors the built-in uses, as a valid file.
+func TestOmarchyMonoVariantsCanBeCopiedAndSaved(t *testing.T) {
+	h, dir, _ := newHarness(t)
+	choices := builtinChoices()
+	if want := len(tideui.BuiltinThemes) + len(monotheme.Variants); len(choices) != want {
+		t.Fatalf("%d choices, want %d", len(choices), want)
+	}
+	for i, p := range monotheme.Variants {
+		n := len(tideui.BuiltinThemes) + i
+		h.send(event{Type: "open"})
+		h.act("new", "", nil)
+		h.act("choose", "builtin", nil)
+		if !strings.Contains(strings.Join(h.itemLabels(), "|"), p.Label()) {
+			t.Fatalf("%s is not listed in the built-in chooser", p.Label())
+		}
+		h.act("choose", "b"+itoa(n), nil)
+		if h.res.Screen.Form == nil {
+			t.Fatalf("%s: no editor: %q", p.Name, h.message())
+		}
+		vals := map[string]any{}
+		for _, f := range h.res.Screen.Form {
+			vals[f.ID] = f.Text
+		}
+		h.act("save", "", vals)
+		if !strings.HasPrefix(h.message(), "Saved") {
+			t.Fatalf("%s: %q", p.Name, h.message())
+		}
+		data, err := os.ReadFile(filepath.Join(dir, p.Name+".toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec, err := themefile.Parse(p.Name, data)
+		if err != nil {
+			t.Fatalf("%s: saved file is invalid: %v", p.Name, err)
+		}
+		if spec.Background != p.Background || spec.Foreground != p.Foreground || spec.Selection != p.Selected ||
+			spec.Surface != p.Surface || spec.Unread != p.Unread || spec.Muted != p.Muted || spec.Accent != p.BorderFocus {
+			t.Errorf("%s: saved palette %+v differs from the built-in %+v", p.Name, spec, p)
+		}
 	}
 }
 

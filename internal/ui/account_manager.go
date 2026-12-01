@@ -58,6 +58,9 @@ type managerChrome struct {
 	keyLabel           lipgloss.Style
 	statusBar          lipgloss.Style
 	plainUI            bool
+	// theme is the theme the chrome was built from; the status pill reads its
+	// alert pills from it.
+	theme Theme
 }
 
 func newManagerChrome(width int, t Theme, plainUI bool) managerChrome {
@@ -90,6 +93,12 @@ func newManagerChrome(width int, t Theme, plainUI bool) managerChrome {
 		highlight = adjustLightness(accent, 0.12)
 	}
 	highlightFg := accentReadableOn(t.Fg, highlight, 4.5)
+	if isMonochromeTheme(t) {
+		// A monochrome theme selects with its inverse bar, as the message list does.
+		if bg, fg, ok := monoSelection(t); ok {
+			highlight, highlightFg = bg, fg
+		}
+	}
 	border := t.OverlayBorder
 	if border == "" {
 		border = t.Border
@@ -134,6 +143,7 @@ func newManagerChrome(width int, t Theme, plainUI bool) managerChrome {
 		statusBg:    statusBg,
 		fieldBg:     fieldBg,
 		plainUI:     plainUI,
+		theme:       t,
 		accent:      accent,
 		accentFg:    accentFg,
 		highlight:   highlight,
@@ -780,11 +790,11 @@ func (am AccountManager) statusIsFailure(chrome managerChrome) bool {
 func (am AccountManager) statusPill(chrome managerChrome) alertPill {
 	switch {
 	case am.statusIsFailure(chrome):
-		return alertPillRed
+		return alertPillFor(chrome.theme, alertErr)
 	case am.statusForeground(chrome) == chrome.successFg:
-		return alertPillGreen
+		return alertPillFor(chrome.theme, alertOK)
 	default:
-		return alertPillYellow
+		return alertPillFor(chrome.theme, alertWarn)
 	}
 }
 
@@ -800,6 +810,9 @@ func (am AccountManager) renderStatusBar(width int, chrome managerChrome) string
 	}
 	pill := am.statusPill(chrome)
 	row := lipgloss.NewStyle().Background(chrome.statusBg)
+	if pill.glyph != "" {
+		text = pill.glyph + " " + text
+	}
 	chip := tagChip{text: text, filled: true, ends: config.TagEndsRound}
 	rendered := renderChipsWith([]tagChip{chip}, func(string) tagColor { return tagColor{bg: pill.fill, fg: pill.text} }, chrome.statusBg, row)
 	return lipgloss.PlaceHorizontal(width, lipgloss.Center, rendered, lipgloss.WithWhitespaceBackground(chrome.statusBg))

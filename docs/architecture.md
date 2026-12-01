@@ -160,7 +160,8 @@ segments so the row background survives. `display.tag_ends` picks the pill
 ends (square padding, rounded Nerd Font caps drawn in the pill color, or
 none); layout counts their width. Colors resolve per semantic key
 (`reply`, `urgent`, `important`, `category`, `category.<name>`): the user's
-`display.tag_colors` override, then the theme's value (`themeTagPalettes`, or
+`display.tag_colors` override (grayed on monochrome themes, then fitted to the row it is drawn on by `fitTagColor`), then
+the theme's value (`themeTagPalettes`, or
 one derived from the theme's colors), then TideMail's fallback; invalid values
 are skipped. No plugin text is ever used as a style.
 

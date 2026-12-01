@@ -4,9 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -288,8 +290,49 @@ type DisplayConfig struct {
 	TagEnds string `toml:"tag_ends"`
 	// TagColors overrides tag colors by semantic key: "reply", "urgent",
 	// "important", "category", or "category.<name>". Unset keys follow the
-	// theme; invalid values are ignored.
+	// theme; invalid values are ignored. A color you set is the same on every
+	// theme, adjusted when it is drawn so it reads on that theme.
 	TagColors map[string]TagColor `toml:"tag_colors,omitempty"`
+	// ThemeTagColors is read only to migrate: a build briefly kept tag colors per
+	// theme. FoldThemeTagColors merges them into TagColors, and they are not
+	// written again.
+	ThemeTagColors map[string]map[string]TagColor `toml:"theme_tag_colors,omitempty"`
+}
+
+// FoldThemeTagColors merges per-theme tag colors, if a config has any, into
+// TagColors and clears them: one color per tag, drawn adjusted for whatever theme
+// is in use. Where themes disagree the active theme's value wins, then the others
+// in name order. The maps are replaced, not edited.
+func (d *DisplayConfig) FoldThemeTagColors(active string) {
+	if len(d.ThemeTagColors) == 0 {
+		return
+	}
+	names := make([]string, 0, len(d.ThemeTagColors))
+	for t := range d.ThemeTagColors {
+		if t != active {
+			names = append(names, t)
+		}
+	}
+	sort.Strings(names)
+	names = append(names, active)
+	out := maps.Clone(d.TagColors)
+	if out == nil {
+		out = map[string]TagColor{}
+	}
+	// Later names overwrite earlier ones, so walk the active theme last.
+	for _, t := range names {
+		for k, v := range d.ThemeTagColors[t] {
+			c := out[k]
+			if v.Bg != "" {
+				c.Bg = v.Bg
+			}
+			if v.Fg != "" {
+				c.Fg = v.Fg
+			}
+			out[k] = c
+		}
+	}
+	d.TagColors, d.ThemeTagColors = out, nil
 }
 
 // TagColor is a user override for one annotation tag. Either field may be

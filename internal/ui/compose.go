@@ -1633,6 +1633,12 @@ func (c ComposeModel) viewWithBodyTop(width, height int, styles Styles) (string,
 	c.bodyInput.SearchErrorStyle = lipgloss.NewStyle().Background(bodyBg).Foreground(chrome.accent).Bold(true)
 	c.bodyInput.SelectedStyle = lipgloss.NewStyle().Background(chrome.muted).Foreground(chrome.text)
 	c.bodyInput.PlaceholderStyle = lipgloss.NewStyle().Background(bodyBg).Foreground(chrome.muted)
+	if isMonochromeTheme(chrome.theme) {
+		// No hue to lean on: typos keep their underline but lose the fixed
+		// pink, and search matches gain bold next to their tint.
+		c.bodyInput.TypoStyle = lipgloss.NewStyle().Underline(true).Foreground(chrome.errorFg)
+		c.bodyInput.SearchMatchStyle = c.bodyInput.SearchMatchStyle.Bold(true)
+	}
 
 	// Gate the cursor to the focused field — a blurred body renders no cursor,
 	// so inactive compose fields leave no cursor artifact. This is the render

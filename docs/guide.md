@@ -1364,7 +1364,9 @@ tags**:
   number while `enter` elsewhere applies the color and returns to the list.
   `#` jumps straight to typing a hex value, `y` copies the current hex to the
   clipboard, and `esc` cancels without changing anything. Press `r` on a tag
-  to reset both its colors to follow the theme. Changes apply and save the
+  to reset both its colors to follow the theme. A color is the same on every theme and
+  is adjusted when drawn (lighter or darker, keeping its hue) so it stands out from the
+  row and its text stays readable. Changes apply and save the
   moment you confirm; colors you do not set follow the theme, and plugins can
   never choose colors.
 
@@ -1631,10 +1633,10 @@ Things to know:
 ## Themes
 
 Press `T` to open the theme picker, or pick one under Settings → Display. There
-are 51 built-in themes in 23 families (Catppuccin, Tokyo Night, Rosé Pine,
+are 54 built-in themes in 24 families (Catppuccin, Tokyo Night, Rosé Pine,
 Gruvbox, Nord, Solarized, Nightfox, Kanagawa, GitHub and others, plus the retro
-`vt100` and `vt52` and three original palettes), grouped by family in the
-picker. `↑`/`↓` preview a theme across the whole app, `Enter` keeps it and saves
+`vt100` and `vt52`, three original palettes and the gray-only Omarchy Mono family),
+grouped by family in the picker. `↑`/`↓` preview a theme across the whole app, `Enter` keeps it and saves
 it, and `Esc` puts the previous one back. Press `/` and type to search: every
 word must match the family, the variant, the theme's name, or `light` / `dark`
 (`rose dawn`, `light`, `night`). Each row has a swatch of the theme's accent,
@@ -1651,7 +1653,8 @@ Alert colors are the same in every built-in theme: green for OK, yellow for
 cautions and warnings, and red for failures. Status bar pills use a fixed fill and
 text color pair for each on every theme. Plain alert text uses the brighter color
 on dark themes and the deeper one on light themes; for that text, the retro
-`vt100` and `vt52` themes and `match-omarchy` keep their own. The values are listed in
+`vt100` and `vt52` themes and `match-omarchy` keep their own, and the Omarchy Mono
+themes use tones of gray with a glyph instead. The values are listed in
 [themes.md](themes.md#alert-colors).
 
 Every built-in theme is checked against WCAG-style contrast minimums by
@@ -1668,6 +1671,19 @@ dark Omarchy themes, applies the palette to both styled UI and terminal-default
 text at startup, and repaints within a couple of seconds when you switch your
 desktop theme — no restart. If Omarchy isn't installed it falls back to
 `catppuccin-mocha`.
+
+### Omarchy Mono
+
+**Omarchy Mono** is a family of three gray-only themes for people who want the
+interface to stay out of the way: `omarchy-noir` (near-black, the flagship),
+`omarchy-graphite` (a softer dark) and `omarchy-paper` (light). Pick one with `T`
+(search `mono`), under Settings → Display → Theme, or with `theme = "omarchy-noir"`.
+Selected rows are the one inverse bar on screen; unread, starred, focused, matched
+and failed things are told apart by weight, underline, glyphs (`✓` `!` `✗`) and
+labels, never by hue alone. Tags use a tonal scale of grays, and a tag color you
+set yourself is kept and drawn as the gray of the same lightness. A custom theme made only of neutral grays gets the same
+treatment, and Theme Studio can copy Noir, Graphite or Paper as a starting point.
+[themes.md](themes.md#omarchy-mono) has the palettes and every rule.
 
 ### Your own themes
 
@@ -1774,7 +1790,7 @@ selection while it's enabled.
 - Changelog: read the release notes bundled with your installed version, newest first, offline. Scroll with `j`/`k` or the arrow keys, page with `PgUp`/`PgDn`, and jump with `g`/`G` (or `Home`/`End`); `Esc` or `←` returns to the sections list
 - AI: OpenAI, Claude, Gemini, or Ollama summary settings. Claude offers `claude-haiku-5-5` (the default: fast and cheap, plenty for summaries and grammar), `claude-sonnet-5-5`, and `claude-opus-5-5`; **Test connection** checks the key against the model you picked, and a failed grammar check names the provider's reason in the compose footer
 - Advanced: logs and feed max body size
-- Support: an animated neon café scene with a midnight blue and violet backdrop, cyan buttons, and pink and lilac lights (swaying string lights, a steaming mug, Pac-Man chasing a coffee cup). After one lap, he catches the coffee near the center of the counter in a slow, expanding neon explosion whose dots fade to white, hops upward, and falls into smaller gravity-driven bounces until he settles. A broom sweeps him off the right edge, then the chase restarts. Choose the Buy me a coffee or Copy link button with Up/Down and press Enter; Ctrl+C also copies the link, and Esc returns to Settings sections
+- Support: an animated neon café scene with a midnight blue and violet backdrop, cyan buttons, and pink and lilac lights (swaying string lights, a steaming mug, Pac-Man chasing a coffee cup). On the first pass, he catches the coffee near the center of the counter in a slow, expanding neon explosion whose dots fade to white, hops upward, and falls into smaller gravity-driven bounces until he settles. A broom sweeps him off the right edge and the counter stays empty until you reopen the page. Choose the Buy me a coffee or Copy link button with Up/Down and press Enter; Ctrl+C also copies the link, and Esc returns to Settings sections
 - About: Support Tidemail, repository, and issue links, shown over an animated night-sea scene (stars, moon, a self-drawing TIDEMAIL wordmark, and rolling waves). The animation settles after about 40 seconds
 - Plain (VT52) themes keep the original static About and Support pages instead of the animated scenes
 

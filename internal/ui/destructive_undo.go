@@ -472,7 +472,7 @@ func (m *Model) handleDestructiveResult(result DestructiveActionResultMsg) tea.C
 	}
 	if workingShown && (m.statusPill || m.statusErr) {
 		// Fade the yellow working pill into the green or red result.
-		return tea.Batch(m.clearStatusCmd(), m.startPillFade(alertPillYellow))
+		return tea.Batch(m.clearStatusCmd(), m.startPillFade(m.pill(alertWarn)))
 	}
 	return m.clearStatusCmd()
 }

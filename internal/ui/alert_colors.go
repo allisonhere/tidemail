@@ -16,7 +16,13 @@ const (
 )
 
 // alertPill is a status bar pill's fill and the text color drawn on it.
-type alertPill struct{ fill, text lipgloss.Color }
+//
+// glyph is a short marker drawn before the text, empty on the colored themes.
+// The monochrome themes set it, since their pills cannot rely on hue.
+type alertPill struct {
+	fill, text lipgloss.Color
+	glyph      string
+}
 
 // Text colors for the pills: dark enough on each bright fill to meet the WCAG
 // AA 4.5:1 ratio for normal text. TestStatusPillsMeetContrast enforces it.
@@ -35,11 +41,15 @@ var (
 )
 
 // withAlertColors returns t with its Error, Warning and Success roles replaced
-// by TideMail's fixed alert palette. These roles color bare text on the theme
+// by TideMail's fixed alert palette. A monochrome theme gets tones of its own
+// ramp instead (withMonoRoles). These roles color bare text on the theme
 // background (error lines, badges, form messages), so dark themes get the
 // bright value and light themes the deep one; the pills use both as a pair. The VT52 and VT100 retro themes are single-hue by
 // design and keep their own colors.
 func withAlertColors(t Theme) Theme {
+	if isMonochromeTheme(t) {
+		return withMonoRoles(t)
+	}
 	if t.Name == ThemeNameVT52 || t.Name == ThemeNameVT100 {
 		return t
 	}
