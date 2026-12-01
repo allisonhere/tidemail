@@ -25,8 +25,8 @@ All notable changes to TideMail are documented in this file.
 
 - The Support page's Pac-Man now catches the coffee on the first pass instead of the
   second, and the animation plays once: after the broom sweeps him away the counter
-  stays empty, with the lane in the panel's own background, until you reopen the page. The plain (VT52) Support page is unchanged.
-
+  stays empty, with the lane in the panel's own background, until you reopen the
+  page. The plain (VT52) Support page is unchanged.
 - A tag color you choose is adjusted when it is drawn so it works on any theme: it
   keeps its hue and saturation, moves lighter or darker until it stands out from the
   row it sits on, and gets readable text. A color that already works is unchanged.

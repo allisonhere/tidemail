@@ -247,7 +247,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   section with inline administration and configuration, a read-only Changelog
   view (the embedded CHANGELOG.md, scrollable, works offline), and an optional
   Support page with open/copy actions for the GitHub Sponsors link. About is an
-  animated "Ocean night" scene and Support an animated "Café" scene; plain
+  animated "Ocean night" scene and Support an animated "Café" scene whose
+  Pac-Man catches the coffee on the first pass and plays once per visit; plain
   (VT52) themes keep the original static pages.
 - **Reader text selection**: left-drag at character precision,
   release to retain highlight, Ctrl+C or y to copy displayed line breaks; drag outside
