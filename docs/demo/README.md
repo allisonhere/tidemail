@@ -31,6 +31,21 @@ go run ./cmd/demoseed -single /tmp/tm-single
 XDG_CONFIG_HOME=/tmp/tm-single/config XDG_DATA_HOME=/tmp/tm-single/data /tmp/tm-single/bin/tidemail
 ```
 
+## Fictional mailbox for theme screenshots
+
+`demoseed -showcase` seeds a fuller, triaged mailbox (reply, urgent, important and
+category tags on realistic fictional mail) in the theme named by `-theme`. `-now`
+fixes the clock the message ages count back from, so dates are the same on every run:
+
+```bash
+go run ./cmd/demoseed -showcase -theme omarchy-noir -now 2026-12-01T03:00:00Z /tmp/pn
+```
+
+`scripts/term-shot/mono-shots.sh` uses it to retake the six Omarchy Mono screenshots
+in `screenshots/omarchy-mono/` (Noir, Graphite and Paper inboxes, a reply, the Needs You
+triage view and the theme picker) from the real application. It builds TideMail into a
+temporary directory, so an installed binary is never touched.
+
 ## Screenshots of a running TideMail
 
 `scripts/term-shot/` renders what TideMail draws to a PNG without opening a

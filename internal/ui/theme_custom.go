@@ -73,8 +73,16 @@ func SetCustomThemes(specs []themefile.Spec) {
 // same fixed alert colors every built-in theme has, so no palette can make the
 // interface unreadable. Link, quote, match, tag and cursor colors are not
 // user-settable and use the toolkit's fallbacks.
+//
+// A palette made only of neutral grays is a monochrome theme (see
+// isMonochromeTheme): it gets the tonal roles, pills and tags of the Omarchy
+// Mono family, and its inactive border sits on the background-to-text ramp
+// instead of reusing the muted text color.
 func customTheme(s themefile.Spec) Theme {
 	t := omarchyTheme(customPalette(s))
+	if isMonochromeTheme(t) {
+		t.Border = mixColors(t.Bg, t.Fg, 0.40)
+	}
 	t.Name = customThemePrefix + s.Name
 	t.Family = "Custom"
 	t.Variant = s.Label

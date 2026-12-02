@@ -122,14 +122,15 @@ func (m Model) renderTagColors() string {
 
 	style := tagStyleLabels[max(0, indexOf(tagStyleValues, m.tagStyle()))]
 	lines := []string{
-		muted.Render(truncate("Plugins supply meaning; these colors are yours. Unset colors follow the theme.", bodyW)),
+		muted.Render(truncate("Plugins supply meaning; these colors are yours, adjusted to read on each theme. Unset colors follow the theme.", bodyW)),
 		muted.Render(truncate("Tag style: "+style+" (change under Appearance)", bodyW)),
 		"",
 	}
 	keys := tagColorKeys()
+	userColors := m.cfg.Display.TagColors
 	icons := m.iconsEnabled() && !m.styles.PlainUI
 	for i, key := range keys {
-		user := m.cfg.Display.TagColors[key]
+		user := userColors[key]
 		resolved := m.tagColorFor(key)
 		chip := chipFor(sampleTag(key), config.TagStylePills, tagWide, icons)
 		chip.ends = m.tagEnds()

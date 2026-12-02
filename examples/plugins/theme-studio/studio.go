@@ -14,6 +14,7 @@ import (
 
 	"github.com/allisonhere/tideui"
 
+	"github.com/allisonhere/tidemail/internal/monotheme"
 	"github.com/allisonhere/tidemail/internal/themefile"
 )
 
@@ -338,14 +339,47 @@ func (s *studio) onStart(ev event, st state) (reply, error) {
 
 // ── Built-in chooser ─────────────────────────────────────────────────────────
 
+// builtinChoice is one theme Studio can copy: a tideui built-in or a variant of
+// the Omarchy Mono family.
+type builtinChoice struct {
+	name, label string
+	light       bool
+	vals        formVals
+}
+
+// builtinChoices lists tideui's themes, then the Omarchy Mono variants. The IDs
+// of the chooser rows are positions in this list.
+func builtinChoices() []builtinChoice {
+	out := make([]builtinChoice, 0, len(tideui.BuiltinThemes)+len(monotheme.Variants))
+	for _, t := range tideui.BuiltinThemes {
+		out = append(out, builtinChoice{
+			name: t.Name, label: t.Label(), light: t.IsLight(),
+			vals: formVals{
+				bg: string(t.Bg), fg: string(t.Fg), accent: string(t.BorderFocus),
+				muted: string(t.Dimmed), selection: string(t.Selected), surface: string(t.StatusBar), unread: string(t.Unread),
+			},
+		})
+	}
+	for _, p := range monotheme.Variants {
+		out = append(out, builtinChoice{
+			name: p.Name, label: p.Label(), light: p.Name == monotheme.Paper,
+			vals: formVals{
+				bg: p.Background, fg: p.Foreground, accent: p.BorderFocus,
+				muted: p.Muted, selection: p.Selected, surface: p.Surface, unread: p.Unread,
+			},
+		})
+	}
+	return out
+}
+
 func (s *studio) builtinScreen() reply {
 	l := &list{Label: "Built-in themes", Filterable: true}
-	for i, t := range tideui.BuiltinThemes {
+	for i, t := range builtinChoices() {
 		kind := "dark"
-		if t.IsLight() {
+		if t.light {
 			kind = "light"
 		}
-		l.Items = append(l.Items, item{ID: "b" + strconv.Itoa(i), Label: plain(t.Label(), 80), Detail: kind})
+		l.Items = append(l.Items, item{ID: "b" + strconv.Itoa(i), Label: plain(t.label, 80), Detail: kind})
 	}
 	return reply{State: state{Screen: "builtin"}, Screen: &screen{
 		Title: "Built-in themes", Subtitle: "built-ins are copied, never changed", List: l,
@@ -360,16 +394,14 @@ func (s *studio) onBuiltin(ev event, st state) (reply, error) {
 	if ev.Action == "back" {
 		return s.startMenu(), nil
 	}
+	choices := builtinChoices()
 	n, err := strconv.Atoi(strings.TrimPrefix(ev.Item, "b"))
-	if err != nil || n < 0 || n >= len(tideui.BuiltinThemes) || !strings.HasPrefix(ev.Item, "b") {
+	if err != nil || n < 0 || n >= len(choices) || !strings.HasPrefix(ev.Item, "b") {
 		return s.builtinScreen(), nil
 	}
-	t := tideui.BuiltinThemes[n]
-	vals := formVals{
-		name: slug(t.Name, "theme"), label: plain(t.Label(), 40),
-		bg: string(t.Bg), fg: string(t.Fg), accent: string(t.BorderFocus),
-		muted: string(t.Dimmed), selection: string(t.Selected), surface: string(t.StatusBar), unread: string(t.Unread),
-	}
+	t := choices[n]
+	vals := t.vals
+	vals.name, vals.label = slug(t.name, "theme"), plain(t.label, 40)
 	return s.editor(editorState{mode: "builtin"}, vals.clean(), nil, nil), nil
 }
 

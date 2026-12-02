@@ -10,6 +10,10 @@ type Styles struct {
 	Theme Theme
 	// PlainUI is true for the vt52 theme (ASCII borders and glyphs).
 	PlainUI bool
+	// Mono is true when the theme's palette is neutral gray (see
+	// isMonochromeTheme): selections are inverse bars and search matches are
+	// underlined, since hue cannot carry them.
+	Mono bool
 	// Density is normalized ("comfortable" | "compact") and matches config.Display.Density.
 	Density string
 	// RoundedCorners is true when pane borders should use rounded corners
@@ -118,6 +122,7 @@ func (s Styles) PaneFrame(focused bool) lipgloss.Style {
 
 func BuildStyles(t Theme, density string, paneCorners string) Styles {
 	plainUI := t.Name == ThemeNameVT52
+	mono := isMonochromeTheme(t)
 	d := config.NormalizeDisplayDensity(density)
 	roundedCorners := config.NormalizePaneCorners(paneCorners) == "round"
 	listPad := func(s lipgloss.Style) lipgloss.Style {
@@ -159,6 +164,26 @@ func BuildStyles(t Theme, density string, paneCorners string) Styles {
 
 	selectedBg := selectionBgForRatio(t.Bg, selectedBgMinContrast)
 	selectedBgSoft := selectionBgForRatio(t.Bg, selectedBgSoftMinContrast)
+	// The focused selection bar. A monochrome theme draws it as its own
+	// inverse-video Selected color.
+	selectedFocusBg, selectedFocusFg := selectedBg, accentReadableOn(t.BorderFocus, selectedBg, 4.5)
+	searchMatch := lipgloss.NewStyle().
+		Background(t.MatchColor()).
+		Foreground(accentReadableOn(t.Fg, t.MatchColor(), 4.5))
+	headerActiveBg, headerActiveFg := t.BorderFocus, accentReadableOn(t.Fg, t.BorderFocus, 4.5)
+	headerInactiveBg, headerInactiveFg := t.Border, accentReadableOn(t.Fg, t.Border, 4.5)
+	if mono {
+		if bg, fg, ok := monoSelection(t); ok {
+			selectedFocusBg, selectedFocusFg = bg, fg
+		}
+		searchMatch = searchMatch.Bold(true).Underline(true)
+		// The selected row is the one inverse bar on screen. Pane and message
+		// headers are raised tones with bold ink, so focus reads from the border
+		// and the header weight instead of a second white band.
+		headerActiveBg, headerActiveFg = monoTone(t, 0.16), monoHi(t)
+		headerInactiveBg = monoTone(t, 0.07)
+		headerInactiveFg = readableText(t.Dimmed, headerInactiveBg, 4.5)
+	}
 	contentFocusBg := focusLineBg(t)
 
 	unreadBg := func() lipgloss.Color {
@@ -171,17 +196,18 @@ func BuildStyles(t Theme, density string, paneCorners string) Styles {
 	return Styles{
 		Theme:          t,
 		PlainUI:        plainUI,
+		Mono:           mono,
 		Density:        d,
 		RoundedCorners: roundedCorners,
 
 		PaneHeaderActive: lipgloss.NewStyle().
-			Background(t.BorderFocus).
-			Foreground(accentReadableOn(t.Fg, t.BorderFocus, 4.5)).
+			Background(headerActiveBg).
+			Foreground(headerActiveFg).
 			Bold(true).
 			AlignHorizontal(lipgloss.Left),
 		PaneHeaderInactive: lipgloss.NewStyle().
-			Background(t.Border).
-			Foreground(accentReadableOn(t.Fg, t.Border, 4.5)).
+			Background(headerInactiveBg).
+			Foreground(headerInactiveFg).
 			AlignHorizontal(lipgloss.Left),
 
 		FeedItem: listPad(lipgloss.NewStyle().
@@ -189,13 +215,13 @@ func BuildStyles(t Theme, density string, paneCorners string) Styles {
 			Foreground(t.Fg).
 			AlignHorizontal(lipgloss.Left)),
 		FeedItemSelected: listPad(lipgloss.NewStyle().
-			Background(selectedBg).
-			Foreground(accentReadableOn(t.BorderFocus, selectedBg, 4.5)).
+			Background(selectedFocusBg).
+			Foreground(selectedFocusFg).
 			Bold(true).
 			AlignHorizontal(lipgloss.Left)),
 		FeedItemSelectedFocused: listPad(lipgloss.NewStyle().
-			Background(selectedBg).
-			Foreground(accentReadableOn(t.BorderFocus, selectedBg, 4.5)).
+			Background(selectedFocusBg).
+			Foreground(selectedFocusFg).
 			Bold(true).
 			AlignHorizontal(lipgloss.Left)),
 		FeedItemSelectedUnfocused: listPad(lipgloss.NewStyle().
@@ -217,8 +243,8 @@ func BuildStyles(t Theme, density string, paneCorners string) Styles {
 			Foreground(mutedText(t.Fg, t.Bg)).
 			AlignHorizontal(lipgloss.Left)),
 		ArticleSelected: listPad(lipgloss.NewStyle().
-			Background(selectedBg).
-			Foreground(accentReadableOn(t.BorderFocus, selectedBg, 4.5)).
+			Background(selectedFocusBg).
+			Foreground(selectedFocusFg).
 			Bold(true).
 			AlignHorizontal(lipgloss.Left)),
 		ArticleTime: lipgloss.NewStyle().
@@ -229,8 +255,8 @@ func BuildStyles(t Theme, density string, paneCorners string) Styles {
 			Foreground(t.Unread),
 
 		ContentTitle: lipgloss.NewStyle().
-			Background(t.BorderFocus).
-			Foreground(accentReadableOn(t.Fg, t.BorderFocus, 4.5)).
+			Background(headerActiveBg).
+			Foreground(headerActiveFg).
 			Bold(true).
 			Padding(0, 1).
 			MarginBottom(contentTitleMB),
@@ -244,9 +270,7 @@ func BuildStyles(t Theme, density string, paneCorners string) Styles {
 		ContentFocusLine: lipgloss.NewStyle().
 			Background(contentFocusBg).
 			Foreground(readableText(t.Fg, contentFocusBg, 4.5)),
-		SearchMatch: lipgloss.NewStyle().
-			Background(t.MatchColor()).
-			Foreground(accentReadableOn(t.Fg, t.MatchColor(), 4.5)),
+		SearchMatch: searchMatch,
 
 		StatusBar: lipgloss.NewStyle().
 			Background(t.StatusBar).

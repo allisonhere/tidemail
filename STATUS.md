@@ -196,6 +196,13 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   through the same folder-browser picker attachments use; both in
   chronological (oldest-first) order with errors marked. Separate from the
   on-disk `fetch.log` IMAP/IDLE sync diagnostics next to `config.toml`.
+- **Omarchy Mono themes**: `omarchy-noir`, `omarchy-graphite` and `omarchy-paper`
+  (picker family "Omarchy Mono"). "Monochrome" is a palette capability (`isMonochromeTheme`: every core
+  color neutral), not a name list, so gray custom themes and Theme Studio copies
+  behave the same. It selects with an inverse bar, draws status pills as tonal fills
+  with `✓` `!` `✗`, gives every tag key a gray tone, grays the About and Support
+  scenes, and skips per-account colors. User `tag_colors` and non-default IMAP tag
+  colors are kept. No schema change.
 - **Custom themes**: TOML palettes in `~/.config/tidemail/themes/<name>.toml`
   load into the theme picker and Settings as `user/<name>` (a "Custom" group
   after `match-omarchy`). Files are strictly validated (hex colors only, 4 KiB,
@@ -240,7 +247,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   section with inline administration and configuration, a read-only Changelog
   view (the embedded CHANGELOG.md, scrollable, works offline), and an optional
   Support page with open/copy actions for the GitHub Sponsors link. About is an
-  animated "Ocean night" scene and Support an animated "Café" scene; plain
+  animated "Ocean night" scene and Support an animated "Café" scene whose
+  Pac-Man catches the coffee on the first pass and plays once per visit; plain
   (VT52) themes keep the original static pages.
 - **Reader text selection**: left-drag at character precision,
   release to retain highlight, Ctrl+C or y to copy displayed line breaks; drag outside

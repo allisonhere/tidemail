@@ -98,7 +98,13 @@ func contrastCorrectTheme(t Theme) Theme {
 	out.Fg = readableText(t.Fg, t.Bg, 4.5)
 	out.Dimmed = mutedText(out.Fg, t.Bg)
 	out.BorderFocus = accentReadableOn(t.BorderFocus, t.Bg, paneFocusMinContrast)
-	out.Selected = accentReadableOn(t.Selected, t.Bg, 4.5)
+	// A monochrome theme draws its selection as a bar behind text, so it needs
+	// to separate from the page, not to be readable as text itself.
+	selMin := 4.5
+	if isMonochromeTheme(t) {
+		selMin = selectedBgMinContrast
+	}
+	out.Selected = accentReadableOn(t.Selected, t.Bg, selMin)
 	out.OverlayBorder = accentReadableOn(t.OverlayBorder, t.Bg, 4.5)
 	out.Border = accentReadableOn(t.Border, t.Bg, 3.0)
 	out.Unread = accentReadableOn(t.Unread, t.Bg, 3.0)

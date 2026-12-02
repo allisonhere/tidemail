@@ -585,7 +585,9 @@ func (m *Model) accountColor(accountID int64) lipgloss.Color {
 	if accountID == 0 {
 		return ""
 	}
-	if config.IsRetroTerminalTheme(string(m.styles.Theme.Name)) {
+	// The phosphor and monochrome themes draw no per-account hue; the saved
+	// colors are kept and come back on any other theme.
+	if config.IsRetroTerminalTheme(string(m.styles.Theme.Name)) || m.styles.Mono {
 		return ""
 	}
 	if acc := m.accountByID(accountID); acc != nil && acc.Color != "" {

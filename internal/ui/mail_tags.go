@@ -54,6 +54,25 @@ func (m *Model) reloadMailTags() {
 	m.mailTags.definitions = definitions
 }
 
+// mailTagColor is the color a mail tag is drawn with: the one stored for it. On
+// a monochrome theme the stored color is skipped when it is still the label
+// color TideMail seeded for that keyword (the Thunderbird defaults), so the tag
+// takes the theme's tone. A color the user chose is kept in the config but drawn
+// as the gray of the same lightness, so it still tells tags apart without
+// breaking the monochrome palette.
+func (m Model) mailTagColor(d mailtag.Definition) string {
+	if !m.styles.Mono || d.Color == "" {
+		return d.Color
+	}
+	if strings.EqualFold(d.Color, mailtag.Default(d.AccountID, d.Keyword).Color) {
+		return ""
+	}
+	if hex, ok := config.NormalizeTagHex(d.Color); ok {
+		return string(grayOf(lipgloss.Color(hex)))
+	}
+	return d.Color
+}
+
 func (m *Model) accountMailTags(accountID int64) []mailtag.Definition {
 	var out []mailtag.Definition
 	for _, d := range m.mailTags.definitions {
@@ -80,7 +99,7 @@ func (m *Model) mailTagsForMessage(msg db.Message) []annotationTag {
 				break
 			}
 		}
-		out = append(out, annotationTag{kind: tagMail, category: sanitizePluginLine(d.Name), color: d.Color})
+		out = append(out, annotationTag{kind: tagMail, category: sanitizePluginLine(d.Name), color: m.mailTagColor(d)})
 	}
 	return out
 }
@@ -347,7 +366,7 @@ func (m Model) renderMailTagsOverlay() string {
 			if style == config.TagStyleGlyphPills || style == config.TagStyleIcons {
 				style = config.TagStylePills
 			}
-			chip := chipFor(annotationTag{kind: tagMail, category: label, color: d.Color}, style, tagWide, m.iconsEnabled())
+			chip := chipFor(annotationTag{kind: tagMail, category: label, color: m.mailTagColor(d)}, style, tagWide, m.iconsEnabled())
 			chip.ends = m.tagEnds()
 			chip.text = truncate(chip.text, max(1, width-12))
 			lines = append(lines, listRowHit(i, e.cursor, marker+m.renderChips([]tagChip{chip}, base)))

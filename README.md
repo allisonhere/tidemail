@@ -60,7 +60,9 @@ this one.
 
 ![TideMail running in several terminal themes](banner.png)
 
-One inbox, 51 built-in themes in 23 families — Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Solarized and more, with their variants ([the list](docs/themes.md)). Add your own by dropping a TOML palette in `~/.config/tidemail/themes/` ([how](docs/themes.md#your-own-themes)).
+One inbox, 54 built-in themes in 24 families — Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Solarized, the gray-only [Omarchy Mono](docs/themes.md#omarchy-mono) family and more, with their variants ([the list](docs/themes.md)). Add your own by dropping a TOML palette in `~/.config/tidemail/themes/` ([how](docs/themes.md#your-own-themes)).
+
+![TideMail in Omarchy Mono Noir: a gray-only inbox with an inverse selection bar and tonal tags](screenshots/omarchy-mono/noir-inbox.png)
 
 ## Highlights
 
@@ -108,6 +110,10 @@ One inbox, 51 built-in themes in 23 families — Catppuccin, Tokyo Night, Rosé 
 - **Match your desktop.** On [Omarchy](https://omarchy.org), the `match-omarchy`
   theme follows your current desktop theme — contrast-corrected to the same
   bar as the built-ins — and repaints live when you switch it.
+- **Omarchy Mono.** Three gray-only themes — `omarchy-noir`, `omarchy-graphite`
+  and `omarchy-paper` — with one inverse selection bar, glyph-and-weight alerts
+  instead of green/yellow/red, and a tonal default for every tag. A tag color you set is
+  kept, and drawn as the gray of the same lightness. See [Omarchy Mono](docs/themes.md#omarchy-mono).
 - **[Experimental plugins](docs/plugins.md).**  Install trusted plugins such as TideMail Smart (JEV) to classify mail with
   local annotations, Needs You signals, and optional TypeSafe/Jev analysis.
 - **PGP, through a plugin.**  Install the `pgp` plugin from **Settings → Plugins → `b`** (it uses your own GnuPG) to read encrypted
@@ -511,6 +517,7 @@ A plugin with the `contacts_read` permission can serve as an external address bo
 |---|---|
 | `j` / `k` | Move down or up |
 | `PgDn` / `PgUp`, `Shift+J` / `Shift+K` | Page down or up in the message list and reading pane |
+| `Ctrl+J` / `Ctrl+K` | Scroll the open message one row while the message list has focus |
 | `Tab` / `Shift+Tab` | Move between panes or compose fields |
 | `Up` / `Down` (compose headers) | Move between From, To, Cc, Bcc, and Subject |
 | `Enter` | Expand/collapse a conversation parent; open a child, single message, draft or picker; immediately sync a folder |

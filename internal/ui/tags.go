@@ -170,10 +170,14 @@ func monochromeTagPalette(bg, fg string) map[string]config.TagColor {
 
 // themeTagColor is the theme's semantic value for key: its palette entry, or
 // one derived from its colors for the attention kinds and the category
-// default. Known categories have no derived value; they use TideMail's hues.
+// default. Known categories have no derived value; they use TideMail's hues,
+// except on a monochrome theme, which has a tonal default for every key.
 func themeTagColor(t Theme, key string) config.TagColor {
 	if c, ok := themeTagPalettes[t.Name][key]; ok {
 		return c
+	}
+	if isMonochromeTheme(t) {
+		return monoTagColor(t, key)
 	}
 	switch key {
 	case tagKeyReply:
@@ -440,7 +444,63 @@ func (m Model) renderChips(chips []tagChip, row lipgloss.Style) string {
 	if rowBg == "" {
 		rowBg = m.styles.Theme.Bg
 	}
-	return renderChipsWith(chips, m.tagColorFor, rowBg, row)
+	rowFg := terminalColorAsColor(row.GetForeground())
+	colorFor := func(key string) tagColor {
+		c := m.tagColorFor(key)
+		user := m.cfg.Display.TagColors[key]
+		_, userBg := config.NormalizeTagHex(user.Bg)
+		_, userFg := config.NormalizeTagHex(user.Fg)
+		switch {
+		case userBg || userFg:
+			// The user's color is theirs, drawn adjusted so it reads on this row;
+			// on a monochrome theme as the gray of the same lightness.
+			if m.styles.Mono {
+				c = tagColor{bg: grayOf(c.bg), fg: grayOf(c.fg)}
+			}
+			return fitTagColor(c, rowBg)
+		case m.styles.Mono && rowFg != "" && contrastRatio(c.bg, rowBg) < 1.6:
+			// A tonal chip can land on the same gray as an inverse selection
+			// bar; flip it to the row's own text color.
+			return tagColor{bg: rowFg, fg: rowBg}
+		}
+		return c
+	}
+	return renderChipsWith(chips, colorFor, rowBg, row)
+}
+
+// tagFillMinContrast is how far a user-chosen pill fill must stand from the row it
+// is drawn on, and tagTextMinContrast the text on it.
+const (
+	tagFillMinContrast = 2.2
+	tagTextMinContrast = 4.5
+)
+
+// fitTagColor adjusts a color the user chose so it works on any theme: the fill
+// keeps its hue and saturation and moves along lightness, away from the row, until
+// it stands out by tagFillMinContrast, and the text is made readable on the fill
+// (the user's own text color when it already is, black or white otherwise). A color
+// that already works is returned unchanged.
+func fitTagColor(c tagColor, row lipgloss.Color) tagColor {
+	bg := c.bg
+	step := 0.04
+	if !isDark(row) {
+		step = -step
+	}
+	for range 25 {
+		if contrastRatio(bg, row) >= tagFillMinContrast {
+			break
+		}
+		next := adjustLightness(bg, step)
+		if next == bg {
+			break
+		}
+		bg = next
+	}
+	fg := c.fg
+	if contrastRatio(fg, bg) < tagTextMinContrast {
+		fg = contrastFg(bg)
+	}
+	return tagColor{bg: bg, fg: fg}
 }
 
 // renderChipsWith draws chips exactly like renderChips, but resolves each
@@ -457,8 +517,7 @@ func renderChipsWith(chips []tagChip, colorFor func(string) tagColor, rowBg lipg
 		if c.filled || c.colored {
 			col = colorFor(c.colorKey)
 			if color, ok := config.NormalizeTagHex(c.color); ok {
-				col.bg = lipgloss.Color(color)
-				col.fg = contrastFg(col.bg)
+				col = fitTagColor(tagColor{bg: lipgloss.Color(color), fg: contrastFg(lipgloss.Color(color))}, rowBg)
 			}
 		}
 		switch {

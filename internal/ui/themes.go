@@ -47,7 +47,7 @@ func retroBlack(t Theme) Theme {
 }
 
 // BuiltinThemes is tideui's collection, grouped by family, with TideMail's
-// VT100 and VT52 in place of tideui's.
+// VT100 and VT52 in place of tideui's, then the Omarchy Mono family.
 var BuiltinThemes = func() []Theme {
 	themes := slices.Clone(tideui.BuiltinThemes)
 	for i, t := range themes {
@@ -60,7 +60,7 @@ var BuiltinThemes = func() []Theme {
 			themes[i] = withAlertColors(t)
 		}
 	}
-	return themes
+	return append(themes, omarchyMonoThemes()...)
 }()
 
 func ThemeByName(name string) (Theme, int) {

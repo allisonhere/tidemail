@@ -513,6 +513,10 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 	// blocks to database rows. Load and Save both stamp them, but a Config
 	// assembled in code reaches here without passing through either.
 	config.EnsureAccountIDs(&cfg)
+	// A build briefly kept tag colors per theme; fold them back into the one
+	// table. Only the in-memory config changes; the file is rewritten the next
+	// time settings are saved.
+	cfg.Display.FoldThemeTagColors(cfg.Theme)
 	merged, themeIdx := MergedThemeFromConfig(cfg)
 
 	// Compose body editors pick up vim mode from config via this package var
@@ -2433,6 +2437,12 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case keyMatches(msg, m.keys.Down):
 		return m.handleDown()
+
+	case keyMatches(msg, m.keys.ReaderScrollUp):
+		return m.scrollReaderFromList(-1)
+
+	case keyMatches(msg, m.keys.ReaderScrollDown):
+		return m.scrollReaderFromList(1)
 
 	case keyMatches(msg, m.keys.PageUp):
 		return m.handlePage(-1)
@@ -4383,7 +4393,7 @@ func (m *Model) renderStatusBarMarked() string {
 		// Past its undo window and waiting on the server: the undo pill refills
 		// to bright yellow, then fades into the result when it arrives.
 		style := m.styles.StatusBar
-		parts := []string{m.pillTextWith(working, alertPillYellow)}
+		parts := []string{m.pillTextWith(working, m.pill(alertWarn))}
 		if updateInfoPart != "" {
 			parts = append(parts, updateInfoPart)
 		}
@@ -4402,7 +4412,7 @@ func (m *Model) renderStatusBarMarked() string {
 		parts := []string{m.statusBarInlineText(style, m.statusMsg)}
 		switch {
 		case m.statusErr && !m.styles.PlainUI:
-			parts[0] = m.pillTextWith(m.statusMsg, alertPillRed)
+			parts[0] = m.pillTextWith(m.statusMsg, m.pill(alertErr))
 		case m.statusPill && !m.statusErr:
 			parts[0] = m.statusPillText()
 		}
@@ -5024,10 +5034,14 @@ func (m *Model) setStatusPill(msg string) { m.setStatus(msg, false) }
 func (m Model) statusPillText() string { return m.pillText(m.statusMsg) }
 
 // pillText draws text as a green status bar pill; see statusPillText.
-func (m Model) pillText(text string) string { return m.pillTextWith(text, alertPillGreen) }
+func (m Model) pillText(text string) string { return m.pillTextWith(text, m.pill(alertOK)) }
+
+// pill is the status bar pill for kind in the current theme: the fixed alert
+// colors, or a tonal pill with a glyph on a monochrome theme.
+func (m Model) pill(kind alertKind) alertPill { return alertPillFor(m.styles.Theme, kind) }
 
 // pillTextWith draws text as a status bar pill in the exact fill and text
-// colors of p. Plain themes use brackets.
+// colors of p, behind its glyph if it has one. Plain themes use brackets.
 func (m Model) pillTextWith(text string, p alertPill) string {
 	style := m.styles.StatusBar.UnsetPadding()
 	if m.styles.PlainUI {
@@ -5035,6 +5049,9 @@ func (m Model) pillTextWith(text string, p alertPill) string {
 	}
 	barBg, _ := m.styles.StatusBar.GetBackground().(lipgloss.Color)
 	p = m.fadedPill(p, time.Now())
+	if p.glyph != "" {
+		text = p.glyph + " " + text
+	}
 	chip := tagChip{text: text, filled: true, ends: config.TagEndsRound}
 	return renderChipsWith([]tagChip{chip}, func(string) tagColor { return tagColor{bg: p.fill, fg: p.text} }, barBg, style)
 }
@@ -5086,8 +5103,9 @@ func (m Model) fadedPill(p alertPill, now time.Time) alertPill {
 	}
 	t = max(0, t)
 	return alertPill{
-		fill: mixColors(m.pillFadeFrom.fill, p.fill, t),
-		text: mixColors(m.pillFadeFrom.text, p.text, t),
+		fill:  mixColors(m.pillFadeFrom.fill, p.fill, t),
+		text:  mixColors(m.pillFadeFrom.text, p.text, t),
+		glyph: p.glyph,
 	}
 }
 
@@ -5105,7 +5123,7 @@ func (m Model) gaugePillText(text string, remaining time.Duration) string {
 		secs := int((remaining + time.Second - 1) / time.Second)
 		return style.Render(fmt.Sprintf("[%s %ds]", text, secs))
 	}
-	full := alertPillYellow
+	full := m.pill(alertWarn)
 	drained := alertPill{fill: full.text, text: full.fill}
 	runes := []rune(text)
 	filled := int(math.Round(float64(remaining) / float64(destructiveUndoWindow) * float64(len(runes))))
