@@ -33,6 +33,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- The mail cache was readable by other users on the machine: the data directory
+  was created `0755` and `mail.db` (with its `-wal` and `-shm` files) was `0644`,
+  although it holds message bodies, headers and attachments. New installs now use
+  `0700` for the directory and `0600` for the database, and an existing cache is
+  tightened the next time TideMail starts.
 - A saved theme that cannot be found (for example a custom theme whose file was
   removed) is no longer replaced by the default when you save other settings.
 - Terminal default colors are written only when they are plain `#rrggbb` values.
