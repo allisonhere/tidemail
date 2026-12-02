@@ -275,6 +275,9 @@ All notable changes to TideMail are documented in this file.
   so terminals can open them with Ctrl+click. A label that wraps is linked on
   every line, and prose that only looks like a button is never linked.
   TideMail's own click handling is unchanged.
+- `reply_focus_body` in `[display]` (also **Settings → Editor → Reply opens in the
+  body**): reply and reply all open with the caret in the message body, above the
+  quote, instead of on the first header field. Off by default; forward is unchanged.
 - `Ctrl+J` / `Ctrl+K` scroll the open message one row down or up while the message
   list keeps focus, so a long message can be read without moving to the reader.
   `J`/`K` still page the list.
