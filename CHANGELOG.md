@@ -41,6 +41,10 @@ All notable changes to TideMail are documented in this file.
 - On monochrome themes the Settings About and Support illustrations are drawn in
   gray and per-account accent colors are not drawn (they are kept and return on any
   other theme).
+- The sync that runs when TideMail starts now shows the `syncing...` status and the
+  sidebar spinner while it fetches, so you can tell mail is still arriving. Timers,
+  push updates, refreshes after waking from sleep and background folder refreshes
+  stay quiet, as before.
 
 ### Fixed
 

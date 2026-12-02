@@ -143,7 +143,7 @@ func TestSyncMailboxCmdReportsRefusedManualSync(t *testing.T) {
 	}
 }
 
-// A background sync (timer, IDLE nudge, startup sweep, passive refresh) must
+// A background sync (timer, IDLE nudge, resume refresh, passive refresh) must
 // stay quiet: no status-line "syncing...", no sidebar spinner, and no frame
 // clock, so an unattended fetch never animates the screen while the user reads.
 func TestBackgroundSyncStaysInvisible(t *testing.T) {

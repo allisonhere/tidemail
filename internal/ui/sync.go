@@ -492,7 +492,11 @@ const pushSafetyPollInterval = 30 * time.Minute
 
 const idleFallbackPollInterval = 5 * time.Minute
 
-func (m *Model) startSyncTimers() tea.Cmd {
+// startSyncTimers arms every account's poll timer and syncs each automatic
+// account's inboxes right away. showProgress animates those syncs: the launch
+// passes true because the user is waiting for fresh mail, while a resume from
+// sleep passes false and refreshes quietly.
+func (m *Model) startSyncTimers(showProgress bool) tea.Cmd {
 	var cmds []tea.Cmd
 	for _, acc := range m.accounts {
 		if cmd := m.scheduleNextSync(acc.ID); cmd != nil {
@@ -505,7 +509,7 @@ func (m *Model) startSyncTimers() tea.Cmd {
 		}
 		for _, mb := range m.mailboxes {
 			if mb.AccountID == acc.ID && isInboxMailbox(mb) {
-				cmds = append(cmds, m.syncMailboxCmd(mb.ID, false))
+				cmds = append(cmds, m.syncInboxCmd(mb.ID, showProgress))
 			}
 		}
 	}
@@ -537,7 +541,7 @@ func (m *Model) syncInboxesNowCmd() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, mb := range m.mailboxes {
 		if isInboxMailbox(mb) && m.syncsAutomatically(mb.AccountID) {
-			cmds = append(cmds, m.syncMailboxCmd(mb.ID, false))
+			cmds = append(cmds, m.syncInboxCmd(mb.ID, true))
 		}
 	}
 	if len(cmds) == 0 {
@@ -896,7 +900,17 @@ func (m *Model) syncPassiveFolderCmd(mailboxID int64) tea.Cmd {
 	return m.syncMailboxCmdWithMode(mailboxID, false, true)
 }
 
+// syncInboxCmd syncs an inbox for the app itself, not on the user's request.
+// visible says whether the sync shows progress (status line and sidebar).
+func (m *Model) syncInboxCmd(mailboxID int64, visible bool) tea.Cmd {
+	return m.syncMailboxCmdShown(mailboxID, false, false, visible)
+}
+
 func (m *Model) syncMailboxCmdWithMode(mailboxID int64, manual, passive bool) tea.Cmd {
+	return m.syncMailboxCmdShown(mailboxID, manual, passive, manual)
+}
+
+func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bool) tea.Cmd {
 	// One sync per mailbox at a time. Launch timers, the startup sweep, and IDLE
 	// nudges all target the inbox and can otherwise stack up on it, which costs a
 	// redundant full fetch and — because the concurrent writers collide — throws
@@ -914,11 +928,11 @@ func (m *Model) syncMailboxCmdWithMode(mailboxID int64, manual, passive bool) te
 		return nil
 	}
 	m.syncing[mailboxID] = true
-	// Only a sync the user explicitly asked for animates. Timers, IDLE nudges,
-	// the startup inbox sweep, and passive folder refreshes all run quietly so a
-	// background fetch never lights up the status line (or keeps the frame clock
-	// running) while the user is trying to read.
-	if manual {
+	// Only a sync the user asked for, and the launch sweep they are waiting on,
+	// animate. Timers, IDLE nudges, resume refreshes and passive folder
+	// refreshes run quietly so a background fetch never lights up the status
+	// line (or keeps the frame clock running) while the user is trying to read.
+	if visible {
 		if m.syncVisible == nil {
 			m.syncVisible = make(map[int64]bool)
 		}
@@ -1104,7 +1118,7 @@ func (m *Model) syncMailboxCmdWithMode(mailboxID int64, manual, passive bool) te
 	}
 	// Start the spinner animation while this sync runs (no-op if already running).
 	// Quiet syncs skip it entirely; the loop is gated on syncVisible anyway.
-	if !manual {
+	if !visible {
 		return fetch
 	}
 	return tea.Batch(fetch, m.ensureSpinner())

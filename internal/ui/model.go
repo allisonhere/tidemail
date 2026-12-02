@@ -409,9 +409,10 @@ type Model struct {
 
 	syncing map[int64]bool
 	// syncVisible is the subset of syncing mailboxes that should animate in the
-	// sidebar/status line: only syncs the user explicitly requested. Background
-	// work (timers, IDLE, startup sweep, passive folder refreshes) stays out of
-	// it so it never lights up the status line or keeps the frame clock running.
+	// sidebar/status line: syncs the user requested and the launch inbox sync
+	// they are waiting on. Other background work (timers, IDLE, resume refreshes,
+	// passive folder refreshes) stays out of it so it never lights up the status
+	// line or keeps the frame clock running.
 	syncVisible map[int64]bool
 	// olderExhausted records mailboxes whose server history has been paged all
 	// the way back, so scrolling to the bottom stops asking for more.
@@ -993,7 +994,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.loadCollapseState()
 			m.loadMailboxPrefs()
 			m.rebuildSidebar()
-			statusCmd = tea.Batch(statusCmd, m.startSyncTimers(), m.syncInboxesNowCmd(), m.loadAddressBookCmd())
+			statusCmd = tea.Batch(statusCmd, m.startSyncTimers(true), m.syncInboxesNowCmd(), m.loadAddressBookCmd())
 			// One folder LIST per account at launch, independent of sync mode.
 			// refreshMailboxesCmd otherwise only runs off AutoSyncMsg, which a
 			// manual-only account never receives — so its folder tree would

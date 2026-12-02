@@ -45,7 +45,7 @@ func TestLaunchSyncSkipsManualOnlyAccounts(t *testing.T) {
 	}
 
 	m.syncing = map[int64]bool{}
-	m.startSyncTimers()
+	m.startSyncTimers(true)
 	if m.syncing[inbox[1]] {
 		t.Fatal("startSyncTimers must not sync a manual-only account either")
 	}
@@ -70,5 +70,48 @@ func TestAutoSyncTickSkipsAManualOnlyAccount(t *testing.T) {
 	next, _ := m.Update(AutoSyncMsg{AccountID: accID})
 	if next.(Model).syncing[inbox] {
 		t.Fatal("a stray timer tick must not sync a manual-only account")
+	}
+}
+
+// The launch sync is the one the user is waiting on, so it shows the status-line
+// and sidebar spinner; a refresh after a resume from sleep stays quiet, like
+// every other unattended sync.
+func TestLaunchSyncShowsProgressButResumeDoesNot(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Accounts = []config.AccountConfig{{Name: "Auto", IMAPHost: "imap.example.com", SyncMinutes: 15}}
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	database, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	m := NewModel(database, cfg, "dev", false)
+	accID, err := database.AddAccount("", "Auto", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox, err := database.UpsertMailbox(db.Mailbox{AccountID: accID, Name: "INBOX", Delimiter: "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.accounts = append(m.accounts, db.Account{ID: accID, Name: "Auto"})
+	m.mailboxes = append(m.mailboxes, db.Mailbox{ID: inbox, AccountID: accID, Name: "INBOX"})
+	m.initialLoading = false
+
+	m.startSyncTimers(true)
+	m.syncInboxesNowCmd()
+	if !m.syncVisible[inbox] || !m.spinnerActive() {
+		t.Fatal("the launch sync should show the syncing spinner")
+	}
+
+	m.syncing = map[int64]bool{}
+	m.syncVisible = map[int64]bool{}
+	m.startSyncTimers(false)
+	if !m.syncing[inbox] {
+		t.Fatal("a resume should still sync the inbox")
+	}
+	if m.syncVisible[inbox] || m.spinnerActive() {
+		t.Fatal("a resume sync must run quietly")
 	}
 }
