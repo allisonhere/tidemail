@@ -33,23 +33,30 @@ func Open() (*DB, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
+	// Tighten the directory first so an older 0755 cache is already closed to
+	// other users while SQLite opens the database inside it.
+	restrictCacheDir(dir)
 	path := filepath.Join(dir, "mail.db")
 	db, err := OpenPath(path)
 	if err != nil {
 		return nil, err
 	}
-	restrictCache(dir, path)
+	restrictCacheFiles(path)
 	return db, nil
 }
 
-// restrictCache makes the cache readable by its owner only: the directory 0700
-// and the database with its -wal and -shm files 0600. The cache holds message
-// bodies, headers and attachments. Installs created before this had 0755/0644,
-// so an existing cache is tightened too. It is best effort: a file system
-// without Unix permissions (or a directory someone else owns) must not stop
-// the app from starting, and the config file is already handled the same way.
-func restrictCache(dir, dbPath string) {
+// restrictCacheDir and restrictCacheFiles make the cache readable by its owner
+// only: the directory 0700 and the database with its -wal and -shm files 0600.
+// The cache holds message bodies, headers and attachments. Installs created
+// before this had 0755/0644, so an existing cache is tightened too. Both are
+// best effort: a file system without Unix permissions (or a directory someone
+// else owns) must not stop the app from starting, and the config file is
+// already handled the same way.
+func restrictCacheDir(dir string) {
 	_ = os.Chmod(dir, 0o700)
+}
+
+func restrictCacheFiles(dbPath string) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		_ = os.Chmod(dbPath+suffix, 0o600)
 	}
