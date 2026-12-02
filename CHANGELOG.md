@@ -20,6 +20,12 @@ All notable changes to TideMail are documented in this file.
   file format is unchanged.
 - `demoseed -showcase -theme NAME -now TIME` builds a fictional, triaged mailbox
   for screenshots (see `docs/demo/README.md`).
+- `reply_focus_body` in `[display]` (also **Settings → Editor → Reply opens in the
+  body**): reply and reply all open with the caret in the message body, above the
+  quote, instead of on the first header field. Off by default; forward is unchanged.
+- `Ctrl+J` / `Ctrl+K` scroll the open message one row down or up while the message
+  list keeps focus, so a long message can be read without moving to the reader.
+  `J`/`K` still page the list.
 
 ### Changed
 
@@ -35,6 +41,16 @@ All notable changes to TideMail are documented in this file.
 - On monochrome themes the Settings About and Support illustrations are drawn in
   gray and per-account accent colors are not drawn (they are kept and return on any
   other theme).
+
+### Fixed
+
+- Bulleted and numbered lists lost their markers in the styled reader (`First item`
+  instead of `• First item`, `1One` instead of `1. One`): the glamour theme blanked
+  the item and enumeration prefixes. Present since v1.1.1.
+- A bounce (delivery failure) no longer lists its delivery-status report and the
+  copy of your original message's headers as `attachment.bin` files. Those
+  machine-readable parts are hidden, and the explanation in the message text is
+  unchanged. An attached message is named `attachment.eml`.
 
 ## v1.11.0
 
@@ -275,12 +291,6 @@ All notable changes to TideMail are documented in this file.
   so terminals can open them with Ctrl+click. A label that wraps is linked on
   every line, and prose that only looks like a button is never linked.
   TideMail's own click handling is unchanged.
-- `reply_focus_body` in `[display]` (also **Settings → Editor → Reply opens in the
-  body**): reply and reply all open with the caret in the message body, above the
-  quote, instead of on the first header field. Off by default; forward is unchanged.
-- `Ctrl+J` / `Ctrl+K` scroll the open message one row down or up while the message
-  list keeps focus, so a long message can be read without moving to the reader.
-  `J`/`K` still page the list.
 - Passwords, AI API keys, and OAuth refresh tokens are now actually saved to
   the macOS Keychain, via `security`, the same way Linux already uses
   `secret-tool`. Previously macOS had no working backend and every secret
@@ -348,9 +358,6 @@ All notable changes to TideMail are documented in this file.
   no longer calls an uncertain delivery "failed" (the Outbox pane itself
   already said "unconfirmed"), which invited a needless retry and a
   duplicate if delivery had actually succeeded.
-- Bulleted and numbered lists lost their markers in the styled reader (`First item`
-  instead of `• First item`, `1One` instead of `1. One`): the glamour theme blanked
-  the item and enumeration prefixes. Present since v1.1.1.
 - The save-attachment picker no longer crashes when its starting folder cannot
   be read, such as a missing `~/Downloads`; it shows an error instead.
 - Contact marks follow the contact, not its row position, so adding, editing or

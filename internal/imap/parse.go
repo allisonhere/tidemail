@@ -509,6 +509,10 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 		// file, not the message body.
 		case disposition == "attachment":
 			addAttachment()
+		// Delivery and read-receipt reports and the original's headers that a
+		// bounce carries are protocol metadata for mail software, not files the
+		// user was sent; the human-readable explanation is the text part.
+		case isReportMetadata(ct):
 		case ct == "text/plain":
 			if text == "" {
 				text = strings.TrimSpace(string(data))
@@ -582,6 +586,19 @@ func normalizeContentLocation(raw string) string {
 	return strings.TrimSpace(s)
 }
 
+// isReportMetadata reports whether a MIME type is the machine-readable part of
+// a delivery or disposition report (RFC 3464, RFC 8098, RFC 6533) or the header
+// copy of the original message that a bounce returns.
+func isReportMetadata(ct string) bool {
+	switch ct {
+	case "message/delivery-status", "message/global-delivery-status",
+		"message/disposition-notification", "message/global-disposition-notification",
+		"message/global-headers", "text/rfc822-headers":
+		return true
+	}
+	return false
+}
+
 // filenameFromPart extracts a filename from a MIME part's Content-Disposition
 // or Content-Type params, falling back to "attachment.ext" based on content type.
 func filenameFromPart(part *mail.Part, ctParams map[string]string, ct string) string {
@@ -602,6 +619,8 @@ func filenameFromPart(part *mail.Part, ctParams map[string]string, ct string) st
 		ext = ".pdf"
 	case strings.HasPrefix(ct, "application/zip"):
 		ext = ".zip"
+	case ct == "message/rfc822":
+		ext = ".eml"
 	case strings.HasPrefix(ct, "image/"):
 		parts := strings.Split(ct, "/")
 		if len(parts) == 2 {
