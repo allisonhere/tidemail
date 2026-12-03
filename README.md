@@ -198,6 +198,21 @@ man page, desktop entry, and icon, and adds `secret-tool`, `xdg-open`, and
 `nix develop` opens a shell with Go, gopls, golangci-lint, and delve for
 working on TideMail.
 
+### FreeBSD
+
+Install the `tidemail` package:
+
+```bash
+pkg install tidemail
+```
+
+Or, build and install it from source:
+
+```bash
+cd /usr/ports/mail/tidemail
+make install clean
+```
+
 ### Everywhere else
 
 ```bash
