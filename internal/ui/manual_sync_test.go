@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A manual-only account (sync_minutes = -1) must not fetch mail on launch; the
@@ -45,7 +47,7 @@ func TestLaunchSyncSkipsManualOnlyAccounts(t *testing.T) {
 	}
 
 	m.syncing = map[int64]bool{}
-	m.startSyncTimers(true)
+	m.startSyncTimers()
 	if m.syncing[inbox[1]] {
 		t.Fatal("startSyncTimers must not sync a manual-only account either")
 	}
@@ -73,10 +75,9 @@ func TestAutoSyncTickSkipsAManualOnlyAccount(t *testing.T) {
 	}
 }
 
-// The launch sync is the one the user is waiting on, so it shows the status-line
-// and sidebar spinner; a refresh after a resume from sleep spins only its
-// folder row, like every other unattended sync.
-func TestLaunchSyncShowsProgressButResumeDoesNot(t *testing.T) {
+// The sync at launch spins each inbox row in the sidebar, like any other sync, and never
+// puts "syncing..." on the status line. A refresh after a resume from sleep does the same.
+func TestLaunchAndResumeSyncsSpinTheInboxRowButNotTheStatusLine(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Accounts = []config.AccountConfig{{Name: "Auto", IMAPHost: "imap.example.com", SyncMinutes: 15}}
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
@@ -99,24 +100,21 @@ func TestLaunchSyncShowsProgressButResumeDoesNot(t *testing.T) {
 	m.mailboxes = append(m.mailboxes, db.Mailbox{ID: inbox, AccountID: accID, Name: "INBOX"})
 	m.initialLoading = false
 
-	m.startSyncTimers(true)
-	m.syncInboxesNowCmd()
-	if !m.syncVisible[inbox] || !m.spinnerActive() {
-		t.Fatal("the launch sync should show the syncing spinner")
-	}
-
-	m.syncing = map[int64]bool{}
-	m.syncVisible = map[int64]bool{}
-	m.syncRow = map[int64]bool{}
-	m.startSyncTimers(false)
-	if !m.syncing[inbox] {
-		t.Fatal("a resume should still sync the inbox")
-	}
-	if m.syncVisible[inbox] {
-		t.Fatal("a resume sync must not light the status line")
-	}
-	if !m.syncRow[inbox] {
-		t.Fatal("a resume sync still spins the inbox row in the sidebar")
+	for name, start := range map[string]func(){
+		"launch": func() { m.startSyncTimers(); m.syncInboxesNowCmd() },
+		"resume": func() { m.startSyncTimers() },
+	} {
+		m.syncing, m.syncVisible, m.syncRow = map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
+		start()
+		if !m.syncing[inbox] || !m.syncRow[inbox] || !m.spinnerActive() {
+			t.Fatalf("%s: the inbox sync should spin its row in the sidebar", name)
+		}
+		if m.syncVisible[inbox] {
+			t.Fatalf("%s: the sync must not put \"syncing...\" on the status line", name)
+		}
+		if strings.Contains(ansi.Strip(m.renderStatusBarMarked()), "syncing") {
+			t.Fatalf("%s: the status line mentions syncing", name)
+		}
 	}
 }
 

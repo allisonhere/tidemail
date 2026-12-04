@@ -51,5 +51,5 @@ func (m Model) handleResumeTick(msg resumeTickMsg) (tea.Model, tea.Cmd) {
 	// Drop the possibly dead IDLE connections and start fresh ones, then re-arm
 	// every poll timer (invalidating late ones) and sync right away.
 	m.stopIdleWatchers()
-	return m, tea.Batch(m.startIdleWatchers(), m.startSyncTimers(false), resumeTickCmd())
+	return m, tea.Batch(m.startIdleWatchers(), m.startSyncTimers(), resumeTickCmd())
 }
