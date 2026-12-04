@@ -316,7 +316,11 @@ To, CC, and BCC suggest saved contacts first. TideMail follows with addresses
 found in mail you have synced. You can manage contacts in the app and move them
 through vCard files.
 
-TideMail saves the draft while you type. A sent message waits five seconds by
+TideMail saves the draft while you type and keeps a copy in the account's server
+Drafts folder, so Gmail and your other devices show it. The upload waits until you
+stop typing, and closing the draft uploads it at once. Drafts set to PGP sign or
+encrypt are never uploaded. Turn it off with **Settings → Editor → Sync drafts to the
+server** (`sync_drafts = false`). A sent message waits five seconds by
 default, which gives `Ctrl+Z` time to reopen it. Set the delay to `0` if you want
 mail to leave at once. Failed sends retry up to three total attempts by default;
 change the limit under Settings → Editor. Set it to `1` to disable retries.
@@ -641,6 +645,7 @@ send_max_attempts = 3  # total attempts; 1 disables automatic retries
 compose_vim = true
 compose_word_wrap = true  # wrap compose text between words (default); false wraps at the edge
 reply_focus_body = false  # true: Reply and Reply All start in the message body instead of the header
+sync_drafts = true  # upload drafts to the account's Drafts folder (default); false keeps them on this computer
 images = "auto"  # "auto" (inline + blocked remote), or "off" (text placeholders)
 
 [[account]]

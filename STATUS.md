@@ -98,8 +98,15 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   name preserved in `From:`. Delivered mail is appended to the account's discovered
   Sent folder for providers that do not file SMTP submissions themselves; Gmail is
   skipped to avoid duplicate copies.
-- **Drafts**: local drafts plus a one-way mirror of server drafts, deduplicated by a
-  partial unique index on `(mailbox_id, remote_uid)`.
+- **Drafts**: local drafts plus a mirror of server drafts, deduplicated by a partial
+  unique index on `(mailbox_id, remote_uid)`. **Draft sync** (`sync_drafts`, on by default)
+  uploads each draft to the account's Drafts folder with IMAP `APPEND` (`\Draft`), then
+  removes the previous server copy, so edits replace rather than duplicate. Uploads are
+  debounced while composing, immediate on close, and retried by a sweep of recently
+  changed drafts when the Drafts folder syncs; a draft whose server copy was deleted
+  elsewhere is not resurrected. Discard and send remove the server copy. On Gmail the old
+  copy is moved to Trash and expunged there, because expunging from a Gmail folder only
+  removes a label. PGP sign/encrypt drafts are never uploaded.
 - **Folder management**: nested folder tree with collapse; create, rename, and delete real IMAP
   folders from the sidebar (`n`/`r`/`d`, subtree-aware, system folders protected); local hide and
   reorder and walk in/out of parents (`H`, `Shift+J`/`K`, `>`/`<`) stored in `mailbox_prefs`.

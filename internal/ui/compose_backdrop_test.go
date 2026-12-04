@@ -185,6 +185,7 @@ func TestComposeBackdropIncomingMailPreservesDraft(t *testing.T) {
 func TestDraftAutosaveRefreshesDraftsListBehindCompose(t *testing.T) {
 	preserveComposeEditorState(t)
 	m := composeEventModel(100, 40, false)
+	m.cfg.Display.SyncDrafts = false // this test is about the list refresh, not the server upload
 	m.mailboxes[0].Name = "Drafts"
 	_ = m.View()
 

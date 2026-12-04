@@ -1296,7 +1296,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.loadMailboxMessagesCmd(msg.MailboxID))
 		}
 		if mb := m.mailboxByID(msg.MailboxID); mb != nil && m.isDraftsMailbox(*mb) {
-			cmds = append(cmds, m.importRemoteDraftsCmd(msg.MailboxID))
+			cmds = append(cmds, m.importRemoteDraftsCmd(msg.MailboxID), m.sweepDraftsCmd(msg.MailboxID))
 		}
 		if msg.Manual && msg.NewCount > 0 {
 			m.setStatus(fmt.Sprintf("synced: %d new", msg.NewCount), false)
@@ -1991,7 +1991,28 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleOutboxSent(msg)
 
 	case DraftSavedMsg:
-		return m.handleDraftSaved(msg)
+		// Whether this acknowledgement finishes a save that nothing is waiting on or has superseded: only
+		// then does the draft go to the server. Judged before handling, which changes the compose state.
+		uploadNow := msg.Err == nil && msg.DraftID != 0 && msg.Session != 0 && msg.Session == m.compose.saveSession &&
+			m.compose.saving && msg.Revision == m.compose.savingRevision && msg.Revision == m.compose.saveRevision &&
+			!m.compose.discardAfterSave && m.compose.sendAfterSave == nil
+		closing := m.compose.closeAfterSave
+		next, cmd := m.handleDraftSaved(msg)
+		if !uploadNow {
+			return next, cmd
+		}
+		nm := next.(Model)
+		// Closing the draft uploads it at once; while you keep typing, a quiet moment does.
+		return nm, tea.Batch(cmd, nm.scheduleDraftPush(msg.DraftID, closing))
+
+	case DraftPushDueMsg:
+		if m.draftPushGen[msg.DraftID] != msg.Gen {
+			return m, nil // a newer save rescheduled the upload
+		}
+		return m, m.pushDraftCmd(msg.DraftID)
+
+	case DraftPushedMsg:
+		return m.handleDraftPushed(msg)
 
 	case DraftDeletedMsg:
 		if msg.Err != nil {

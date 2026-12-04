@@ -789,11 +789,34 @@ the first header field; turn on **Settings → Editor → Reply opens in the bod
 the quote (in Vim mode, in Insert). It applies to reply and reply all, not forward,
 which starts at To. With several accounts, `Shift+Tab` still walks back up through
 From and the header. TideMail
-saves your work to the sending account's Drafts folder as you type, including Bcc,
-the selected From alias, and the PGP settings. Open Drafts
-and press `Enter` to continue writing, or `d` to delete a draft. The preview pane
+saves your work as you type, including Bcc, the selected From alias, and the PGP
+settings, and keeps a copy in the sending account's Drafts folder on the server
+(see Draft sync below). Open Drafts and press `Enter` to continue writing, or `d`
+to delete a draft. The preview pane
 shows the first 64 KB of a very large draft and notes how much is hidden.
 Drafts do not support archive, move, read/star toggles, or message selection.
+
+**Draft sync.** Drafts are saved on this computer first, then uploaded to the account's
+Drafts folder, so Gmail, webmail and your phone show the same draft you are writing here.
+While a compose window is open the upload waits until you have stopped typing for about ten
+seconds; closing the window uploads at once. Each upload replaces the previous server copy,
+so the folder holds one copy of the draft. Editing a draft that came from the server (made in
+Gmail on the web, for example) updates that draft. Discarding or sending a draft removes its
+server copy too. On Gmail, which keeps a deleted draft in All Mail unless it is removed through
+Trash, TideMail moves the old copy to Trash and erases it there at once, leaving nothing behind.
+
+- **Turn it off** with **Settings → Editor → Sync drafts to the server** (`sync_drafts = false`).
+  Drafts then stay on this computer, as in earlier versions.
+- **PGP drafts are never uploaded.** A draft set to sign or encrypt keeps its plain text on this
+  computer only.
+- **Offline or failed uploads retry.** The draft stays marked as changed, and TideMail tries again
+  the next time that Drafts folder syncs. Drafts written with `tidemail draft create` upload the
+  same way. Only drafts edited in the last 14 days are swept up; older ones stay local until you
+  edit them.
+- **A draft deleted elsewhere is not brought back.** If its server copy has disappeared since the
+  last sync, TideMail leaves your local copy alone until you edit it again.
+- Drafts that were already on this computer are uploaded the first time they are swept after
+  updating, if they were edited in the last 14 days.
 Autosaves run one at a time and include edits made during an earlier save.
 Closing, discarding, or sending waits for a pending save; if saving fails, the
 composer keeps your text and shows the error so you can retry.
@@ -1643,8 +1666,9 @@ Things to know:
   to keep private.
 - While you compose, and while a message waits in the Outbox, TideMail's local
   database keeps the plain text of your draft (it is deleted once the message
-  is sent). Only your own computer holds it; drafts are not uploaded to the
-  server.
+  is sent). A draft you set to sign or encrypt stays only on your own computer:
+  it is never uploaded to the server's Drafts folder, whatever the draft sync
+  setting says.
 - `tidemail send` on the command line does not sign or encrypt.
 - Your passphrase prompt comes from GnuPG's pinentry, which must be graphical
   or served by an agent that has your passphrase cached; a terminal pinentry
