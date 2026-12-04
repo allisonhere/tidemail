@@ -40,3 +40,6 @@ result-*
 # video, Omarchy sync clips). Generated locally; not part of the source. -allie
 artifacts/
 screenshots/**/*.mp4
+# Screenshot/video helper scratch: only the scripts already committed here are
+# tracked; new ones stay local. -allie
+scripts/term-shot/*
