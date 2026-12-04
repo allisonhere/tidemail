@@ -98,6 +98,7 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "move", label: "Move current message", enabled: hasMessage},
 		{id: "goto-folder", label: "Go to folder (fuzzy filter)", enabled: len(m.mailboxes) > 0},
 		{id: "delete", label: "Delete current message", enabled: hasMessage},
+		{id: "delete-forever", label: "Delete current message forever (skips Trash)", enabled: hasMessage},
 		{id: "toggle-read", label: "Toggle read/unread", enabled: hasMessage},
 		{id: "new-folder", label: "New folder (select a folder or account first)", enabled: len(m.accounts) > 0},
 		{id: "rename-folder", label: "Rename selected folder", enabled: hasMailbox},
@@ -259,6 +260,12 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "delete":
 		if msg := m.commandMessage(); msg != nil {
 			return m, m.scheduleDelete([]db.Message{*msg})
+		}
+	case "delete-forever":
+		if msg := m.commandMessage(); msg != nil {
+			m.pendingPermanentDelete = []db.Message{*msg}
+			m.overlay = overlayPermanentDeleteConfirm
+			return m, nil
 		}
 	case "toggle-read":
 		if msg := m.commandMessage(); msg != nil {

@@ -114,6 +114,24 @@ func (m Model) renderOverlay(base string) string {
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
 		box = renderSoftPanelBox(inner, winW, "tidemail", "delete messages?", chrome)
 
+	case overlayPermanentDeleteConfirm:
+		winW := 56
+		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
+		subject := "message"
+		if n := len(m.pendingPermanentDelete); n > 1 {
+			subject = fmt.Sprintf("%d messages", n)
+		}
+		body := lipgloss.NewStyle().
+			Background(chrome.baseBg).
+			Foreground(chrome.text).
+			Width(winW).
+			Padding(1, 2).
+			Render(fmt.Sprintf("Delete this %s forever?\n\nIt skips Trash. After the %d second undo window it cannot be recovered.", subject, int(destructiveUndoWindow.Seconds())))
+		hints := renderSoftHints(winW, chrome, "y", "delete forever", "esc", "cancel")
+		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
+		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
+		box = renderSoftPanelBox(inner, winW, "tidemail", "delete forever?", chrome)
+
 	case overlayThemePicker:
 		winW, winH := themePickerSize(m.width, m.height)
 		box = m.renderThemePicker(winW, winH)

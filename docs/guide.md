@@ -543,6 +543,21 @@ one message appears under several folders, the delete also hides and then remove
 copies in All Mail, Sent Mail and labels, so it doesn't reappear when you open another
 folder. If the server never answers, it is restored
 after 90 seconds with a "timed out" error; the next sync shows its real state.
+
+`d` moves a message to Trash when the account has one, and deletes it for good when
+you press it in Trash. To delete a message forever without it ever sitting in Trash,
+press `Alt+D` (or choose **Delete current message forever** in the command palette).
+TideMail asks first: "Delete this message forever?" Only `y` confirms; `Enter`, `n` and
+`Esc` cancel. After you confirm, the same six-second undo window runs (`Ctrl+Z`), and the
+pill reads `delete forever pending`. When the window ends the message is erased on the
+server and cannot be recovered. On most IMAP servers that is a `\Deleted` flag plus an
+expunge of that one message. Gmail needs one more step, because expunging from an
+ordinary Gmail folder only removes that label and leaves the message in All Mail: TideMail
+moves it to Trash, finds it there by its Message-ID and expunges it straight away, so it
+leaves nothing in Trash, All Mail or any label. A message with no Message-ID is not
+deleted this way on Gmail (TideMail reports it instead). If the Gmail move to Trash works
+but the erase fails, the message stays in Trash and the error says so. `Alt+D` does
+nothing in Drafts; use `d` there.
 Pending read/unread and destructive actions block conflicting operations on the
 affected messages; other messages remain interactive. Mailbox/account mark-all-read
 is blocked if a target mailbox has a pending read or destructive operation; retry
@@ -1504,7 +1519,8 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle star (IMAP `\Flagged`) on selected message(s); syncs to the server |
 | `a` | Archive selected message |
-| `d` | Delete selected message |
+| `d` | Delete selected message (moves it to Trash when the account has one) |
+| `Alt+D` | Delete selected message(s) forever, skipping Trash (asks first; only `y` confirms) |
 | `Space` | Multi-select messages; auto-advances and keeps the cursor visible (then `d`/`a`/`m`/`x` for bulk actions) |
 | `A` | Select all messages in current view |
 | `R` | Mark selected mailbox/account read |

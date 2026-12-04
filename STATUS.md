@@ -58,7 +58,10 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 
 - **Multi-account IMAP**: connect, list mailboxes, fetch, move, delete, archive,
   mark read/unread, star. Delete moves remote mail to Trash when one is available,
-  with permanent expunge as the fallback. Incremental sync via UID SEARCH SINCE,
+  with permanent expunge as the fallback. `Alt+D` deletes forever without using Trash
+  (confirmation first, then the usual undo window); on Gmail it moves the message to
+  Trash and expunges that copy at once, since expunging from a Gmail folder only
+  removes a label. Incremental sync via UID SEARCH SINCE,
   with a 100-message inbox first page, a 25-message first page for attachment-heavy
   folders, and 100-message pagination. Resting on a stale non-inbox folder starts
   one cancellable, silent refresh; `Enter` or `s` refreshes it immediately.

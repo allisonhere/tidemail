@@ -98,6 +98,7 @@ const (
 	overlayOutbox
 	overlayDraftCloseConfirm
 	overlayBulkDeleteConfirm
+	overlayPermanentDeleteConfirm
 	overlayUnsubscribeConfirm
 	overlayScheduleSend
 	overlayPlugins
@@ -454,6 +455,10 @@ type Model struct {
 	settings Settings
 
 	pendingBulkDelete []db.Message
+	// pendingPermanentDelete waits for the delete-forever confirmation prompt.
+	pendingPermanentDelete []db.Message
+	// draftPushGen numbers each draft's latest save so only the last scheduled upload runs.
+	draftPushGen map[int64]uint64
 
 	updateState          updateState
 	updateInfo           update.ReleaseInfo
@@ -2692,6 +2697,16 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case keyMatches(msg, m.keys.DeleteForever):
+		if m.focused == paneAccounts || m.selectedDraftsMailbox() || m.activeMessageRowCount() == 0 {
+			return m, nil
+		}
+		if selected := m.selectedActionMessages(); len(selected) > 0 {
+			m.pendingPermanentDelete = append([]db.Message(nil), selected...)
+			m.overlay = overlayPermanentDeleteConfirm
+		}
+		return m, nil
+
 	case keyMatches(msg, m.keys.Reply):
 		var cur *db.Message
 		if m.focused == paneContent && m.contentMessageID != 0 {
@@ -3501,6 +3516,25 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.scheduleDelete(selected)
 		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
 			m.pendingBulkDelete = nil
+			m.overlay = overlayNone
+			return m, nil
+		}
+		return m, nil
+
+	case overlayPermanentDeleteConfirm:
+		// Only an explicit y confirms: Enter and a stray key do not.
+		switch {
+		case keyMatches(msg, m.keys.Yes):
+			selected := append([]db.Message(nil), m.pendingPermanentDelete...)
+			m.pendingPermanentDelete = nil
+			m.overlay = overlayNone
+			m.clearSelection()
+			if len(selected) == 0 {
+				return m, nil
+			}
+			return m, m.scheduleDeleteForever(selected)
+		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
+			m.pendingPermanentDelete = nil
 			m.overlay = overlayNone
 			return m, nil
 		}

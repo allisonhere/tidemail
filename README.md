@@ -278,6 +278,10 @@ a key. TideMail keeps the help screen inside the app and lets you search it.
 - Open a message and press `r` to reply, `Ctrl+R` to reply all, `f` to forward, or `Ctrl+U` to use its
   unsubscribe header.
 
+`Alt+D` deletes the selected message(s) forever, skipping Trash. It asks first, and only `y`
+confirms. On Gmail it also removes the message from All Mail and every label, and nothing is
+left in Trash. The six-second undo window below applies after you confirm.
+
 Delete, archive, and move wait six seconds before TideMail sends them to the
 server. `Ctrl+Z` restores the last queued action. The message leaves the list at once
 and stays hidden through folder switches, searches and reloads; the status bar
@@ -540,6 +544,7 @@ A plugin with the `contacts_read` permission can serve as an external address bo
 | `r` / `f` | Reply or forward from the reading pane |
 | `Space` | Select a message for a bulk action |
 | `a` / `m` / `d` | Archive, move, or delete (`/` in the move picker fuzzy-filters folders) |
+| `Alt+D` | Delete forever, skipping Trash (asks first; only `y` confirms) |
 | `G` | Go to folder: fuzzy-filter all folders and jump to one |
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle the IMAP star |

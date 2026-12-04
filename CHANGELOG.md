@@ -8,6 +8,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Delete forever (`Alt+D`, or **Delete current message forever** in the command palette)
+  removes the selected message(s) without moving them to Trash. It asks first and only
+  `y` confirms; the six-second undo window then applies. On Gmail the message is also
+  erased from All Mail and every label, with nothing left in Trash. See
+  [Delete forever](docs/guide.md).
 - Omarchy Mono, a family of three gray-only themes: `omarchy-noir` (near-black),
   `omarchy-graphite` (softer dark) and `omarchy-paper` (light). Selected rows are
   one inverse bar; alerts are tonal pills with `✓` `!` `✗` glyphs instead of
