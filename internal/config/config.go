@@ -269,6 +269,7 @@ type DisplayConfig struct {
 	ComposeWordWrap         bool   `toml:"compose_word_wrap"`    // wrap compose text at word boundaries (on by default)
 	ReplyFocusBody          bool   `toml:"reply_focus_body"`     // Reply and Reply All open with the caret in the body (off by default)
 	ComposeSpell            bool   `toml:"compose_spell"`        // offline spell check in compose (off by default)
+	SyncDrafts              bool   `toml:"sync_drafts"`          // upload drafts to the account's Drafts folder (on by default)
 	ComposeSpellLang        string `toml:"compose_spell_lang"`   // spell check language code; empty means English
 	// Interactive CLI only; scripted commands ignore these.
 	CLIQuitAfterSend bool   `toml:"cli_quit_after_send"` // leave `tidemail cli` after a successful send or draft
@@ -722,6 +723,7 @@ func DefaultConfig() Config {
 			ShowMessageTagsInHeader: true,
 			ShowNeedsYou:            true,
 			ComposeWordWrap:         true,
+			SyncDrafts:              true,
 			ShowWaiting:             true,
 			DateFormat:              "relative",
 			MarkReadOnOpen:          true,

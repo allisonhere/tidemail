@@ -82,6 +82,7 @@ type KeyMap struct {
 	Add              key.Binding
 	Edit             key.Binding
 	Delete           key.Binding
+	DeleteForever    key.Binding
 	Save             key.Binding
 	TestAccount      key.Binding
 	DiscoverServers  key.Binding
@@ -194,11 +195,12 @@ var DefaultKeys = KeyMap{
 	ToggleImages:  key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "load images")),
 	TrustImages:   key.NewBinding(key.WithKeys("I"), key.WithHelp("I", "always load images from sender")),
 
-	Add:         key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add")),
-	Edit:        key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit")),
-	Delete:      key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete")),
-	Save:        key.NewBinding(key.WithKeys("ctrl+s", "f2"), key.WithHelp("ctrl+s", "save")),
-	TestAccount: key.NewBinding(key.WithKeys("ctrl+t", "f5"), key.WithHelp("ctrl+t", "test")),
+	Add:           key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add")),
+	Edit:          key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit")),
+	Delete:        key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete")),
+	DeleteForever: key.NewBinding(key.WithKeys("alt+d"), key.WithHelp("alt+d", "delete forever (skips Trash)")),
+	Save:          key.NewBinding(key.WithKeys("ctrl+s", "f2"), key.WithHelp("ctrl+s", "save")),
+	TestAccount:   key.NewBinding(key.WithKeys("ctrl+t", "f5"), key.WithHelp("ctrl+t", "test")),
 	// Look up a Custom account's servers from its email domain's DNS records.
 	DiscoverServers: key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "look up servers")),
 	OAuthSignIn:     key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "sign in")),

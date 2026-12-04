@@ -399,11 +399,18 @@ func (c *Client) AppendSent(ctx context.Context, mailboxName string, raw []byte,
 // AppendWithFlags stores raw in mailboxName with the given flags (for example \Seen, or
 // \Seen and \Draft for a saved draft).
 func (c *Client) AppendWithFlags(ctx context.Context, mailboxName string, raw []byte, when time.Time, flags ...imap.Flag) error {
+	_, err := c.AppendWithFlagsUID(ctx, mailboxName, raw, when, flags...)
+	return err
+}
+
+// AppendWithFlagsUID is AppendWithFlags that also reports the UID the server gave the new
+// message (APPENDUID, RFC 4315). It is 0 when the server does not report one.
+func (c *Client) AppendWithFlagsUID(ctx context.Context, mailboxName string, raw []byte, when time.Time, flags ...imap.Flag) (uint32, error) {
 	if c.conn == nil {
-		return fmt.Errorf("not connected")
+		return 0, fmt.Errorf("not connected")
 	}
 	if len(raw) == 0 {
-		return fmt.Errorf("empty message")
+		return 0, fmt.Errorf("empty message")
 	}
 	defer c.applyDeadline(ctx)()
 
@@ -415,15 +422,19 @@ func (c *Client) AppendWithFlags(ctx context.Context, mailboxName string, raw []
 		// The literal must still be closed, or the encoder keeps hold of the
 		// connection and every later command on this pooled session hangs.
 		cmd.Close() //nolint:errcheck // the write error is the one worth reporting
-		return fmt.Errorf("append %s: %w", mailboxName, err)
+		return 0, fmt.Errorf("append %s: %w", mailboxName, err)
 	}
 	if err := cmd.Close(); err != nil {
-		return fmt.Errorf("append %s: %w", mailboxName, err)
+		return 0, fmt.Errorf("append %s: %w", mailboxName, err)
 	}
-	if _, err := cmd.Wait(); err != nil {
-		return fmt.Errorf("append %s: %w", mailboxName, err)
+	data, err := cmd.Wait()
+	if err != nil {
+		return 0, fmt.Errorf("append %s: %w", mailboxName, err)
 	}
-	return nil
+	if data == nil {
+		return 0, nil
+	}
+	return uint32(data.UID), nil
 }
 
 // ErrUIDValidityChanged means the server renumbered a mailbox since its UIDs

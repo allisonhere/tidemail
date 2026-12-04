@@ -260,6 +260,35 @@ func (db *DB) MarkDraftRemoteSynced(id int64, mailboxID int64, uid uint32, messa
 	return err
 }
 
+// MarkDraftPushed records that a draft's text was uploaded to the server as mailboxID/uid with
+// messageID. The draft stays dirty when it was edited again after the upload began (its updated_at
+// no longer equals pushedUpdatedAt), so the newer edit is uploaded next time.
+func (db *DB) MarkDraftPushed(id, mailboxID int64, uid uint32, messageID string, pushedUpdatedAt time.Time) error {
+	_, err := db.Exec(`
+		UPDATE drafts
+		SET mailbox_id = ?, remote_uid = ?, remote_message_id = ?, last_remote_sync = ?,
+		    dirty = CASE WHEN updated_at = ? THEN 0 ELSE dirty END
+		WHERE id = ?`, mailboxID, uid, messageID, time.Now().Unix(), pushedUpdatedAt.Unix(), id)
+	return err
+}
+
+// DraftRemoteCopyCached reports whether the server copy a draft points at is still in the cached
+// folder. A draft that points at a copy the last sync no longer saw was deleted elsewhere (another
+// device, webmail), and must not be uploaded again on its own.
+func (db *DB) DraftRemoteCopyCached(d Draft) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM messages WHERE mailbox_id = ? AND uid = ?`, d.MailboxID, d.RemoteUID).Scan(&n)
+	return n > 0, err
+}
+
+// DraftQueued reports whether a draft is already queued for sending. Such a draft belongs to the
+// Outbox now and is not uploaded as a draft.
+func (db *DB) DraftQueued(id int64) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE draft_id = ?`, id).Scan(&n)
+	return n > 0, err
+}
+
 func (db *DB) DraftCount(accountConfigID, accountName, accountUser string) (int64, error) {
 	var n int64
 	err := db.QueryRow(`SELECT COUNT(*) FROM drafts WHERE `+draftOwnerClause+`

@@ -67,6 +67,10 @@ type OutgoingMessage struct {
 	// Body, HTMLBody and Attachments are then empty, so an encrypted message's
 	// text is never stored with the outgoing mail.
 	Protected *Protection `json:"protected,omitempty"`
+	// Draft marks a message that is being stored, not sent: the To header may be
+	// empty, and Bcc is written so the draft keeps its Bcc recipients. It is
+	// never set on mail that is transmitted, so Bcc never reaches a recipient.
+	Draft bool `json:"-"`
 }
 
 // EnsureIdentity stamps the Date and Message-ID if they are not set yet. Call
@@ -356,9 +360,14 @@ func buildRaw(from string, msg OutgoingMessage) []byte {
 	// as an RFC 2047 encoded-word, or strict servers reject it and clients show
 	// it garbled. ASCII text passes through unchanged.
 	hdr.WriteString("From: " + encodeAddressHeader(from) + "\r\n")
-	hdr.WriteString("To: " + strings.Join(msg.To, ", ") + "\r\n")
+	if !msg.Draft || len(msg.To) > 0 {
+		hdr.WriteString("To: " + strings.Join(msg.To, ", ") + "\r\n")
+	}
 	if len(msg.CC) > 0 {
 		hdr.WriteString("Cc: " + strings.Join(msg.CC, ", ") + "\r\n")
+	}
+	if msg.Draft && len(msg.BCC) > 0 {
+		hdr.WriteString("Bcc: " + strings.Join(msg.BCC, ", ") + "\r\n")
 	}
 	hdr.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", msg.Subject) + "\r\n")
 	// RFC 5322 requires Date and an originator. A submission server stamps

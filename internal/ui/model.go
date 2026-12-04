@@ -98,6 +98,7 @@ const (
 	overlayOutbox
 	overlayDraftCloseConfirm
 	overlayBulkDeleteConfirm
+	overlayPermanentDeleteConfirm
 	overlayUnsubscribeConfirm
 	overlayScheduleSend
 	overlayPlugins
@@ -408,11 +409,15 @@ type Model struct {
 	browserReopen int64
 
 	syncing map[int64]bool
-	// syncVisible is the subset of syncing mailboxes that should animate in the
-	// sidebar/status line: syncs the user requested and the launch inbox sync
-	// they are waiting on. Other background work (timers, IDLE, resume refreshes,
-	// passive folder refreshes) stays out of it so it never lights up the status
-	// line or keeps the frame clock running.
+	// syncRow is every mailbox whose sync is in flight, whoever started it: the sidebar
+	// shows the same spinner in front of each of these folders that pressing s shows on
+	// one. Timers, push nudges, resume refreshes and passive folder refreshes are in it
+	// too; the spinner loop runs only while a sync is, so it stops when the fetch ends.
+	syncRow map[int64]bool
+	// syncVisible is the subset of those syncs that also light the status line's
+	// "syncing...": syncs the user requested and the launch inbox sync they are waiting
+	// on. Background syncs animate their folder row only, so an unattended fetch never
+	// puts text on the status line while the user reads.
 	syncVisible map[int64]bool
 	// olderExhausted records mailboxes whose server history has been paged all
 	// the way back, so scrolling to the bottom stops asking for more.
@@ -454,6 +459,10 @@ type Model struct {
 	settings Settings
 
 	pendingBulkDelete []db.Message
+	// pendingPermanentDelete waits for the delete-forever confirmation prompt.
+	pendingPermanentDelete []db.Message
+	// draftPushGen numbers each draft's latest save so only the last scheduled upload runs.
+	draftPushGen map[int64]uint64
 
 	updateState          updateState
 	updateInfo           update.ReleaseInfo
@@ -581,6 +590,7 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		spinner:                sp,
 		initialLoading:         true,
 		syncing:                make(map[int64]bool),
+		syncRow:                make(map[int64]bool),
 		syncVisible:            make(map[int64]bool),
 		olderExhausted:         make(map[int64]bool),
 		lastFolderRefresh:      make(map[int64]time.Time),
@@ -1247,6 +1257,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case MailboxSyncedMsg:
 		m.invalidateComposePanes()
 		delete(m.syncing, msg.MailboxID)
+		delete(m.syncRow, msg.MailboxID)
 		delete(m.syncVisible, msg.MailboxID)
 		deferredFolderCmd := m.rearmDeferredFolderSettle()
 		if msg.Err != nil {
@@ -1291,7 +1302,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.loadMailboxMessagesCmd(msg.MailboxID))
 		}
 		if mb := m.mailboxByID(msg.MailboxID); mb != nil && m.isDraftsMailbox(*mb) {
-			cmds = append(cmds, m.importRemoteDraftsCmd(msg.MailboxID))
+			cmds = append(cmds, m.importRemoteDraftsCmd(msg.MailboxID), m.sweepDraftsCmd(msg.MailboxID))
 		}
 		if msg.Manual && msg.NewCount > 0 {
 			m.setStatus(fmt.Sprintf("synced: %d new", msg.NewCount), false)
@@ -1327,6 +1338,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case OlderMessagesLoadedMsg:
 		m.invalidateComposePanes()
 		delete(m.syncing, msg.MailboxID)
+		delete(m.syncRow, msg.MailboxID)
 		delete(m.syncVisible, msg.MailboxID)
 		if msg.Err != nil {
 			m.setStatus(fmt.Sprintf("could not load older mail: %v", msg.Err), true)
@@ -1540,6 +1552,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// mailbox ID — once the row is gone that message can never land,
 				// so the entry (and its status-line spinner) would leak forever.
 				delete(m.syncing, id)
+				delete(m.syncRow, id)
 				delete(m.syncVisible, id)
 			}
 			kept := m.mailboxes[:0]
@@ -1986,7 +1999,28 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleOutboxSent(msg)
 
 	case DraftSavedMsg:
-		return m.handleDraftSaved(msg)
+		// Whether this acknowledgement finishes a save that nothing is waiting on or has superseded: only
+		// then does the draft go to the server. Judged before handling, which changes the compose state.
+		uploadNow := msg.Err == nil && msg.DraftID != 0 && msg.Session != 0 && msg.Session == m.compose.saveSession &&
+			m.compose.saving && msg.Revision == m.compose.savingRevision && msg.Revision == m.compose.saveRevision &&
+			!m.compose.discardAfterSave && m.compose.sendAfterSave == nil
+		closing := m.compose.closeAfterSave
+		next, cmd := m.handleDraftSaved(msg)
+		if !uploadNow {
+			return next, cmd
+		}
+		nm := next.(Model)
+		// Closing the draft uploads it at once; while you keep typing, a quiet moment does.
+		return nm, tea.Batch(cmd, nm.scheduleDraftPush(msg.DraftID, closing))
+
+	case DraftPushDueMsg:
+		if m.draftPushGen[msg.DraftID] != msg.Gen {
+			return m, nil // a newer save rescheduled the upload
+		}
+		return m, m.pushDraftCmd(msg.DraftID)
+
+	case DraftPushedMsg:
+		return m.handleDraftPushed(msg)
 
 	case DraftDeletedMsg:
 		if msg.Err != nil {
@@ -2696,6 +2730,16 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.clearSelection()
 				return m, m.scheduleDelete(selected)
 			}
+		}
+		return m, nil
+
+	case keyMatches(msg, m.keys.DeleteForever):
+		if m.focused == paneAccounts || m.selectedDraftsMailbox() || m.activeMessageRowCount() == 0 {
+			return m, nil
+		}
+		if selected := m.selectedActionMessages(); len(selected) > 0 {
+			m.pendingPermanentDelete = append([]db.Message(nil), selected...)
+			m.overlay = overlayPermanentDeleteConfirm
 		}
 		return m, nil
 
@@ -3518,6 +3562,25 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.scheduleDelete(selected)
 		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
 			m.pendingBulkDelete = nil
+			m.overlay = overlayNone
+			return m, nil
+		}
+		return m, nil
+
+	case overlayPermanentDeleteConfirm:
+		// Only an explicit y confirms: Enter and a stray key do not.
+		switch {
+		case keyMatches(msg, m.keys.Yes):
+			selected := append([]db.Message(nil), m.pendingPermanentDelete...)
+			m.pendingPermanentDelete = nil
+			m.overlay = overlayNone
+			m.clearSelection()
+			if len(selected) == 0 {
+				return m, nil
+			}
+			return m, m.scheduleDeleteForever(selected)
+		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
+			m.pendingPermanentDelete = nil
 			m.overlay = overlayNone
 			return m, nil
 		}
@@ -4626,6 +4689,7 @@ func (m *Model) clearStatusCmd() tea.Cmd {
 // a state shown there but missing here leaves that spinner frozen.
 func (m Model) spinnerActive() bool {
 	return m.initialLoading ||
+		len(m.syncRow) > 0 ||
 		len(m.syncVisible) > 0 ||
 		m.updateState == updateStateChecking ||
 		m.summaryGenerating

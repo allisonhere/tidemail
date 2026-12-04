@@ -176,7 +176,13 @@ func (d Delivery) Deliver(ctx context.Context, database *db.DB, sessions *imapCl
 			if cleanup != nil {
 				result.CleanupErr = cleanup()
 			} else {
-				result.CleanupErr = database.DeleteDraft(item.DraftID)
+				// A draft that was uploaded has a server copy; remove it with the sent draft.
+				if d, err := database.GetDraft(item.DraftID); err == nil {
+					result.CleanupErr = RemoveRemoteDraft(ctx, database, sessions, account, d)
+				}
+				if err := database.DeleteDraft(item.DraftID); err != nil && result.CleanupErr == nil {
+					result.CleanupErr = err
+				}
 			}
 		}
 	}
