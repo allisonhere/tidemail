@@ -36,3 +36,7 @@ result
 result-*
 # Local test/scratch workspace (oauth checks, build caches, logs). -allie
 .test-tmp/
+# Demo videos and the working files used to make them (Google OAuth verification
+# video, Omarchy sync clips). Generated locally; not part of the source. -allie
+artifacts/
+screenshots/**/*.mp4
