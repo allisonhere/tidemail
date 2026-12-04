@@ -6,6 +6,8 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+## v1.11.0
+
 ### Added
 
 - Delete forever (`Alt+D`, or **Delete current message forever** in the command palette)
