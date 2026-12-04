@@ -58,7 +58,10 @@ func TestSettledTickSyncsNeverSyncedFolder(t *testing.T) {
 		t.Fatal("expected the folder to be marked syncing")
 	}
 	if next.(Model).syncVisible[sentID] {
-		t.Fatal("a passive folder refresh must not animate sync chrome")
+		t.Fatal("a passive folder refresh must not light the status line")
+	}
+	if !next.(Model).syncRow[sentID] {
+		t.Fatal("a passive folder refresh should spin its folder row")
 	}
 }
 

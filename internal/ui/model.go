@@ -409,11 +409,15 @@ type Model struct {
 	browserReopen int64
 
 	syncing map[int64]bool
-	// syncVisible is the subset of syncing mailboxes that should animate in the
-	// sidebar/status line: syncs the user requested and the launch inbox sync
-	// they are waiting on. Other background work (timers, IDLE, resume refreshes,
-	// passive folder refreshes) stays out of it so it never lights up the status
-	// line or keeps the frame clock running.
+	// syncRow is every mailbox whose sync is in flight, whoever started it: the sidebar
+	// shows the same spinner in front of each of these folders that pressing s shows on
+	// one. Timers, push nudges, resume refreshes and passive folder refreshes are in it
+	// too; the spinner loop runs only while a sync is, so it stops when the fetch ends.
+	syncRow map[int64]bool
+	// syncVisible is the subset of those syncs that also light the status line's
+	// "syncing...": syncs the user requested and the launch inbox sync they are waiting
+	// on. Background syncs animate their folder row only, so an unattended fetch never
+	// puts text on the status line while the user reads.
 	syncVisible map[int64]bool
 	// olderExhausted records mailboxes whose server history has been paged all
 	// the way back, so scrolling to the bottom stops asking for more.
@@ -586,6 +590,7 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		spinner:                sp,
 		initialLoading:         true,
 		syncing:                make(map[int64]bool),
+		syncRow:                make(map[int64]bool),
 		syncVisible:            make(map[int64]bool),
 		olderExhausted:         make(map[int64]bool),
 		lastFolderRefresh:      make(map[int64]time.Time),
@@ -1252,6 +1257,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case MailboxSyncedMsg:
 		m.invalidateComposePanes()
 		delete(m.syncing, msg.MailboxID)
+		delete(m.syncRow, msg.MailboxID)
 		delete(m.syncVisible, msg.MailboxID)
 		deferredFolderCmd := m.rearmDeferredFolderSettle()
 		if msg.Err != nil {
@@ -1332,6 +1338,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case OlderMessagesLoadedMsg:
 		m.invalidateComposePanes()
 		delete(m.syncing, msg.MailboxID)
+		delete(m.syncRow, msg.MailboxID)
 		delete(m.syncVisible, msg.MailboxID)
 		if msg.Err != nil {
 			m.setStatus(fmt.Sprintf("could not load older mail: %v", msg.Err), true)
@@ -1545,6 +1552,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// mailbox ID — once the row is gone that message can never land,
 				// so the entry (and its status-line spinner) would leak forever.
 				delete(m.syncing, id)
+				delete(m.syncRow, id)
 				delete(m.syncVisible, id)
 			}
 			kept := m.mailboxes[:0]
@@ -4664,6 +4672,7 @@ func (m *Model) clearStatusCmd() tea.Cmd {
 // a state shown there but missing here leaves that spinner frozen.
 func (m Model) spinnerActive() bool {
 	return m.initialLoading ||
+		len(m.syncRow) > 0 ||
 		len(m.syncVisible) > 0 ||
 		m.updateState == updateStateChecking ||
 		m.summaryGenerating

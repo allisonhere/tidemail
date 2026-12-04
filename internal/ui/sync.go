@@ -901,7 +901,7 @@ func (m *Model) syncPassiveFolderCmd(mailboxID int64) tea.Cmd {
 }
 
 // syncInboxCmd syncs an inbox for the app itself, not on the user's request.
-// visible says whether the sync shows progress (status line and sidebar).
+// visible says whether the sync also lights the status line; its folder row always spins.
 func (m *Model) syncInboxCmd(mailboxID int64, visible bool) tea.Cmd {
 	return m.syncMailboxCmdShown(mailboxID, false, false, visible)
 }
@@ -928,16 +928,21 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 		return nil
 	}
 	m.syncing[mailboxID] = true
-	// Only a sync the user asked for, and the launch sweep they are waiting on,
-	// animate. Timers, IDLE nudges, resume refreshes and passive folder
-	// refreshes run quietly so a background fetch never lights up the status
-	// line (or keeps the frame clock running) while the user is trying to read.
+	// Every sync animates its folder row in the sidebar, the same spinner pressing s
+	// shows. Only a sync the user asked for, and the launch sweep they are waiting on,
+	// also light the status line; timers, push nudges, resume and passive folder
+	// refreshes keep the status line quiet so an unattended fetch never puts text
+	// there while the user is reading.
+	if m.syncRow == nil {
+		m.syncRow = make(map[int64]bool)
+	}
+	m.syncRow[mailboxID] = true
+	m.invalidateComposePanes()
 	if visible {
 		if m.syncVisible == nil {
 			m.syncVisible = make(map[int64]bool)
 		}
 		m.syncVisible[mailboxID] = true
-		m.invalidateComposePanes()
 	}
 	database := m.db
 	mailbox, err := database.GetMailbox(mailboxID)
@@ -1117,10 +1122,6 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 		return result
 	}
 	// Start the spinner animation while this sync runs (no-op if already running).
-	// Quiet syncs skip it entirely; the loop is gated on syncVisible anyway.
-	if !visible {
-		return fetch
-	}
 	return tea.Batch(fetch, m.ensureSpinner())
 }
 
