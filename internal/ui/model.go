@@ -414,8 +414,9 @@ type Model struct {
 	// too; the spinner loop runs only while a sync is, so it stops when the fetch ends.
 	syncRow map[int64]bool
 	// syncVisible is the subset of those syncs that also light the status line's
-	// "syncing...": only syncs the user requested. Every other sync, the one at launch
-	// included, animates its folder row only and never puts text on the status line.
+	// "syncing...": syncs the user requested and the launch inbox sync they are waiting
+	// on. Background syncs animate their folder row only, so an unattended fetch never
+	// puts text on the status line while the user reads.
 	syncVisible map[int64]bool
 	// olderExhausted records mailboxes whose server history has been paged all
 	// the way back, so scrolling to the bottom stops asking for more.
@@ -998,7 +999,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.loadCollapseState()
 			m.loadMailboxPrefs()
 			m.rebuildSidebar()
-			statusCmd = tea.Batch(statusCmd, m.startSyncTimers(), m.syncInboxesNowCmd(), m.loadAddressBookCmd())
+			statusCmd = tea.Batch(statusCmd, m.startSyncTimers(true), m.syncInboxesNowCmd(), m.loadAddressBookCmd())
 			// One folder LIST per account at launch, independent of sync mode.
 			// refreshMailboxesCmd otherwise only runs off AutoSyncMsg, which a
 			// manual-only account never receives — so its folder tree would

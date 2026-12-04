@@ -45,8 +45,9 @@ All notable changes to TideMail are documented in this file.
   same one pressing `s` shows, so you can see which folders are being fetched. That
   covers the sync at launch, the timer, push updates, refreshes after waking from
   sleep and the refresh when you rest on a stale folder; since v1.0.19 only a sync
-  you started spun. The `syncing...` status text appears only for a sync you start, so
-  starting TideMail, like any background fetch, shows the spinners and no status message.
+  you started spun. The `syncing...` status line still appears only for the syncs you
+  start and the one TideMail runs at launch, so a background fetch never puts text
+  there while you read.
 
 ### Fixed
 
