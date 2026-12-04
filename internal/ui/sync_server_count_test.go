@@ -62,7 +62,7 @@ func TestSyncRecordsServerCountOnlyWhenTheCacheIsUpdated(t *testing.T) {
 	sync := func() MailboxSyncedMsg {
 		t.Helper()
 		m.syncing[mailboxID] = false
-		return m.syncMailboxCmd(mailboxID, false)().(MailboxSyncedMsg)
+		return syncResultOf(t, m.syncMailboxCmd(mailboxID, false))
 	}
 
 	deliver("one", time.Unix(1000, 0))

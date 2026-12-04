@@ -74,8 +74,8 @@ func TestAutoSyncTickSkipsAManualOnlyAccount(t *testing.T) {
 }
 
 // The launch sync is the one the user is waiting on, so it shows the status-line
-// and sidebar spinner; a refresh after a resume from sleep stays quiet, like
-// every other unattended sync.
+// and sidebar spinner; a refresh after a resume from sleep spins only its
+// folder row, like every other unattended sync.
 func TestLaunchSyncShowsProgressButResumeDoesNot(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Accounts = []config.AccountConfig{{Name: "Auto", IMAPHost: "imap.example.com", SyncMinutes: 15}}
@@ -107,11 +107,44 @@ func TestLaunchSyncShowsProgressButResumeDoesNot(t *testing.T) {
 
 	m.syncing = map[int64]bool{}
 	m.syncVisible = map[int64]bool{}
+	m.syncRow = map[int64]bool{}
 	m.startSyncTimers(false)
 	if !m.syncing[inbox] {
 		t.Fatal("a resume should still sync the inbox")
 	}
-	if m.syncVisible[inbox] || m.spinnerActive() {
-		t.Fatal("a resume sync must run quietly")
+	if m.syncVisible[inbox] {
+		t.Fatal("a resume sync must not light the status line")
+	}
+	if !m.syncRow[inbox] {
+		t.Fatal("a resume sync still spins the inbox row in the sidebar")
+	}
+}
+
+// The periodic sync of an automatic account spins that account's inbox row, so
+// the sidebar shows which folders are being fetched, but stays off the status line.
+func TestAutoSyncTickSpinsTheInboxRow(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Accounts = []config.AccountConfig{{Name: "Auto", IMAPHost: "imap.example.com", SyncMinutes: 15}}
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	database, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	accID, _ := database.AddAccount("", "Auto", "")
+	inbox, _ := database.UpsertMailbox(db.Mailbox{AccountID: accID, Name: "INBOX", Delimiter: "/"})
+	m := NewModel(database, cfg, "dev", false)
+	m.initialLoading = false
+	m.accounts = []db.Account{{ID: accID, Name: "Auto"}}
+	m.mailboxes = []db.Mailbox{{ID: inbox, AccountID: accID, Name: "INBOX"}}
+
+	next, _ := m.Update(AutoSyncMsg{AccountID: accID})
+	got := next.(Model)
+	if !got.syncRow[inbox] || !got.spinnerActive() {
+		t.Fatal("the timer sync should spin the inbox row")
+	}
+	if got.syncVisible[inbox] {
+		t.Fatal("the timer sync must not light the status line")
 	}
 }

@@ -182,6 +182,11 @@ When you stop on a non-inbox folder, TideMail silently refreshes it if its cache
 is more than 15 minutes old. Scrolling past folders does not queue refreshes;
 press `Enter` on a folder row when you want to fetch it immediately. Manual-only
 accounts fetch no mail on their own, not even at launch: they refresh only when you explicitly use `Enter`, `s`, or `F`. (TideMail still lists their folders once at launch so the folder tree stays current.)
+Whenever a folder syncs, whatever started it, the spinner shows in front of that
+folder in the sidebar, the same one `s` shows. The `syncing...` text on the status
+line appears only for a sync you start and the one at launch; the timer, push
+updates, refreshes after waking from sleep and a stale folder you rest on spin their
+sidebar row and leave the status line alone.
 `sync_minutes` controls how an account refreshes on its own:
 
 | Value | Meaning |

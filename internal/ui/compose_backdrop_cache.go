@@ -73,7 +73,7 @@ func (m *Model) composePaneKey() displayKey {
 		searchMode: m.searchMode, searchEditing: m.searchEditing, unread: m.showUnreadOnly, starred: m.starredFirst,
 		searchQuery: m.searchQuery, searchInput: m.searchInput.Value(), spinner: m.spinner.View(), readFrame: m.readAnimationFrame,
 		history: strings.Join(m.searchHistory, "\x00"), historyCursor: m.searchHistoryCursor, historyOpen: m.searchHistoryOpen,
-		pendingReads: len(m.pendingReads), pendingBulkReads: len(m.pendingBulkReads), syncCount: len(m.syncVisible),
+		pendingReads: len(m.pendingReads), pendingBulkReads: len(m.pendingBulkReads), syncCount: len(m.syncVisible) + len(m.syncRow),
 		needsYou: m.needsYou.count, waiting: m.waiting.count, snoozed: m.snooze.count,
 		profile: int(lipgloss.ColorProfile()), dark: lipgloss.HasDarkBackground(), bg: m.styles.Theme.Bg, animation: animation,
 	}

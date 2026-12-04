@@ -318,7 +318,7 @@ func TestMailTagUIAndSyncRoundTrip(t *testing.T) {
 	if err := database.SetMailboxLastSynced(message.MailboxID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	resultSync := m.syncMailboxCmd(message.MailboxID, false)().(MailboxSyncedMsg)
+	resultSync := syncResultOf(t, m.syncMailboxCmd(message.MailboxID, false))
 	if resultSync.Err != nil {
 		t.Fatal(resultSync.Err)
 	}
@@ -330,7 +330,7 @@ func TestMailTagUIAndSyncRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.syncing[message.MailboxID] = false
-	resultSync = m.syncMailboxCmd(message.MailboxID, false)().(MailboxSyncedMsg)
+	resultSync = syncResultOf(t, m.syncMailboxCmd(message.MailboxID, false))
 	if resultSync.Err != nil {
 		t.Fatal(resultSync.Err)
 	}

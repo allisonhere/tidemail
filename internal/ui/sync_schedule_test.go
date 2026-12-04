@@ -1,11 +1,15 @@
 package ui
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestSyncPollIntervalModes pins the three-way meaning of sync_minutes. The
@@ -143,21 +147,35 @@ func TestSyncMailboxCmdReportsRefusedManualSync(t *testing.T) {
 	}
 }
 
-// A background sync (timer, IDLE nudge, resume refresh, passive refresh) must
-// stay quiet: no status-line "syncing...", no sidebar spinner, and no frame
-// clock, so an unattended fetch never animates the screen while the user reads.
-func TestBackgroundSyncStaysInvisible(t *testing.T) {
+// A background sync (timer, IDLE nudge, resume refresh, passive refresh) spins
+// its folder row in the sidebar, like pressing s does, but leaves the status
+// line alone so an unattended fetch never puts text there while the user reads.
+func TestBackgroundSyncSpinsItsFolderRowButNotTheStatusLine(t *testing.T) {
 	m, mailboxID := sentFolderModel(t, 0)
 	m.initialLoading = false
 
-	if cmd := m.syncMailboxCmd(mailboxID, false); cmd == nil {
+	cmd := m.syncMailboxCmd(mailboxID, false)
+	if cmd == nil {
 		t.Fatal("expected a background sync to be admitted")
 	}
-	if m.syncVisible[mailboxID] {
-		t.Fatal("a background sync must not animate sync chrome")
+	if !m.syncRow[mailboxID] || !m.spinnerActive() {
+		t.Fatal("a background sync must spin its folder row in the sidebar")
 	}
-	if m.spinnerActive() {
-		t.Fatal("a background sync must not start the spinner loop")
+	if m.syncVisible[mailboxID] {
+		t.Fatal("a background sync must not light the status line")
+	}
+	if !strings.Contains(ansi.Strip(m.renderSidebarMailboxRow(m.mailboxes[0], m.sidebarRows[0], false, 60)), ansi.Strip(m.spinner.View())) {
+		t.Fatal("the folder row does not show the spinner")
+	}
+
+	next, _ := m.Update(MailboxSyncedMsg{MailboxID: mailboxID})
+	done := next.(Model)
+	if done.syncRow[mailboxID] || done.spinnerActive() {
+		t.Fatal("the row spinner must stop when the sync finishes")
+	}
+	next, _ = done.Update(MailboxSyncedMsg{MailboxID: mailboxID, Err: errors.New("offline")})
+	if next.(Model).syncRow[mailboxID] {
+		t.Fatal("the row spinner must also stop when the sync fails")
 	}
 }
 
@@ -229,4 +247,18 @@ func TestValidateFormRejectsBadSyncMinutes(t *testing.T) {
 	if status := am.validateForm(am.buildCfg()).msg; status != "" {
 		t.Fatalf("expected manual-only mode to validate, got %q", status)
 	}
+}
+
+// syncResultOf runs a sync command and returns the MailboxSyncedMsg it produces. A sync
+// may be batched with the command that starts the spinner, so the result is looked up
+// among everything the command returns.
+func syncResultOf(t *testing.T, cmd tea.Cmd) MailboxSyncedMsg {
+	t.Helper()
+	for _, msg := range runCmd(cmd) {
+		if synced, ok := msg.(MailboxSyncedMsg); ok {
+			return synced
+		}
+	}
+	t.Fatal("the sync command produced no MailboxSyncedMsg")
+	return MailboxSyncedMsg{}
 }

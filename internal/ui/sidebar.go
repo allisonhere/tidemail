@@ -888,7 +888,7 @@ func (m *Model) renderSidebarMailboxRow(mb db.Mailbox, row sidebarRow, selected 
 			prefix = "    " + marker + " "
 		}
 	}
-	if m.syncVisible[mb.ID] {
+	if m.syncRow[mb.ID] || m.syncVisible[mb.ID] {
 		prefix = "    " + m.spinner.View() + " "
 	}
 	line := renderFeedRow(indent+prefix, title, badge, width)
