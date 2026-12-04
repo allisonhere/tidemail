@@ -91,7 +91,7 @@ func helpSections(keys KeyMap) []helpSection {
 		{
 			name: "Message List",
 			entries: []helpEntry{
-				{keys.Enter.Help().Key, "expand/collapse a conversation parent; open a child or single message; in Drafts, reopen draft compose"},
+				{keys.Enter.Help().Key, "expand/collapse a conversation parent; open a child or single message; in Drafts, open the draft in compose"},
 				{keys.Right.Help().Key + "/" + keys.NextPane.Help().Key, "focus the reader, including on a conversation parent"},
 				{"conversations", "▸ collapsed, ▾ expanded; children have muted tree connectors; every row previews one email"},
 				{"actions", "delete, archive, move, star and Space affect only the selected email, including parents; explicit selections remain separate"},
@@ -107,7 +107,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.GoFolder.Help().Key, "go to folder: type part of a name (fuzzy match on the full path), enter jumps there"},
 				{keys.Delete.Help().Key, "delete selected message(s): hidden at once, 6s undo window (ctrl+z), then server confirmation; on failure the message returns with the cursor on it; in Drafts, delete draft"},
 				{keys.DeleteForever.Help().Key, "delete selected message(s) forever without moving them to Trash: asks first (only y confirms), then the same 6s undo window; on Gmail the message is also erased from All Mail and every label"},
-				{"Drafts", "enter edits; d deletes (also from the server); selection, archive, move and read/star actions are unavailable"},
+				{"Drafts", "enter or c edits the draft under the cursor; → l tab only preview it; d deletes (also from the server); selection, archive, move and read/star actions are unavailable"},
 				{"Draft sync", "drafts upload to the account's server Drafts folder once you stop typing, and at once when you close compose; PGP sign/encrypt drafts stay local; Settings → Editor → Sync drafts to the server turns it off"},
 				{"R / ctrl+x (sidebar)", "mark all read on the server, including uncached mail; update badges after confirmation"},
 				{keys.NeedsYouDismiss.Help().Key, "in Needs You: dismiss; in Waiting on Them: stop waiting (mail and annotations are untouched)"},

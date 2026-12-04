@@ -65,6 +65,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Moving from the message list to the preview pane in Drafts (`→`, `l`, `Tab`, or a click) opened the draft
+  in the editor instead of letting you read it. It now only previews the draft; `Enter` or `c` opens it for
+  editing, from the list or the preview pane. In Drafts, `c` therefore opens the draft under the cursor;
+  press it from another folder or the sidebar to start a new message.
 - Bulleted and numbered lists lost their markers in the styled reader (`First item`
   instead of `• First item`, `1One` instead of `1. One`): the glamour theme blanked
   the item and enumeration prefixes. Present since v1.1.1.
