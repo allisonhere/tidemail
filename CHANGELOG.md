@@ -31,6 +31,28 @@ All notable changes to TideMail are documented in this file.
 - `Ctrl+J` / `Ctrl+K` scroll the open message one row down or up while the message
   list keeps focus, so a long message can be read without moving to the reader.
   `J`/`K` still page the list.
+- Custom themes. Save a TOML palette as `~/.config/tidemail/themes/<name>.toml`
+  and pick it from the theme picker (`T`) or Settings; it is stored as
+  `theme = "user/<name>"`. Files are validated strictly, colors are
+  contrast-corrected, and the folder is rescanned whenever the picker or
+  Settings opens. See [Themes](docs/themes.md#your-own-themes).
+- Plugin screens and terminal hand-over (experimental). A plugin that declares
+  the `ui.screen` capability opens declarative lists, forms and views that
+  TideMail draws in its own windows and theme; every plugin call follows a key
+  press, and color fields use the same picker as the tag colors editor. A plugin
+  that declares `ui.terminal` runs its own program on the terminal after you
+  approve that exact program (revocable under the plugin's settings). `enter` in
+  the plugin list runs a plugin's default (`default_action` when it has
+  several); `o` opens the others. Views gain a `swatch` block. See
+  [plugins/ui.md](docs/plugins/ui.md).
+- Theme Studio, a first-party plugin built from `examples/plugins/theme-studio/`,
+  to create, import, edit, preview, export and delete custom themes. Plugins with
+  the new `theme_preview` permission can ask TideMail for an isolated theme
+  preview; applying a theme stays a separate, confirmed TideMail action
+  (`a` in the preview). See [Themes](docs/themes.md#theme-studio).
+- `tidemail plugin test` checks `ui.screen` plugins (`--screen-fixture` replays
+  events) and confirms a `ui.terminal` program exists without running it. A JSON
+  Schema and example responses for screens are published in `docs/plugins/`.
 
 ### Changed
 
@@ -76,36 +98,6 @@ All notable changes to TideMail are documented in this file.
   copy of your original message's headers as `attachment.bin` files. Those
   machine-readable parts are hidden, and the explanation in the message text is
   unchanged. An attached message is named `attachment.eml`.
-
-## v1.11.0
-
-### Added
-
-- Custom themes. Save a TOML palette as `~/.config/tidemail/themes/<name>.toml`
-  and pick it from the theme picker (`T`) or Settings; it is stored as
-  `theme = "user/<name>"`. Files are validated strictly, colors are
-  contrast-corrected, and the folder is rescanned whenever the picker or
-  Settings opens. See [Themes](docs/themes.md#your-own-themes).
-- Plugin screens and terminal hand-over (experimental). A plugin that declares
-  the `ui.screen` capability opens declarative lists, forms and views that
-  TideMail draws in its own windows and theme; every plugin call follows a key
-  press, and color fields use the same picker as the tag colors editor. A plugin
-  that declares `ui.terminal` runs its own program on the terminal after you
-  approve that exact program (revocable under the plugin's settings). `enter` in
-  the plugin list runs a plugin's default (`default_action` when it has
-  several); `o` opens the others. Views gain a `swatch` block. See
-  [plugins/ui.md](docs/plugins/ui.md).
-- Theme Studio, a first-party plugin built from `examples/plugins/theme-studio/`,
-  to create, import, edit, preview, export and delete custom themes. Plugins with
-  the new `theme_preview` permission can ask TideMail for an isolated theme
-  preview; applying a theme stays a separate, confirmed TideMail action
-  (`a` in the preview). See [Themes](docs/themes.md#theme-studio).
-- `tidemail plugin test` checks `ui.screen` plugins (`--screen-fixture` replays
-  events) and confirms a `ui.terminal` program exists without running it. A JSON
-  Schema and example responses for screens are published in `docs/plugins/`.
-
-### Fixed
-
 - The mail cache was readable by other users on the machine: the data directory
   was created `0755` and `mail.db` (with its `-wal` and `-shm` files) was `0644`,
   although it holds message bodies, headers and attachments. New installs now use
