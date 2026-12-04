@@ -543,6 +543,21 @@ one message appears under several folders, the delete also hides and then remove
 copies in All Mail, Sent Mail and labels, so it doesn't reappear when you open another
 folder. If the server never answers, it is restored
 after 90 seconds with a "timed out" error; the next sync shows its real state.
+
+`d` moves a message to Trash when the account has one, and deletes it for good when
+you press it in Trash. To delete a message forever without it ever sitting in Trash,
+press `Alt+D` (or choose **Delete current message forever** in the command palette).
+TideMail asks first: "Delete this message forever?" Only `y` confirms; `Enter`, `n` and
+`Esc` cancel. After you confirm, the same six-second undo window runs (`Ctrl+Z`), and the
+pill reads `delete forever pending`. When the window ends the message is erased on the
+server and cannot be recovered. On most IMAP servers that is a `\Deleted` flag plus an
+expunge of that one message. Gmail needs one more step, because expunging from an
+ordinary Gmail folder only removes that label and leaves the message in All Mail: TideMail
+moves it to Trash, finds it there by its Message-ID and expunges it straight away, so it
+leaves nothing in Trash, All Mail or any label. A message with no Message-ID is not
+deleted this way on Gmail (TideMail reports it instead). If the Gmail move to Trash works
+but the erase fails, the message stays in Trash and the error says so. `Alt+D` does
+nothing in Drafts; use `d` there.
 Pending read/unread and destructive actions block conflicting operations on the
 affected messages; other messages remain interactive. Mailbox/account mark-all-read
 is blocked if a target mailbox has a pending read or destructive operation; retry
@@ -774,11 +789,34 @@ the first header field; turn on **Settings → Editor → Reply opens in the bod
 the quote (in Vim mode, in Insert). It applies to reply and reply all, not forward,
 which starts at To. With several accounts, `Shift+Tab` still walks back up through
 From and the header. TideMail
-saves your work to the sending account's Drafts folder as you type, including Bcc,
-the selected From alias, and the PGP settings. Open Drafts
-and press `Enter` to continue writing, or `d` to delete a draft. The preview pane
+saves your work as you type, including Bcc, the selected From alias, and the PGP
+settings, and keeps a copy in the sending account's Drafts folder on the server
+(see Draft sync below). Open Drafts and press `Enter` to continue writing, or `d`
+to delete a draft. The preview pane
 shows the first 64 KB of a very large draft and notes how much is hidden.
 Drafts do not support archive, move, read/star toggles, or message selection.
+
+**Draft sync.** Drafts are saved on this computer first, then uploaded to the account's
+Drafts folder, so Gmail, webmail and your phone show the same draft you are writing here.
+While a compose window is open the upload waits until you have stopped typing for about ten
+seconds; closing the window uploads at once. Each upload replaces the previous server copy,
+so the folder holds one copy of the draft. Editing a draft that came from the server (made in
+Gmail on the web, for example) updates that draft. Discarding or sending a draft removes its
+server copy too. On Gmail, which keeps a deleted draft in All Mail unless it is removed through
+Trash, TideMail moves the old copy to Trash and erases it there at once, leaving nothing behind.
+
+- **Turn it off** with **Settings → Editor → Sync drafts to the server** (`sync_drafts = false`).
+  Drafts then stay on this computer, as in earlier versions.
+- **PGP drafts are never uploaded.** A draft set to sign or encrypt keeps its plain text on this
+  computer only.
+- **Offline or failed uploads retry.** The draft stays marked as changed, and TideMail tries again
+  the next time that Drafts folder syncs. Drafts written with `tidemail draft create` upload the
+  same way. Only drafts edited in the last 14 days are swept up; older ones stay local until you
+  edit them.
+- **A draft deleted elsewhere is not brought back.** If its server copy has disappeared since the
+  last sync, TideMail leaves your local copy alone until you edit it again.
+- Drafts that were already on this computer are uploaded the first time they are swept after
+  updating, if they were edited in the last 14 days.
 Autosaves run one at a time and include edits made during an earlier save.
 Closing, discarding, or sending waits for a pending save; if saving fails, the
 composer keeps your text and shows the error so you can retry.
@@ -1504,7 +1542,8 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle star (IMAP `\Flagged`) on selected message(s); syncs to the server |
 | `a` | Archive selected message |
-| `d` | Delete selected message |
+| `d` | Delete selected message (moves it to Trash when the account has one) |
+| `Alt+D` | Delete selected message(s) forever, skipping Trash (asks first; only `y` confirms) |
 | `Space` | Multi-select messages; auto-advances and keeps the cursor visible (then `d`/`a`/`m`/`x` for bulk actions) |
 | `A` | Select all messages in current view |
 | `R` | Mark selected mailbox/account read |
@@ -1627,8 +1666,9 @@ Things to know:
   to keep private.
 - While you compose, and while a message waits in the Outbox, TideMail's local
   database keeps the plain text of your draft (it is deleted once the message
-  is sent). Only your own computer holds it; drafts are not uploaded to the
-  server.
+  is sent). A draft you set to sign or encrypt stays only on your own computer:
+  it is never uploaded to the server's Drafts folder, whatever the draft sync
+  setting says.
 - `tidemail send` on the command line does not sign or encrypt.
 - Your passphrase prompt comes from GnuPG's pinentry, which must be graphical
   or served by an agent that has your passphrase cached; a terminal pinentry

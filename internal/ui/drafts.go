@@ -11,7 +11,7 @@ import (
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
-	imapClient "github.com/allisonhere/tidemail/internal/imap"
+	"github.com/allisonhere/tidemail/internal/mailapp"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -112,7 +112,6 @@ func (m *Model) deleteDraftCmd(id int64) tea.Cmd {
 	// first (remote-first, like message deletes) or it re-imports on next sync.
 	var remote *db.Mailbox
 	var remoteCfg config.AccountConfig
-	var remoteUID uint32
 	if draft.RemoteUID != 0 && draft.MailboxID != 0 {
 		if mb := m.mailboxByID(draft.MailboxID); mb != nil {
 			remote = mb
@@ -120,21 +119,14 @@ func (m *Model) deleteDraftCmd(id int64) tea.Cmd {
 			if err != nil {
 				return func() tea.Msg { return DraftDeletedMsg{DraftID: id, Err: err} }
 			}
-			remoteUID = draft.RemoteUID
 		}
 	}
 	sessions := m.sessions
 	return func() tea.Msg {
 		if remote != nil && remoteCfg.IMAPHost != "" {
-			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			ctx = uidWriteContext(ctx, database, remote.ID, remote.Name)
-			if err := sessions.Do(ctx, remoteCfg, func(client *imapClient.Client) error {
-				return client.DeleteMessages(ctx, remote.Name, []uint32{remoteUID})
-			}); err != nil {
-				return DraftDeletedMsg{DraftID: id, Err: err}
-			}
-			if err := database.DeleteMessageByUID(remote.ID, remoteUID); err != nil {
+			if err := mailapp.RemoveRemoteDraft(ctx, database, sessions, remoteCfg, draft); err != nil {
 				return DraftDeletedMsg{DraftID: id, Err: err}
 			}
 		}

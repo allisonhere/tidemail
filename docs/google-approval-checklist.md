@@ -23,11 +23,13 @@ an annual security assessment at the tier Google assigns.
   OAuth, and keep refresh tokens in the existing OS keychain/config fallback.
 - [ ] Keep the OAuth request limited to `https://mail.google.com/`; do not add
   scopes without a separately reviewed feature and verification update.
-- [ ] Make permanent deletion a deliberate, documented user action and include
-  it in the verification video. Google allows this IMAP/SMTP scope only when
-  the app needs immediate permanent deletion that bypasses Trash. TideMail
-  currently performs IMAP EXPUNGE, so this behavior needs a clear product-level
-  explanation and demonstration.
+- [ ] Show deliberate, documented permanent deletion in the verification
+  video. Google allows this IMAP/SMTP scope only when the app needs immediate
+  permanent deletion that bypasses Trash. TideMail's **Delete forever**
+  (`Alt+D`) does that: it asks first, then erases the message without leaving
+  it in Trash (on Gmail it moves the message to Trash and expunges it there at
+  once). The video must demonstrate it and then show the message missing from
+  Gmail's Inbox, All Mail and Trash.
 - [ ] Publish a TideMail homepage, privacy policy, data-deletion help page,
   support contact, and a Limited Use statement. The policy must accurately
   describe local storage, optional AI transfers, retention, and deletion.

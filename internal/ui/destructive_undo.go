@@ -29,6 +29,11 @@ type pendingDestructiveEntry struct {
 	Source  db.Mailbox
 	Target  db.Mailbox
 	Account config.AccountConfig
+	// Forever marks a delete that skips Trash. PurgeTrash is the Trash folder
+	// such a delete must pass through on Gmail, where expunging from an ordinary
+	// folder only removes a label; empty when the message is erased in place.
+	Forever    bool
+	PurgeTrash string
 }
 
 type pendingDestructiveAction struct {
@@ -132,6 +137,15 @@ func (m *Model) scheduleMove(msgs []db.Message, target db.Mailbox) tea.Cmd {
 }
 
 func (m *Model) scheduleDelete(msgs []db.Message) tea.Cmd {
+	return m.scheduleDeleteEntries(msgs, false)
+}
+
+// scheduleDeleteForever deletes messages without leaving them in Trash.
+func (m *Model) scheduleDeleteForever(msgs []db.Message) tea.Cmd {
+	return m.scheduleDeleteEntries(msgs, true)
+}
+
+func (m *Model) scheduleDeleteEntries(msgs []db.Message, forever bool) tea.Cmd {
 	entries := make([]pendingDestructiveEntry, 0, len(msgs))
 	for _, msg := range msgs {
 		if m.messageActionPending(msg.ID) || m.pendingBulkReads[msg.MailboxID] != 0 {
@@ -147,8 +161,17 @@ func (m *Model) scheduleDelete(msgs []db.Message) tea.Cmd {
 			m.setStatus("delete failed: "+err.Error(), true)
 			return m.clearStatusCmd()
 		}
-		entry := pendingDestructiveEntry{Message: msg, Source: *source, Account: acfg}
-		if trash, err := m.db.FindTrashMailbox(source.AccountID); err == nil && trash.ID != source.ID && trash.Name != source.Name {
+		entry := pendingDestructiveEntry{Message: msg, Source: *source, Account: acfg, Forever: forever}
+		trash, trashErr := m.db.FindTrashMailbox(source.AccountID)
+		inTrash := trashErr != nil || trash.ID == source.ID || trash.Name == source.Name
+		switch {
+		case forever && !inTrash && gmailAccount(acfg):
+			if strings.TrimSpace(msg.MessageID) == "" {
+				m.setStatus("delete forever failed: the message has no Message-ID to find it again in Trash", true)
+				continue
+			}
+			entry.PurgeTrash = trash.Name
+		case !forever && !inTrash:
 			entry.Target = trash
 		}
 		entries = append(entries, entry)
@@ -361,6 +384,15 @@ func executeDestructiveRemote(kind destructiveActionKind, database *db.DB, sessi
 	ctx = uidWriteContext(ctx, database, entry.Source.ID, entry.Source.Name)
 	return sessions.Do(ctx, entry.Account, func(client *imapClient.Client) error {
 		if kind == destructiveDelete && entry.Target.ID == 0 {
+			if entry.PurgeTrash != "" {
+				purge := make([]imapClient.PurgeMessage, 0, len(entries))
+				for _, e := range entries {
+					if e.Message.UID != 0 {
+						purge = append(purge, imapClient.PurgeMessage{UID: e.Message.UID, MessageID: e.Message.MessageID})
+					}
+				}
+				return client.PurgeViaTrash(ctx, entry.Source.Name, entry.PurgeTrash, purge)
+			}
 			return client.DeleteMessages(ctx, entry.Source.Name, uids)
 		}
 		return client.MoveMessages(ctx, entry.Source.Name, uids, entry.Target.Name)
@@ -600,6 +632,8 @@ func destructiveVerb(action pendingDestructiveAction, working bool) string {
 	switch {
 	case working:
 		verb = destructivePresentTense(action.Kind)
+	case action.Kind == destructiveDelete && len(action.Entries) > 0 && action.Entries[0].Forever:
+		verb = "delete forever pending"
 	case action.Kind == destructiveDelete:
 		verb = "delete pending"
 	}

@@ -8,6 +8,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Delete forever (`Alt+D`, or **Delete current message forever** in the command palette)
+  removes the selected message(s) without moving them to Trash. It asks first and only
+  `y` confirms; the six-second undo window then applies. On Gmail the message is also
+  erased from All Mail and every label, with nothing left in Trash. See
+  [Delete forever](docs/guide.md).
 - Omarchy Mono, a family of three gray-only themes: `omarchy-noir` (near-black),
   `omarchy-graphite` (softer dark) and `omarchy-paper` (light). Selected rows are
   one inverse bar; alerts are tonal pills with `✓` `!` `✗` glyphs instead of
@@ -29,6 +34,15 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- Drafts now sync to the server. Each draft you write or edit is uploaded to the account's
+  Drafts folder, so Gmail, webmail and your phone show the same text; editing a draft that came
+  from the server updates it instead of leaving a stale copy there. The upload waits until you
+  stop typing, and closing the draft uploads at once. Each upload replaces the previous server
+  copy, and discarding or sending a draft removes its server copy. On Gmail the old copy is
+  erased through Trash so nothing is left behind. Drafts set to PGP sign or encrypt are never
+  uploaded. Turn it off with **Settings → Editor → Sync drafts to the server**
+  (`sync_drafts = false`). Drafts edited in the last 14 days that were saved before this update
+  are uploaded the next time their Drafts folder syncs. See [Draft sync](docs/guide.md).
 - The Support page's Pac-Man now catches the coffee on the first pass instead of the
   second, and the animation plays once: after the broom sweeps him away the counter
   stays empty, with the lane in the panel's own background, until you reopen the

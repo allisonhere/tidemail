@@ -263,6 +263,20 @@ type DraftSavedMsg struct {
 	Err      error
 }
 
+// DraftPushDueMsg fires when a draft has been quiet long enough to upload. Gen identifies the save it
+// was scheduled by; a later save supersedes it.
+type DraftPushDueMsg struct {
+	DraftID int64
+	Gen     uint64
+}
+
+// DraftPushedMsg reports an upload of one draft (DraftID set) or a sweep of several (Count).
+type DraftPushedMsg struct {
+	DraftID int64
+	Count   int
+	Err     error
+}
+
 type DraftDeletedMsg struct {
 	DraftID int64
 	Err     error
