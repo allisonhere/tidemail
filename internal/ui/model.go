@@ -2506,7 +2506,11 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.focused == paneMessages && m.toggleCurrentConversation() {
 			return m, nil
 		}
-		if m.focused == paneMessages && (m.activeMessageRowCount() > 0 || (m.selectedDraftsMailbox() && len(m.drafts) > 0)) {
+		if m.focused == paneMessages && m.selectedDraftsMailbox() && len(m.drafts) > 0 {
+			next, _ := m.openSelectedDraft() // Enter on a draft edits it; the arrow keys only preview it
+			return next, nil
+		}
+		if m.focused == paneMessages && m.activeMessageRowCount() > 0 {
 			return m.focusPane(paneContent)
 		}
 		// In the content pane Enter opens the focused link, the same resolution
@@ -2514,6 +2518,9 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// handleOverlayKey and bind keys.Confirm instead.
 		if cmd, ok := m.openContentLinkCmd(); ok {
 			return m, cmd
+		}
+		if next, ok := m.openSelectedDraft(); ok {
+			return next, nil
 		}
 		return m, nil
 
@@ -2747,6 +2754,9 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case keyMatches(msg, m.keys.Compose):
+		if next, ok := m.openSelectedDraft(); ok {
+			return next, nil // in Drafts, c works on the draft under the cursor
+		}
 		acfg, _ := m.cfg.DefaultAccount()
 		m.compose = NewCompose(acfg, m.cfg.Accounts, m.addressBook)
 		m.overlay = overlayCompose
@@ -2953,19 +2963,26 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// openSelectedDraft puts the draft under the cursor into compose, and reports whether there was
+// one. Moving to the preview pane never does this: reading a draft and editing it are separate
+// acts, and only Enter or c starts the edit.
+func (m Model) openSelectedDraft() (tea.Model, bool) {
+	if m.focused == paneAccounts || !m.selectedDraftsMailbox() || len(m.drafts) == 0 {
+		return m, false
+	}
+	idx := clamp(m.messageCursor, 0, len(m.drafts)-1)
+	m.compose = NewComposeFromDraft(m.drafts[idx], m.cfg.Accounts, m.addressBook)
+	m.overlay = overlayCompose
+	m.focused = paneMessages
+	return m, true
+}
+
 func (m Model) focusPane(next pane) (tea.Model, tea.Cmd) {
 	wasMessages := m.focused == paneMessages
 	if m.focused == paneContent && next != paneContent {
 		m.clearContentSelection()
 	}
 	m.focused = next
-	if wasMessages && next == paneContent && m.selectedDraftsMailbox() && len(m.drafts) > 0 {
-		idx := clamp(m.messageCursor, 0, len(m.drafts)-1)
-		m.compose = NewComposeFromDraft(m.drafts[idx], m.cfg.Accounts, m.addressBook)
-		m.overlay = overlayCompose
-		m.focused = paneMessages
-		return m, nil
-	}
 	// No re-render on a focus change. The body is identical in both focus
 	// states — the focus-dependent chrome (rails, focus line) is drawn from
 	// m.focused at render time — so Tab does not repeat HTML rendering.

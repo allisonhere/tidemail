@@ -776,7 +776,10 @@ which starts at To. With several accounts, `Shift+Tab` still walks back up throu
 From and the header. TideMail
 saves your work to the sending account's Drafts folder as you type, including Bcc,
 the selected From alias, and the PGP settings. Open Drafts
-and press `Enter` to continue writing, or `d` to delete a draft. The preview pane
+and press `Enter` or `c` to continue writing, or `d` to delete a draft. Moving to the
+preview pane with `→`, `l` or `Tab` only lets you read the draft and scroll it; it does
+not open the editor. `c` opens the draft under the cursor when you are in Drafts, so use
+it from another folder or from the sidebar to start a new message. The preview pane
 shows the first 64 KB of a very large draft and notes how much is hidden.
 Drafts do not support archive, move, read/star toggles, or message selection.
 Autosaves run one at a time and include edits made during an earlier save.
@@ -1494,7 +1497,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Shift+K` / `Shift+J` on a folder | Walk the folder up / down the tree: reorder, move into an open parent, or out of its parent |
 | `←` / `→` on a folder | Collapse or go to parent / expand |
 | `F` | Sync all mailboxes (asks first when there are more than 10 folders) |
-| `Enter` in Drafts | Reopen selected draft in compose |
+| `Enter` or `c` in Drafts | Reopen the selected draft in compose (from the list or the preview pane); `→`/`Tab` only preview it |
 | `d` in Drafts | Delete selected draft |
 | `r` | Reply to the selected or open message |
 | `Ctrl+R` | Reply all to the selected or open message |

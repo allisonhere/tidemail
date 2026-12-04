@@ -91,7 +91,7 @@ func helpSections(keys KeyMap) []helpSection {
 		{
 			name: "Message List",
 			entries: []helpEntry{
-				{keys.Enter.Help().Key, "expand/collapse a conversation parent; open a child or single message; in Drafts, reopen draft compose"},
+				{keys.Enter.Help().Key, "expand/collapse a conversation parent; open a child or single message; in Drafts, open the draft in compose"},
 				{keys.Right.Help().Key + "/" + keys.NextPane.Help().Key, "focus the reader, including on a conversation parent"},
 				{"conversations", "▸ collapsed, ▾ expanded; children have muted tree connectors; every row previews one email"},
 				{"actions", "delete, archive, move, star and Space affect only the selected email, including parents; explicit selections remain separate"},
@@ -106,7 +106,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Move.Help().Key, "move selected message(s) to folder/label; / in the picker filters every folder by fuzzy match"},
 				{keys.GoFolder.Help().Key, "go to folder: type part of a name (fuzzy match on the full path), enter jumps there"},
 				{keys.Delete.Help().Key, "delete selected message(s): hidden at once, 6s undo window (ctrl+z), then server confirmation; on failure the message returns with the cursor on it; in Drafts, delete draft"},
-				{"Drafts", "enter edits; d deletes; selection, archive, move and read/star actions are unavailable"},
+				{"Drafts", "enter or c edits the draft under the cursor; → l tab only preview it; d deletes; selection, archive, move and read/star actions are unavailable"},
 				{"R / ctrl+x (sidebar)", "mark all read on the server, including uncached mail; update badges after confirmation"},
 				{keys.NeedsYouDismiss.Help().Key, "in Needs You: dismiss; in Waiting on Them: stop waiting (mail and annotations are untouched)"},
 				{keys.Snooze.Help().Key, "snooze message(s) or a waiting conversation from Needs You / Waiting on Them; in Snoozed: unsnooze"},
