@@ -1,7 +1,9 @@
 # Themes
 
 TideMail ships 54 themes in 24 families, plus `match-omarchy`, which follows the
-current [Omarchy](https://omarchy.org) desktop theme. Press `T` to open the picker, or choose one under
+current [Omarchy](https://omarchy.org) desktop theme, and `match-system`, which
+switches between a light and a dark theme as your desktop's light/dark setting
+changes (GNOME's Appearance style, read from the freedesktop portal). Press `T` to open the picker, or choose one under
 **Settings → Display → Theme**. The three [Omarchy Mono](#omarchy-mono) themes are
 a gray-only family built for Omarchy.
 
@@ -15,6 +17,7 @@ a gray-only family built for Omarchy.
 | Settings | **Settings → Display → Theme** steps through the same list with `←`/`→`. |
 | Background | Every theme paints a solid background, the color the picker shows, even when your terminal has background opacity set. To let that opacity show through instead, turn on **Settings → Display → Transparent background** (`transparent = true` under `[display]`); selected rows, overlays and other surfaces stay solid. |
 | Config file | `theme = "rose-pine-moon"` in `config.toml`. Names are listed below. An unknown name falls back to `catppuccin-mocha`. |
+| Follow light/dark | `theme = "match-system"` with `theme_light` and `theme_dark` (default `catppuccin-latte` and `catppuccin-mocha`), or **Settings → Display → Light theme / Dark theme** once `match-system` is selected. TideMail switches live when the desktop changes; without a desktop portal it uses the dark theme. See the [guide](guide.md). |
 
 Every name an earlier version accepted still works, so saved settings are
 unaffected.
@@ -22,7 +25,7 @@ unaffected.
 ## Your own themes
 
 Put a small TOML file in `~/.config/tidemail/themes/` (`$XDG_CONFIG_HOME/tidemail/themes/`)
-and it appears in the picker under **Custom**, after `match-omarchy`, and in
+and it appears in the picker under **Custom**, after `match-omarchy` and `match-system`, and in
 **Settings → Display → Theme**. The file name is the theme's name: `ocean.toml`
 is selected in `config.toml` as `theme = "user/ocean"`.
 

@@ -145,7 +145,7 @@ func run() (code int, restartExec string) {
 		fmt.Fprintf(os.Stderr, "warning: theme %q not found; using the default theme (the setting is kept)\n", cfg.Theme)
 	}
 
-	if setColors, resetColors := ui.TerminalColorSequences(cfg.Theme, cfg.Display.Transparent); setColors != "" {
+	if setColors, resetColors := ui.TerminalColorSequences(ui.ResolvedThemeName(cfg), cfg.Display.Transparent); setColors != "" {
 		fmt.Print(setColors)
 		defer fmt.Print(resetColors)
 	}

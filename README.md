@@ -109,7 +109,9 @@ One inbox, 54 built-in themes in 24 families — Catppuccin, Tokyo Night, Rosé 
   every built-in theme, enforced by automated tests.
 - **Match your desktop.** On [Omarchy](https://omarchy.org), the `match-omarchy`
   theme follows your current desktop theme — contrast-corrected to the same
-  bar as the built-ins — and repaints live when you switch it.
+  bar as the built-ins — and repaints live when you switch it. Elsewhere,
+  `match-system` switches between your chosen light and dark themes when you
+  flip GNOME's (or any portal-backed desktop's) dark style.
 - **Omarchy Mono.** Three gray-only themes — `omarchy-noir`, `omarchy-graphite`
   and `omarchy-paper` — with one inverse selection bar, glyph-and-weight alerts
   instead of green/yellow/red, and a tonal default for every tag. A tag color you set is
@@ -634,6 +636,9 @@ to `user`.
 
 ```toml
 theme = "lavender-fields-forever"
+# With theme = "match-system", follow the desktop light/dark setting using:
+# theme_light = "catppuccin-latte"
+# theme_dark = "catppuccin-mocha"
 # The account new messages are sent from, and the one focused at startup.
 # Holds an account id, so renaming or reordering never moves it. Omit it and
 # TideMail uses the first account below. Set it with Space in Accounts.

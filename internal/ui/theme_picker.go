@@ -19,13 +19,14 @@ func themePickerSize(screenW, screenH int) (w, h int) {
 }
 
 // newThemePicker builds the picker over every pickable theme, opened on name.
-// match-omarchy takes its colors from the desktop at runtime, so the
-// placeholder palette's swatch would be misleading and is left off.
+// match-omarchy and match-system take their colors from the desktop at
+// runtime, so the placeholder palette's swatch would be misleading and is left
+// off.
 func newThemePicker(name string) tideui.ThemePicker {
 	picker := tideui.NewThemePicker(tideui.ThemePickerOptions{
 		Themes:       PickableThemes(),
 		InitialTheme: name,
-		HideSwatch:   func(t Theme) bool { return isMatchOmarchy(t.Name) },
+		HideSwatch:   func(t Theme) bool { return isPseudoTheme(t.Name) },
 	})
 	picker.Open(name)
 	return picker
@@ -96,7 +97,7 @@ func (m Model) handleThemePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			_ = m.saveConfig()
 		}
 		m.overlay = overlayNone
-		themeCmd = m.startOmarchyWatchIfNeeded()
+		themeCmd = tea.Batch(m.startOmarchyWatchIfNeeded(), m.startSystemWatchIfNeeded())
 	case tideui.ThemePickerCancel:
 		m.overlay = overlayNone
 		m.previewTheme(m.confirmedThemeName)

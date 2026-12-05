@@ -383,6 +383,11 @@ type Model struct {
 	// generation makes ticks from an old theme selection harmless and ensures
 	// selecting match-omarchy always starts a fresh loop.
 	omarchyWatchGeneration uint64
+	// systemWatcher is the open freedesktop portal subscription while the
+	// theme is "match-system"; systemWatchGeneration discards messages from a
+	// watcher opened for an earlier theme selection.
+	systemWatcher         systemWatcher
+	systemWatchGeneration uint64
 
 	accountManager AccountManager
 	contactManager ContactManager
@@ -504,6 +509,7 @@ func (m Model) CloseSessions() {
 	if m.notifier != nil {
 		_ = m.notifier.Close()
 	}
+	m.stopSystemWatch()
 	if m.sessions != nil {
 		m.sessions.Close()
 	}
@@ -575,6 +581,7 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		activeThemeName:        pickableThemeNameAt(themeIdx),
 		omarchySig:             omarchySignature(),
 		omarchyWatchGeneration: 1,
+		systemWatchGeneration:  1,
 		styles:                 BuildStyles(merged, cfg.Display.Density, cfg.Display.PaneCorners),
 		composeBackdrop:        &composeBackdropCache{},
 		overlayHits:            &overlayHitMap{},
@@ -641,6 +648,11 @@ func (m Model) Init() tea.Cmd {
 	}
 	if isMatchOmarchy(m.cfg.Theme) {
 		cmds = append(cmds, omarchyWatchCmd(m.omarchyWatchGeneration))
+	}
+	if isMatchSystem(m.cfg.Theme) {
+		if cmd := openSystemWatchCmd(m.systemWatchGeneration); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	}
 	if !m.previewManualUpdateUI {
 		if cmd := m.maybeCheckForUpdatesCmd(false); cmd != nil {
@@ -834,6 +846,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case omarchyThemeTickMsg:
 		return m.handleOmarchyThemeTick(msg)
+
+	case systemWatcherOpenedMsg:
+		return m.handleSystemWatcherOpened(msg)
+
+	case systemSchemeChangedMsg:
+		return m.handleSystemSchemeChanged(msg)
 
 	case SupportNudgeMsg:
 		return m.handleSupportNudge()
@@ -3817,14 +3835,18 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Settings previews theme changes live, but only commits them to config when the overlay finishes with Save. -allie
 	prevThemeIdx := m.settings.themeIdx
+	prevLight, prevDark := m.settings.themeLight, m.settings.themeDark
 	prevMouseSupport := m.cfg.Display.MouseSupport
 	newS, cmd, done := m.settings.Update(msg, m.keys)
 	m.settings = newS
-	tickChanged := m.settings.themeIdx != prevThemeIdx
+	// The Light and Dark theme rows only change what is shown while
+	// match-system is the selected theme.
+	slotChanged := isMatchSystem(m.settings.themeName) && (m.settings.themeLight != prevLight || m.settings.themeDark != prevDark)
+	tickChanged := m.settings.themeIdx != prevThemeIdx || slotChanged
 	_, cfgThemeIdx := ThemeByName(m.cfg.Theme)
-	previewingTheme := m.settings.themeIdx != cfgThemeIdx
+	previewingTheme := m.settings.themeIdx != cfgThemeIdx || m.settings.themeLight != m.cfg.ThemeLight || m.settings.themeDark != m.cfg.ThemeDark
 	if tickChanged && !done {
-		m.setStyles(BuildStyles(MergedThemeByName(m.cfg, m.settings.themeName), m.cfg.Display.Density, m.cfg.Display.PaneCorners))
+		m.setStyles(BuildStyles(MergedThemeByName(m.settings.previewConfig(m.cfg), m.settings.themeName), m.cfg.Display.Density, m.cfg.Display.PaneCorners))
 		if m.activeMessageRowCount() > 0 {
 			m.setViewportForCurrentRow()
 		}
@@ -3927,6 +3949,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			_ = m.saveConfig()
 			omarchyCmd := m.startOmarchyWatchIfNeeded()
+			systemCmd := m.startSystemWatchIfNeeded()
 			summarizer, _ := ai.New(m.cfg.AI)
 			m.summarizer = summarizer
 			if m.activeMessageRowCount() > 0 {
@@ -3936,7 +3959,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.overlay = overlayNone
 			m.clearMessages()
-			cmds := []tea.Cmd{m.loadAccountsCmd(), omarchyCmd, m.termColorsCmd(m.styles.Theme.Fg, m.styles.Theme.Bg)}
+			cmds := []tea.Cmd{m.loadAccountsCmd(), omarchyCmd, systemCmd, m.termColorsCmd(m.styles.Theme.Fg, m.styles.Theme.Bg)}
 			if m.searchActive() && m.searchQuery != "" {
 				cmds = append(cmds, m.searchAllMessagesCmd(m.searchQuery))
 			}

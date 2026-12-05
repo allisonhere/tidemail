@@ -298,10 +298,13 @@ func TestThemePickerKeepsMidListCursorVisible(t *testing.T) {
 	}
 }
 
-func TestPickableThemesHasMatchOmarchyLast(t *testing.T) {
+func TestPickableThemesEndWithThePseudoThemes(t *testing.T) {
 	pt := PickableThemes()
-	if len(pt) != len(BuiltinThemes)+1 {
-		t.Fatalf("PickableThemes len = %d, want %d", len(pt), len(BuiltinThemes)+1)
+	if len(pt) != len(BuiltinThemes)+2 {
+		t.Fatalf("PickableThemes len = %d, want %d", len(pt), len(BuiltinThemes)+2)
+	}
+	if pt[systemIndex].Name != ThemeNameMatchSystem {
+		t.Errorf("PickableThemes[%d].Name = %q, want %q", systemIndex, pt[systemIndex].Name, ThemeNameMatchSystem)
 	}
 	if pt[omarchyIndex].Name != ThemeNameMatchOmarchy {
 		t.Errorf("PickableThemes[%d].Name = %q, want %q", omarchyIndex, pt[omarchyIndex].Name, ThemeNameMatchOmarchy)
