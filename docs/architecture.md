@@ -27,6 +27,7 @@ behaviour see [`guide.md`](guide.md); for contribution rules see
 | `internal/termimage` | Terminal graphics: protocol detection, cell geometry, and the Kitty Unicode-placeholder backend. |
 | `internal/clipboard` | System clipboard access. |
 | `internal/omarchy` | Reads the active Omarchy desktop palette for the matching theme. |
+| `internal/appearance` | Reads the desktop light/dark preference (`org.freedesktop.appearance` `color-scheme`) from the freedesktop Settings portal over D-Bus and watches `SettingChanged`, for the `match-system` theme (`internal/ui/theme_system.go`). |
 | `internal/themefile` | Custom theme files: strict parsing and canonical writing of `themes/*.toml`, and a descriptor-based store that never follows symlinks or blocks on special files. It does not import `internal/ui`; the UI turns a validated spec into a theme. |
 | `internal/update` | Release checks, verified downloads, and system-package detection for in-app updates. |
 | `cmd/editortest`, `cmd/kittytest` | Manual test harnesses for the editor and Kitty graphics. |

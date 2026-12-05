@@ -111,13 +111,13 @@ func customThemeByName(name string) (Theme, int, bool) {
 	if !ok {
 		return Theme{}, 0, false
 	}
-	return snap.themes[i], omarchyIndex + 1 + i, true
+	return snap.themes[i], customThemeBase + i, true
 }
 
-// themeKnown reports whether name selects a built-in, match-omarchy or loaded
-// custom theme.
+// themeKnown reports whether name selects a built-in, match-omarchy,
+// match-system or loaded custom theme.
 func themeKnown(name string) bool {
-	if isMatchOmarchy(name) {
+	if isPseudoTheme(name) {
 		return true
 	}
 	for _, t := range BuiltinThemes {

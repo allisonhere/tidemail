@@ -52,11 +52,16 @@ func MergedThemeFromConfig(cfg config.Config) (Theme, int) {
 }
 
 // MergedThemeByName returns the pickable theme called name with cfg-based
-// retro overrides applied. match-omarchy resolves the live desktop palette; an
-// unknown name gives the default theme.
+// retro overrides applied. match-omarchy resolves the live desktop palette and
+// match-system the light or dark theme the desktop asks for; an unknown name
+// gives the default theme.
 func MergedThemeByName(cfg config.Config, name string) Theme {
 	if isMatchOmarchy(name) {
 		return ApplyDisplayOverrides(omarchyOrFallbackTheme(), cfg)
+	}
+	if isMatchSystem(name) {
+		base, _ := ThemeByName(systemThemeName(cfg))
+		return ApplyDisplayOverrides(base, cfg)
 	}
 	base, _ := ThemeByName(name)
 	return ApplyDisplayOverrides(base, cfg)

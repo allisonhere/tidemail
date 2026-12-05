@@ -6,6 +6,15 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `match-system` theme: follows your desktop's light/dark setting (GNOME
+  Settings → Appearance, or any desktop with `xdg-desktop-portal`) and switches
+  live when you change it, like Ghostty and GTK apps do. Choose the two themes
+  under Settings → Display → Light theme / Dark theme, or with `theme_light` and
+  `theme_dark` in `config.toml` (defaults `catppuccin-latte` and
+  `catppuccin-mocha`). See [Themes](docs/guide.md).
+
 ### Changed
 
 - A mail connection that sat unused while the computer slept is replaced at once instead of being

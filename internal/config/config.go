@@ -19,6 +19,11 @@ import (
 type Config struct {
 	AgentPermissions []string `toml:"agent_permissions"`
 	Theme            string   `toml:"theme"`
+	// ThemeLight and ThemeDark are the themes the "match-system" theme uses
+	// while the desktop (GNOME and other freedesktop portals) prefers a light
+	// or a dark appearance. They are ignored for every other theme.
+	ThemeLight string `toml:"theme_light"`
+	ThemeDark  string `toml:"theme_dark"`
 	// DefaultAccountID is the stable ID of the account a brand-new message is
 	// sent from, and the account focused at startup. Empty means "not chosen":
 	// DefaultAccount then falls back to the first account, which is what
@@ -714,9 +719,18 @@ func DefaultAccountConfig() AccountConfig {
 	}
 }
 
+// DefaultLightTheme and DefaultDarkTheme are the themes "match-system" uses
+// until theme_light and theme_dark are set.
+const (
+	DefaultLightTheme = "catppuccin-latte"
+	DefaultDarkTheme  = "catppuccin-mocha"
+)
+
 func DefaultConfig() Config {
 	return Config{
-		Theme: "catppuccin-mocha",
+		Theme:      "catppuccin-mocha",
+		ThemeLight: DefaultLightTheme,
+		ThemeDark:  DefaultDarkTheme,
 		Display: DisplayConfig{
 			Icons:                   true,
 			ShowPaneHeaders:         true,

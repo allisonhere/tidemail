@@ -54,15 +54,15 @@ func TestCustomThemesAreListedAfterOmarchyByName(t *testing.T) {
 	SetCustomThemes([]themefile.Spec{themeSpec("alpha", "#4fb3d9"), themeSpec("beta", "#e4b675")})
 
 	th, idx := ThemeByName("user/beta")
-	if th.Name != "user/beta" || idx != omarchyIndex+2 {
-		t.Fatalf("user/beta resolved to %q at %d, want index %d", th.Name, idx, omarchyIndex+2)
+	if th.Name != "user/beta" || idx != customThemeBase+1 {
+		t.Fatalf("user/beta resolved to %q at %d, want index %d", th.Name, idx, customThemeBase+1)
 	}
 	pt := PickableThemes()
-	if len(pt) != len(BuiltinThemes)+1+2 || pt[len(pt)-1].Name != "user/beta" || pt[len(pt)-2].Name != "user/alpha" {
-		t.Fatalf("custom themes must follow match-omarchy: tail %q", pt[len(pt)-3:])
+	if len(pt) != len(BuiltinThemes)+2+2 || pt[len(pt)-1].Name != "user/beta" || pt[len(pt)-2].Name != "user/alpha" {
+		t.Fatalf("custom themes must follow the pseudo-themes: tail %q", pt[len(pt)-3:])
 	}
-	if pt[omarchyIndex].Name != ThemeNameMatchOmarchy {
-		t.Fatal("match-omarchy moved")
+	if pt[omarchyIndex].Name != ThemeNameMatchOmarchy || pt[systemIndex].Name != ThemeNameMatchSystem {
+		t.Fatal("a pseudo-theme moved")
 	}
 	if th.Family != "Custom" || th.Variant != "Beta" {
 		t.Fatalf("family/variant %q/%q", th.Family, th.Variant)
@@ -71,7 +71,7 @@ func TestCustomThemesAreListedAfterOmarchyByName(t *testing.T) {
 	// Removing a theme shifts positions but not names.
 	before := canonicalThemeName("user/beta")
 	SetCustomThemes([]themefile.Spec{themeSpec("beta", "#e4b675")})
-	if _, idx := ThemeByName("user/beta"); idx != omarchyIndex+1 {
+	if _, idx := ThemeByName("user/beta"); idx != customThemeBase {
 		t.Fatalf("index after removal %d", idx)
 	}
 	if after := canonicalThemeName("user/beta"); after != before {
@@ -80,7 +80,7 @@ func TestCustomThemesAreListedAfterOmarchyByName(t *testing.T) {
 	if _, idx := ThemeByName("user/alpha"); idx != 0 {
 		t.Fatal("a removed theme must fall back to the default")
 	}
-	if themeKnown("user/alpha") || !themeKnown("user/beta") || !themeKnown(BuiltinThemes[3].Name) || !themeKnown(ThemeNameMatchOmarchy) {
+	if themeKnown("user/alpha") || !themeKnown("user/beta") || !themeKnown(BuiltinThemes[3].Name) || !themeKnown(ThemeNameMatchOmarchy) || !themeKnown(ThemeNameMatchSystem) {
 		t.Fatal("themeKnown disagrees with the registry")
 	}
 }

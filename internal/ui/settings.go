@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/allisonhere/tidemail/internal/ai"
+	"github.com/allisonhere/tidemail/internal/appearance"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/termimage"
 	"github.com/allisonhere/tidemail/internal/update"
@@ -86,6 +87,8 @@ const (
 	sfRetroFg
 	sfRetroAccent
 	sfTheme
+	sfThemeLight
+	sfThemeDark
 	sfConfirmQuit
 	sfShowHeaders
 	sfNotifications
@@ -429,8 +432,12 @@ type Settings struct {
 	// theme whose file is missing or invalid). themeTouched: the user changed
 	// the theme in this screen. An unresolved, untouched theme is left alone on
 	// save, so an unrelated settings change cannot erase the saved name.
-	themeUnresolved  bool
-	themeTouched     bool
+	themeUnresolved bool
+	themeTouched    bool
+	// themeLight and themeDark are the saved theme_light and theme_dark
+	// values, kept as typed until changed here (see systemSlotTheme).
+	themeLight       string
+	themeDark        string
 	retroBgInput     textinput.Model
 	retroFgInput     textinput.Model
 	retroAccentInput textinput.Model
@@ -478,6 +485,8 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		themeName:               cfg.Theme,
 		themeIdx:                themeIdx,
 		themeUnresolved:         !themeKnown(cfg.Theme),
+		themeLight:              cfg.ThemeLight,
+		themeDark:               cfg.ThemeDark,
 		retroBgInput:            mkInput(retroTweak.Bg, "optional #rrggbb", false),
 		retroFgInput:            mkInput(retroTweak.Fg, "optional #rrggbb", false),
 		retroAccentInput:        mkInput(retroTweak.Accent, "optional #rrggbb", false),
@@ -576,6 +585,8 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	if pt := PickableThemes(); s.themeIdx >= 0 && s.themeIdx < len(pt) && (!s.themeUnresolved || s.themeTouched) {
 		cfg.Theme = pt[s.themeIdx].Name
 	}
+	cfg.ThemeLight = s.themeLight
+	cfg.ThemeDark = s.themeDark
 	cfg.Display.Icons = s.icons
 	cfg.Display.ShowPaneHeaders = s.showPaneHeaders
 	cfg.Display.ShowMessageTagsInHeader = s.showMessageTagsInHeader
@@ -859,7 +870,11 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 	case ssDisplay:
 		// Keep this order in lockstep with the ssDisplay case in viewSectionBody:
 		// Appearance, Terminal colors (retro themes), Message list, Reading.
-		fields := []settingsField{sfBackToSections, sfTheme, sfDisplayDensity, sfPaneCorners, sfIcons, sfShowPaneHeaders, sfShowNeedsYou, sfShowWaiting, sfDateFormat, sfFocusLine, sfShadow, sfTransparent, sfSupportReminder, sfTagStyle, sfShowMessageTagsInHeader, sfTagColors, sfMailTags}
+		fields := []settingsField{sfBackToSections, sfTheme}
+		if isMatchSystem(s.themeName) {
+			fields = append(fields, sfThemeLight, sfThemeDark)
+		}
+		fields = append(fields, sfDisplayDensity, sfPaneCorners, sfIcons, sfShowPaneHeaders, sfShowNeedsYou, sfShowWaiting, sfDateFormat, sfFocusLine, sfShadow, sfTransparent, sfSupportReminder, sfTagStyle, sfShowMessageTagsInHeader, sfTagColors, sfMailTags)
 		if config.IsRetroTerminalTheme(s.themeName) {
 			fields = append(fields, sfRetroBg, sfRetroFg, sfRetroAccent)
 		}
@@ -1170,7 +1185,7 @@ func (s Settings) focusedTextInputCursorPosition() int {
 
 func (s Settings) isPickerField() bool {
 	switch s.focusedField {
-	case sfProvider, sfDisplayDensity, sfPaneCorners, sfTagStyle, sfImages, sfTheme, sfDateFormat, sfSpellLang,
+	case sfProvider, sfDisplayDensity, sfPaneCorners, sfTagStyle, sfImages, sfTheme, sfThemeLight, sfThemeDark, sfDateFormat, sfSpellLang,
 		sfOpenAIModel, sfClaudeModel, sfGeminiModel, sfOllamaModel:
 		return true
 	}
@@ -1501,6 +1516,18 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 			s.syncMaskedEchoChars()
 			s.ensureSectionFieldVisible(ssDisplay)
 			s.setFocusedField(sfTheme)
+		case keyMatches(key, keys.Down):
+			s.setFocusedField(s.nextField())
+		case keyMatches(key, keys.Up):
+			s.setFocusedField(s.prevField())
+		}
+
+	case sfThemeLight, sfThemeDark:
+		switch {
+		case keyMatches(key, keys.Left):
+			s.stepSystemSlot(s.focusedField, -1)
+		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) || keyMatches(key, keys.Right):
+			s.stepSystemSlot(s.focusedField, 1)
 		case keyMatches(key, keys.Down):
 			s.setFocusedField(s.nextField())
 		case keyMatches(key, keys.Up):
@@ -2700,8 +2727,28 @@ func (b *settingsFormBuilder) addThemeSelector() {
 		} else {
 			b.addFieldHint(sfTheme, "Omarchy theme not found — using "+config.DefaultConfig().Theme)
 		}
+	case isMatchSystem(name):
+		b.addFieldHint(sfTheme, systemThemeHint())
+		for _, field := range []settingsField{sfThemeLight, sfThemeDark} {
+			b.markAnchor(field)
+			b.addLine(b.s.renderSystemSlotSelector(field, b.width, b.chrome))
+		}
 	}
 	b.addBlank()
+}
+
+// systemThemeHint describes what match-system is following right now.
+func systemThemeHint() string {
+	switch scheme := currentSystemScheme(); scheme {
+	case appearance.Unknown:
+		return "desktop light/dark preference unavailable — using the dark theme"
+	default:
+		mode := "dark"
+		if scheme.PrefersLight() {
+			mode = "light"
+		}
+		return "following the desktop light/dark setting (now " + mode + "); switches live"
+	}
 }
 
 func (b *settingsFormBuilder) addDensitySelector() {
@@ -3376,6 +3423,56 @@ func (s Settings) renderThemeSelector(width int, chrome managerChrome) string {
 	return renderSoftRow("Theme", focused, renderSettingsPicker(pickerW, name, focused, chrome), width, labelW, chrome)
 }
 
+// systemSlotName is the theme a Light or Dark theme row shows.
+func (s Settings) systemSlotName(field settingsField) string {
+	if field == sfThemeLight {
+		return systemSlotTheme(s.themeLight, config.DefaultLightTheme)
+	}
+	return systemSlotTheme(s.themeDark, config.DefaultDarkTheme)
+}
+
+// stepSystemSlot moves the Light or Dark theme row by delta through
+// systemSlotThemes.
+func (s *Settings) stepSystemSlot(field settingsField, delta int) {
+	themes := systemSlotThemes()
+	if len(themes) == 0 {
+		return
+	}
+	current := s.systemSlotName(field)
+	idx := 0
+	for i, t := range themes {
+		if t.Name == current {
+			idx = i
+			break
+		}
+	}
+	next := themes[(idx+delta+len(themes))%len(themes)].Name
+	if field == sfThemeLight {
+		s.themeLight = next
+	} else {
+		s.themeDark = next
+	}
+}
+
+func (s Settings) renderSystemSlotSelector(field settingsField, width int, chrome managerChrome) string {
+	focused := s.focusedField == field
+	label := "Dark theme"
+	if field == sfThemeLight {
+		label = "Light theme"
+	}
+	labelW := formLabelWidth(width)
+	pickerW := max(1, width-labelW-2)
+	return renderSoftRow(label, focused, renderSettingsPicker(pickerW, s.systemSlotName(field), focused, chrome), width, labelW, chrome)
+}
+
+// previewConfig is cfg with the Light and Dark theme rows applied, so a
+// match-system preview shows the themes being picked.
+func (s Settings) previewConfig(cfg config.Config) config.Config {
+	cfg.ThemeLight = s.themeLight
+	cfg.ThemeDark = s.themeDark
+	return cfg
+}
+
 func renderSettingsPicker(width int, value string, focused bool, chrome managerChrome) string {
 	return renderSoftPicker(width, value, focused, chrome)
 }
@@ -3445,6 +3542,10 @@ func (s Settings) fieldHint(field settingsField) string {
 		return "show a single friendly note about supporting TideMail after about a week of use; never repeats"
 	case sfTheme:
 		return "← → step through themes; T opens the picker, grouped by family with search"
+	case sfThemeLight:
+		return "theme match-system uses while the desktop is in light mode"
+	case sfThemeDark:
+		return "theme match-system uses while the desktop is in dark mode"
 	case sfShowPaneHeaders:
 		return "show pane titles and shortcuts above content; when off, both move to the status line"
 	case sfShowMessageTagsInHeader:

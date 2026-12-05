@@ -1170,6 +1170,9 @@ Example configuration:
 
 ```toml
 theme = "catppuccin-mocha"
+# Used only when theme = "match-system": follow the desktop light/dark setting.
+theme_light = "catppuccin-latte"
+theme_dark = "catppuccin-mocha"
 default_account = "8f43c9e644384bd5a25a27ff0d9c2701"
 
 [display]
@@ -1726,6 +1729,27 @@ dark Omarchy themes, applies the palette to both styled UI and terminal-default
 text at startup, and repaints within a couple of seconds when you switch your
 desktop theme — no restart. If Omarchy isn't installed it falls back to
 `catppuccin-mocha`.
+
+`match-system` follows your desktop's light/dark setting, such as GNOME's
+**Settings → Appearance → Style** (Light or Dark), the same setting Ghostty and
+GTK apps follow. It shows one theme while the desktop is light and another while
+it is dark, and switches the moment you change the setting — no restart. With
+`match-system` selected, Settings → Display shows **Light theme** and **Dark
+theme** rows (`←`/`→` to choose, previewed live); in `config.toml` they are
+`theme_light` and `theme_dark`, defaulting to `catppuccin-latte` and
+`catppuccin-mocha`:
+
+```toml
+theme = "match-system"
+theme_light = "rose-pine-dawn"
+theme_dark = "rose-pine-moon"
+```
+
+The setting is read from the freedesktop Settings portal
+(`org.freedesktop.appearance` `color-scheme`) over D-Bus, which GNOME, KDE and
+other desktops running `xdg-desktop-portal` provide. GNOME's Light style (the
+portal's "no preference") counts as light. If no portal answers — for example
+over SSH, or on macOS — `match-system` uses the dark theme.
 
 ### Omarchy Mono
 

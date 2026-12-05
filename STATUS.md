@@ -213,9 +213,15 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   with `✓` `!` `✗`, gives every tag key a gray tone, grays the About and Support
   scenes, and skips per-account colors. User `tag_colors` and non-default IMAP tag
   colors are kept. No schema change.
+- **`match-system` theme**: follows the desktop light/dark preference from the
+  freedesktop Settings portal (`org.freedesktop.appearance` `color-scheme`, as
+  set by GNOME's Appearance style), showing `theme_light` or `theme_dark`
+  (Settings → Display rows once selected). A D-Bus `SettingChanged`
+  subscription (`internal/appearance`) switches it live; no portal means the
+  dark theme.
 - **Custom themes**: TOML palettes in `~/.config/tidemail/themes/<name>.toml`
   load into the theme picker and Settings as `user/<name>` (a "Custom" group
-  after `match-omarchy`). Files are strictly validated (hex colors only, 4 KiB,
+  after `match-omarchy` and `match-system`). Files are strictly validated (hex colors only, 4 KiB,
   256 files, no symlinks or special files), contrast-corrected, rescanned when
   the picker or Settings opens, and a saved theme whose file is missing is kept.
 - **Experimental plugins**: manual and automatic metadata classification,

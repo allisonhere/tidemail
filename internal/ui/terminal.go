@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/allisonhere/tidemail/internal/config"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -55,9 +56,12 @@ func openTTY() (*os.File, error) {
 // in the theme background, so an exact match would make the whole UI see-through.
 func TerminalColorSequences(themeName string, transparent bool) (set string, reset string) {
 	var theme Theme
-	if isMatchOmarchy(themeName) {
+	switch {
+	case isMatchOmarchy(themeName):
 		theme = omarchyOrFallbackTheme()
-	} else {
+	case isMatchSystem(themeName):
+		theme, _ = ThemeByName(systemThemeName(config.DefaultConfig()))
+	default:
 		theme, _ = ThemeByName(themeName)
 	}
 	return themeColorSequences(theme, transparent)
