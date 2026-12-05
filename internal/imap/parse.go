@@ -35,6 +35,8 @@ type bodyAttachment struct {
 	ContentLocation string
 	Inline          bool
 	Data            []byte
+	// Ordinal is the part's position among the message's leaf parts, in order.
+	Ordinal int
 }
 
 func (c *Client) fetchMessages(ctx context.Context, mailboxName string, limit int, since time.Time) ([]db.Message, error) {
@@ -285,18 +287,32 @@ const (
 // message however large the messages are. Everything else FetchByUID fills
 // (the HTML body, attachments, headers) stays empty.
 func (c *Client) FetchSummaries(ctx context.Context, mailboxName string, limit int) ([]db.Message, error) {
+	msgs, _, err := c.FetchSummariesExcept(ctx, mailboxName, limit, nil, 0)
+	return msgs, err
+}
+
+// FetchSummariesExcept is FetchSummaries for a caller that kept what an
+// earlier fetch returned. known lists the UIDs it still holds, stored under
+// the UIDVALIDITY knownValidity: for those only the UID and flags come back,
+// so a refresh that finds nothing new downloads no summaries at all.
+//
+// The mailbox's current UIDVALIDITY is returned too. When it differs from
+// knownValidity the stored UIDs name other messages, so known is ignored and
+// every summary comes back complete.
+func (c *Client) FetchSummariesExcept(ctx context.Context, mailboxName string, limit int, known []uint32, knownValidity uint32) ([]db.Message, uint32, error) {
 	if c.conn == nil {
-		return nil, fmt.Errorf("not connected")
+		return nil, 0, fmt.Errorf("not connected")
 	}
 	defer c.applyDeadline(ctx)()
 
 	selectData, err := c.conn.Select(mailboxName, &imap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {
-		return nil, fmt.Errorf("select %s: %w", mailboxName, err)
+		return nil, 0, fmt.Errorf("select %s: %w", mailboxName, err)
 	}
+	validity := selectData.UIDValidity
 	total := selectData.NumMessages
 	if total == 0 {
-		return nil, nil
+		return nil, validity, nil
 	}
 	start := uint32(1)
 	if limit > 0 && total > uint32(limit) {
@@ -304,7 +320,47 @@ func (c *Client) FetchSummaries(ctx context.Context, mailboxName string, limit i
 	}
 	seqSet := imap.SeqSetNum()
 	seqSet.AddRange(start, total)
-	return c.fetchSummaryNumSet(seqSet)
+	if len(known) == 0 || knownValidity == 0 || knownValidity != validity {
+		msgs, err := c.fetchSummaryNumSet(seqSet)
+		return msgs, validity, err
+	}
+
+	state, err := c.conn.Fetch(seqSet, &imap.FetchOptions{UID: true, Flags: true}).Collect()
+	if err != nil {
+		return nil, validity, fmt.Errorf("fetch state: %w", err)
+	}
+	held := make(map[uint32]bool, len(known))
+	for _, uid := range known {
+		held[uid] = true
+	}
+	var missing []imap.UID
+	for _, msg := range state {
+		if !held[uint32(msg.UID)] {
+			missing = append(missing, msg.UID)
+		}
+	}
+	fresh := make(map[uint32]db.Message, len(missing))
+	if len(missing) > 0 {
+		msgs, err := c.fetchSummaryNumSet(imap.UIDSetNum(missing...))
+		if err != nil {
+			return nil, validity, err
+		}
+		for _, m := range msgs {
+			fresh[m.UID] = m
+		}
+	}
+	out := make([]db.Message, 0, len(state))
+	for _, msg := range state {
+		if held[uint32(msg.UID)] {
+			out = append(out, envelopeMessage(msg))
+			continue
+		}
+		// A message removed between the two commands is just not there any more.
+		if m, ok := fresh[uint32(msg.UID)]; ok {
+			out = append(out, m)
+		}
+	}
+	return out, validity, nil
 }
 
 // summarySections are the two pieces of a message a list fetch asks for in
@@ -497,9 +553,7 @@ func parseIMAPMessage(msg *imapclient.FetchMessageBuffer) (db.Message, error) {
 		}
 		// Distinguish header section from body section
 		if section.Section != nil && section.Section.Specifier == imap.PartSpecifierHeader {
-			m.Headers = sanitizeControl(parseAuthHeaders(raw))
-			m.RawHeaders = sanitizeControl(string(raw[:min(len(raw), maxRawHeaders)]))
-			m.References = sanitizeControl(parseHeaderValue(raw, "References"))
+			applyHeader(&m, raw)
 			continue
 		}
 		applyBody(&m, raw)
@@ -508,10 +562,21 @@ func parseIMAPMessage(msg *imapclient.FetchMessageBuffer) (db.Message, error) {
 	return m, nil
 }
 
+// applyHeader fills what is read from a message's raw header block.
+func applyHeader(m *db.Message, raw []byte) {
+	m.Headers = sanitizeControl(parseAuthHeaders(raw))
+	m.RawHeaders = sanitizeControl(string(raw[:min(len(raw), maxRawHeaders)]))
+	m.References = sanitizeControl(parseHeaderValue(raw, "References"))
+}
+
 // applyBody parses a raw RFC 822 body into m's text, HTML, and attachments,
 // sanitizing the text the same way for every caller.
 func applyBody(m *db.Message, raw []byte) {
 	text, html, atts := parseBody(raw)
+	applyParsedBody(m, text, html, atts)
+}
+
+func applyParsedBody(m *db.Message, text, html string, atts []bodyAttachment) {
 	if text != "" {
 		m.BodyText = sanitizeControl(text)
 	}
@@ -670,6 +735,7 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 		return strings.TrimSpace(string(raw)), "", nil
 	}
 
+	ordinal := -1
 	for {
 		part, err := r.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -680,6 +746,7 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 		if err != nil && !message.IsUnknownCharset(err) {
 			break
 		}
+		ordinal++
 		ct, params, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
 		if ct == "" {
 			ct = "text/plain"
@@ -699,6 +766,7 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 				ContentLocation: normalizeContentLocation(part.Header.Get("Content-Location")),
 				Inline:          disposition == "inline" || (contentID != "" && disposition != "attachment"),
 				Data:            data,
+				Ordinal:         ordinal,
 			})
 		}
 		switch {

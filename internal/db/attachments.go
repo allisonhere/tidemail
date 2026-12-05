@@ -29,6 +29,10 @@ type Attachment struct {
 	Inline bool
 	Data   []byte
 	Size   int64
+	// Part is the IMAP part number ("2", "1.3") of an attachment whose Data
+	// was left on the server by a fetch for reading; Size is then the size the
+	// server reports. Empty when Data is the whole attachment. Never stored.
+	Part string
 }
 
 func (db *DB) SaveAttachment(msgID int64, a Attachment) (int64, error) {

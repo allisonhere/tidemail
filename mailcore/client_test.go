@@ -67,6 +67,13 @@ func startCountedIMAP(t *testing.T) (Account, *atomic.Int32) {
 // seed appends a message to mailbox over a separate connection and returns its UID.
 func seed(t *testing.T, account Account, mailbox, subject, body string, seen bool) uint32 {
 	t.Helper()
+	raw := fmt.Sprintf("From: Alice <alice@example.test>\r\nTo: bob@example.test\r\nSubject: %s\r\nMessage-ID: <%s@example.test>\r\nDate: Mon, 02 Jan 2006 15:04:05 +0000\r\n\r\n%s", subject, strings.ReplaceAll(subject, " ", "-"), body)
+	return seedRaw(t, account, mailbox, raw, seen)
+}
+
+// seedRaw appends the message raw, headers and all, and returns its UID.
+func seedRaw(t *testing.T, account Account, mailbox, raw string, seen bool) uint32 {
+	t.Helper()
 	conn, err := net.Dial("tcp", net.JoinHostPort(account.IMAPHost, strconv.Itoa(account.IMAPPort)))
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +84,6 @@ func seed(t *testing.T, account Account, mailbox, subject, body string, seen boo
 	if err := c.Login(testUser, testPass).Wait(); err != nil {
 		t.Fatal(err)
 	}
-	raw := fmt.Sprintf("From: Alice <alice@example.test>\r\nTo: bob@example.test\r\nSubject: %s\r\nMessage-ID: <%s@example.test>\r\nDate: Mon, 02 Jan 2006 15:04:05 +0000\r\n\r\n%s", subject, strings.ReplaceAll(subject, " ", "-"), body)
 	var flags []imapgo.Flag
 	if seen {
 		flags = append(flags, imapgo.FlagSeen)
