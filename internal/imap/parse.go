@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/emersion/go-imap/v2"
@@ -269,12 +270,13 @@ func (c *Client) fetchNumSet(numSet imap.NumSet) ([]db.Message, error) {
 
 // summaryTextBytes is how much of a message's body a list fetch downloads to
 // build a preview: enough for the opening of the text in nearly every message.
-// summaryDeepTextBytes is the larger slice asked for only when the first held
-// no readable text, which is an HTML-only message whose stylesheet comes
-// before any words.
+// summaryDeepTextBytes is the larger slice asked for only when the first did
+// not hold a preview's worth (summaryPreviewRunes) of readable text, which is
+// an HTML-only message that opens with its title and stylesheet.
 const (
 	summaryTextBytes     = 4 << 10
 	summaryDeepTextBytes = 48 << 10
+	summaryPreviewRunes  = 200
 )
 
 // FetchSummaries returns the newest limit messages of a mailbox for a list
@@ -333,12 +335,19 @@ func sectionBytes(msg *imapclient.FetchMessageBuffer, specifier imap.PartSpecifi
 	return nil
 }
 
-// summaryPreview is the preview text of a message fetched with summarySections.
-func summaryPreview(msg *imapclient.FetchMessageBuffer) (preview string, bodyBytes int) {
+// summaryPreview is the preview text of a message fetched with
+// summarySections(size), and whether a larger slice could improve on it: this
+// one was cut, and held no text or only a few words taken from HTML. Plain
+// text is taken as it comes, however short, because a larger slice would only
+// return the same part again.
+func summaryPreview(msg *imapclient.FetchMessageBuffer, size int64) (preview string, thin bool) {
 	body := sectionBytes(msg, imap.PartSpecifierText)
-	text := previewText(sectionBytes(msg, imap.PartSpecifierHeader), body)
+	text, fromHTML := previewText(sectionBytes(msg, imap.PartSpecifierHeader), body)
 	// The cut can land inside a character; drop the broken tail.
-	return strings.ToValidUTF8(sanitizeControl(text), ""), len(body)
+	preview = strings.ToValidUTF8(sanitizeControl(text), "")
+	cut := int64(len(body)) >= size
+	thin = cut && (preview == "" || fromHTML && utf8.RuneCountInString(preview) < summaryPreviewRunes)
+	return preview, thin
 }
 
 // fetchSummaryNumSet fetches a set of messages the way FetchSummaries
@@ -359,9 +368,9 @@ func (c *Client) fetchSummaryNumSet(numSet imap.NumSet) ([]db.Message, error) {
 	var deep []imap.UID
 	for _, msg := range msgs {
 		m := envelopeMessage(msg)
-		var bodyBytes int
-		m.BodyText, bodyBytes = summaryPreview(msg)
-		if m.BodyText == "" && bodyBytes >= summaryTextBytes {
+		var thin bool
+		m.BodyText, thin = summaryPreview(msg, summaryTextBytes)
+		if thin {
 			deep = append(deep, msg.UID)
 		}
 		results = append(results, m)
@@ -381,10 +390,10 @@ func (c *Client) fetchSummaryNumSet(numSet imap.NumSet) ([]db.Message, error) {
 	}
 	previews := make(map[uint32]string, len(more))
 	for _, msg := range more {
-		previews[uint32(msg.UID)], _ = summaryPreview(msg)
+		previews[uint32(msg.UID)], _ = summaryPreview(msg, summaryDeepTextBytes)
 	}
 	for i := range results {
-		if preview := previews[results[i].UID]; preview != "" {
+		if preview := previews[results[i].UID]; len(preview) > len(results[i].BodyText) {
 			results[i].BodyText = preview
 		}
 	}
@@ -392,22 +401,23 @@ func (c *Client) fetchSummaryNumSet(numSet imap.NumSet) ([]db.Message, error) {
 }
 
 // previewText returns the opening text of a message from the header fields
-// that describe its body and the first bytes of that body. The body is cut at
+// that describe its body and the first bytes of that body, and whether that
+// text was taken from HTML for want of a plain-text part. The body is cut at
 // an arbitrary byte, usually inside a part, so unlike parseBody this keeps
 // whatever a part held before the cut.
-func previewText(header, body []byte) string {
+func previewText(header, body []byte) (text string, fromHTML bool) {
 	if len(body) == 0 {
-		return ""
+		return "", false
 	}
 	// Servers send the blank line that ends the header with the fields; make
 	// sure of it, or the body would be read as more header.
 	head := slices.Concat(bytes.TrimRight(header, "\r\n"), []byte("\r\n\r\n"))
 	r, err := mail.CreateReader(io.MultiReader(bytes.NewReader(head), bytes.NewReader(body)))
 	if err != nil {
-		return strings.TrimSpace(string(body))
+		return strings.TrimSpace(string(body)), false
 	}
 
-	var fromHTML string
+	var html string
 	for {
 		part, err := r.NextPart()
 		// An unknown charset still yields a usable part. Anything else ends
@@ -425,17 +435,17 @@ func previewText(header, body []byte) string {
 		data, _ := io.ReadAll(part.Body) // a part the cut ends keeps what arrived
 		if ct == "text/plain" {
 			if text := strings.TrimSpace(string(data)); text != "" {
-				return text
+				return text, false
 			}
 			continue
 		}
-		if fromHTML == "" {
+		if html == "" {
 			if stripped := stripHTML(string(data)); meaningfulBodyText(stripped) {
-				fromHTML = stripped
+				html = stripped
 			}
 		}
 	}
-	return fromHTML
+	return html, html != ""
 }
 
 // envelopeMessage fills a message from everything in a fetch response except

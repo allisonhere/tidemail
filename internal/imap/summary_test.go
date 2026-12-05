@@ -86,7 +86,7 @@ func TestPreviewTextReadsTheOpeningOfACutBody(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := previewText([]byte(tc.header), []byte(tc.body))
+			got, _ := previewText([]byte(tc.header), []byte(tc.body))
 			if tc.want == "" {
 				if got != "" {
 					t.Fatalf("preview = %q, want none", got)
@@ -190,7 +190,11 @@ func TestFetchSummariesReadsFurtherWhenTheOpeningHasNoWords(t *testing.T) {
 	styled := "Subject: styled\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><style>" +
 		strings.Repeat("td.cell { padding: 0; margin: 0 }\r\n", 300) +
 		"</style></head><body><p>Your order has shipped</p></body></html>"
-	for _, raw := range []string{plain, styled} {
+	// The first slice of this one holds a word, but only the page title.
+	titled := "Subject: titled\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><title>UPS</title><style>" +
+		strings.Repeat("td.cell { padding: 0; margin: 0 }\r\n", 300) +
+		"</style></head><body><p>Your package is on the way and arrives Tuesday.</p></body></html>"
+	for _, raw := range []string{plain, styled, titled} {
 		if err := client.AppendWithFlags(ctx, "INBOX", []byte(raw), time.Now()); err != nil {
 			t.Fatal(err)
 		}
@@ -210,11 +214,42 @@ func TestFetchSummariesReadsFurtherWhenTheOpeningHasNoWords(t *testing.T) {
 	if previews["styled"] != "Your order has shipped" {
 		t.Errorf("styled preview = %q, want the words after the stylesheet", previews["styled"])
 	}
+	if !strings.Contains(previews["titled"], "Your package is on the way") {
+		t.Errorf("titled preview = %q, want the words after the title and stylesheet", previews["titled"])
+	}
 
 	log.mu.Lock()
 	defer log.mu.Unlock()
 	if len(log.sections) != 2 {
 		t.Fatalf("want the page and one deeper read, got %d FETCHes", len(log.sections))
+	}
+}
+
+// A short plain-text part is the whole of what the sender wrote there. Reading
+// further would fetch the HTML after it and return the same text.
+func TestFetchSummariesTakesShortPlainTextAsItIs(t *testing.T) {
+	client, log := summaryTestClient(t)
+	ctx := context.Background()
+
+	raw := "Subject: stub\r\nContent-Type: multipart/alternative; boundary=b1\r\n\r\n" +
+		"--b1\r\nContent-Type: text/plain\r\n\r\nOpen this message in an app that shows HTML.\r\n" +
+		"--b1\r\nContent-Type: text/html\r\n\r\n<html><body>" + strings.Repeat("<p>A long newsletter paragraph.</p>\r\n", 300) +
+		"</body></html>\r\n--b1--\r\n"
+	if err := client.AppendWithFlags(ctx, "INBOX", []byte(raw), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	msgs, err := client.FetchSummaries(ctx, "INBOX", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 1 || msgs[0].BodyText != "Open this message in an app that shows HTML." {
+		t.Fatalf("summaries = %+v", msgs)
+	}
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	if len(log.sections) != 1 {
+		t.Fatalf("a short plain-text part needs no deeper read, got %d FETCHes", len(log.sections))
 	}
 }
 
