@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/emersion/go-imap/v2"
@@ -134,6 +135,16 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 // The mailbox must already be selected by the caller's connection or this
 // selects it read-only itself.
 func (c *Client) FetchOlderThan(ctx context.Context, mailboxName string, beforeUID uint32, limit int) ([]db.Message, error) {
+	return c.fetchOlder(ctx, mailboxName, beforeUID, limit, c.fetchNumSet)
+}
+
+// FetchOlderSummaries is FetchOlderThan for a list view: it pages back the same
+// way but downloads what FetchSummaries does, not the bodies.
+func (c *Client) FetchOlderSummaries(ctx context.Context, mailboxName string, beforeUID uint32, limit int) ([]db.Message, error) {
+	return c.fetchOlder(ctx, mailboxName, beforeUID, limit, c.fetchSummaryNumSet)
+}
+
+func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID uint32, limit int, fetch func(imap.NumSet) ([]db.Message, error)) ([]db.Message, error) {
 	if c.conn == nil {
 		return nil, fmt.Errorf("not connected")
 	}
@@ -164,7 +175,7 @@ func (c *Client) FetchOlderThan(ctx context.Context, mailboxName string, beforeU
 	if len(uids) > limit {
 		uids = uids[len(uids)-limit:]
 	}
-	return c.fetchNumSet(imap.UIDSetNum(uids...))
+	return fetch(imap.UIDSetNum(uids...))
 }
 
 // FetchByUID fetches one message for a detail view without downloading a
@@ -257,7 +268,189 @@ func (c *Client) fetchNumSet(numSet imap.NumSet) ([]db.Message, error) {
 	return results, nil
 }
 
-func parseIMAPMessage(msg *imapclient.FetchMessageBuffer) (db.Message, error) {
+// summaryTextBytes is how much of a message's body a list fetch downloads to
+// build a preview: enough for the opening of the text in nearly every message.
+// summaryDeepTextBytes is the larger slice asked for only when the first did
+// not hold a preview's worth (summaryPreviewRunes) of readable text, which is
+// an HTML-only message that opens with its title and stylesheet.
+const (
+	summaryTextBytes     = 4 << 10
+	summaryDeepTextBytes = 48 << 10
+	summaryPreviewRunes  = 200
+)
+
+// FetchSummaries returns the newest limit messages of a mailbox for a list
+// view: envelope, flags, date, and the opening of the text in BodyText. Bodies
+// and attachments are not downloaded, so a page costs a few kilobytes a
+// message however large the messages are. Everything else FetchByUID fills
+// (the HTML body, attachments, headers) stays empty.
+func (c *Client) FetchSummaries(ctx context.Context, mailboxName string, limit int) ([]db.Message, error) {
+	if c.conn == nil {
+		return nil, fmt.Errorf("not connected")
+	}
+	defer c.applyDeadline(ctx)()
+
+	selectData, err := c.conn.Select(mailboxName, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("select %s: %w", mailboxName, err)
+	}
+	total := selectData.NumMessages
+	if total == 0 {
+		return nil, nil
+	}
+	start := uint32(1)
+	if limit > 0 && total > uint32(limit) {
+		start = total - uint32(limit) + 1
+	}
+	seqSet := imap.SeqSetNum()
+	seqSet.AddRange(start, total)
+	return c.fetchSummaryNumSet(seqSet)
+}
+
+// summarySections are the two pieces of a message a list fetch asks for in
+// place of the whole of it: the header fields that say how the body is
+// encoded, and the first size bytes of the body.
+func summarySections(size int64) []*imap.FetchItemBodySection {
+	return []*imap.FetchItemBodySection{
+		{
+			Specifier:    imap.PartSpecifierHeader,
+			HeaderFields: []string{"Content-Type", "Content-Transfer-Encoding"},
+			Peek:         true,
+		},
+		{
+			Specifier: imap.PartSpecifierText,
+			Partial:   &imap.SectionPartial{Offset: 0, Size: size},
+			Peek:      true,
+		},
+	}
+}
+
+// sectionBytes returns the fetched body section with the given specifier.
+func sectionBytes(msg *imapclient.FetchMessageBuffer, specifier imap.PartSpecifier) []byte {
+	for _, section := range msg.BodySection {
+		if section.Section != nil && section.Section.Specifier == specifier {
+			return section.Bytes
+		}
+	}
+	return nil
+}
+
+// summaryPreview is the preview text of a message fetched with
+// summarySections(size), and whether a larger slice could improve on it: this
+// one was cut, and held no text or only a few words taken from HTML. Plain
+// text is taken as it comes, however short, because a larger slice would only
+// return the same part again.
+func summaryPreview(msg *imapclient.FetchMessageBuffer, size int64) (preview string, thin bool) {
+	body := sectionBytes(msg, imap.PartSpecifierText)
+	text, fromHTML := previewText(sectionBytes(msg, imap.PartSpecifierHeader), body)
+	// The cut can land inside a character; drop the broken tail.
+	preview = strings.ToValidUTF8(sanitizeControl(text), "")
+	cut := int64(len(body)) >= size
+	thin = cut && (preview == "" || fromHTML && utf8.RuneCountInString(preview) < summaryPreviewRunes)
+	return preview, thin
+}
+
+// fetchSummaryNumSet fetches a set of messages the way FetchSummaries
+// describes.
+func (c *Client) fetchSummaryNumSet(numSet imap.NumSet) ([]db.Message, error) {
+	msgs, err := c.conn.Fetch(numSet, &imap.FetchOptions{
+		UID:          true,
+		Flags:        true,
+		Envelope:     true,
+		InternalDate: true,
+		BodySection:  summarySections(summaryTextBytes),
+	}).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("fetch: %w", err)
+	}
+
+	results := make([]db.Message, 0, len(msgs))
+	var deep []imap.UID
+	for _, msg := range msgs {
+		m := envelopeMessage(msg)
+		var thin bool
+		m.BodyText, thin = summaryPreview(msg, summaryTextBytes)
+		if thin {
+			deep = append(deep, msg.UID)
+		}
+		results = append(results, m)
+	}
+	if len(deep) == 0 {
+		return results, nil
+	}
+
+	// The list is complete without these previews, so failing to get them does
+	// not fail the fetch.
+	more, err := c.conn.Fetch(imap.UIDSetNum(deep...), &imap.FetchOptions{
+		UID:         true,
+		BodySection: summarySections(summaryDeepTextBytes),
+	}).Collect()
+	if err != nil {
+		return results, nil
+	}
+	previews := make(map[uint32]string, len(more))
+	for _, msg := range more {
+		previews[uint32(msg.UID)], _ = summaryPreview(msg, summaryDeepTextBytes)
+	}
+	for i := range results {
+		if preview := previews[results[i].UID]; len(preview) > len(results[i].BodyText) {
+			results[i].BodyText = preview
+		}
+	}
+	return results, nil
+}
+
+// previewText returns the opening text of a message from the header fields
+// that describe its body and the first bytes of that body, and whether that
+// text was taken from HTML for want of a plain-text part. The body is cut at
+// an arbitrary byte, usually inside a part, so unlike parseBody this keeps
+// whatever a part held before the cut.
+func previewText(header, body []byte) (text string, fromHTML bool) {
+	if len(body) == 0 {
+		return "", false
+	}
+	// Servers send the blank line that ends the header with the fields; make
+	// sure of it, or the body would be read as more header.
+	head := slices.Concat(bytes.TrimRight(header, "\r\n"), []byte("\r\n\r\n"))
+	r, err := mail.CreateReader(io.MultiReader(bytes.NewReader(head), bytes.NewReader(body)))
+	if err != nil {
+		return strings.TrimSpace(string(body)), false
+	}
+
+	var html string
+	for {
+		part, err := r.NextPart()
+		// An unknown charset still yields a usable part. Anything else ends
+		// the walk: the end of the message, or the cut.
+		if err != nil && !message.IsUnknownCharset(err) {
+			break
+		}
+		ct, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		if ct == "" {
+			ct = "text/plain"
+		}
+		if (ct != "text/plain" && ct != "text/html") || contentDisposition(part) == "attachment" {
+			continue
+		}
+		data, _ := io.ReadAll(part.Body) // a part the cut ends keeps what arrived
+		if ct == "text/plain" {
+			if text := strings.TrimSpace(string(data)); text != "" {
+				return text, false
+			}
+			continue
+		}
+		if html == "" {
+			if stripped := stripHTML(string(data)); meaningfulBodyText(stripped) {
+				html = stripped
+			}
+		}
+	}
+	return html, html != ""
+}
+
+// envelopeMessage fills a message from everything in a fetch response except
+// the body sections: UID, flags, envelope and date.
+func envelopeMessage(msg *imapclient.FetchMessageBuffer) db.Message {
 	m := db.Message{
 		UID: uint32(msg.UID),
 	}
@@ -291,6 +484,11 @@ func parseIMAPMessage(msg *imapclient.FetchMessageBuffer) (db.Message, error) {
 	if m.Date.IsZero() && !msg.InternalDate.IsZero() {
 		m.Date = msg.InternalDate
 	}
+	return m
+}
+
+func parseIMAPMessage(msg *imapclient.FetchMessageBuffer) (db.Message, error) {
+	m := envelopeMessage(msg)
 
 	for _, section := range msg.BodySection {
 		raw := section.Bytes
@@ -725,17 +923,23 @@ func meaningfulBodyText(s string) bool {
 	return contentWords > 0
 }
 
-// SearchText finds messages in mailboxName whose headers or body contain text, newest first, and
-// fetches at most limit of them. The server does the matching (IMAP TEXT search), so it covers the
-// whole mailbox and not only what the client has already downloaded.
-func (c *Client) SearchText(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, error) {
-	messages, _, err := c.SearchTextWithValidity(ctx, mailboxName, text, limit)
+// SearchTextWithValidity finds messages in mailboxName whose headers or body contain text, newest
+// first, and fetches at most limit of them. The server does the matching (IMAP TEXT search), so it
+// covers the whole mailbox and not only what the client has already downloaded. It also returns
+// the UID epoch of the fetched messages so callers can verify the epoch before storing results in
+// a local cache.
+func (c *Client) SearchTextWithValidity(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, uint32, error) {
+	return c.searchText(ctx, mailboxName, text, limit, c.fetchNumSet)
+}
+
+// SearchTextSummaries is SearchTextWithValidity for a list view: the matches come back as
+// FetchSummaries returns them, without their bodies.
+func (c *Client) SearchTextSummaries(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, error) {
+	messages, _, err := c.searchText(ctx, mailboxName, text, limit, c.fetchSummaryNumSet)
 	return messages, err
 }
 
-// SearchTextWithValidity also returns the UID epoch of the fetched messages so
-// callers can verify the epoch before storing results in a local cache.
-func (c *Client) SearchTextWithValidity(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, uint32, error) {
+func (c *Client) searchText(ctx context.Context, mailboxName string, text string, limit int, fetch func(imap.NumSet) ([]db.Message, error)) ([]db.Message, uint32, error) {
 	if c.conn == nil {
 		return nil, 0, fmt.Errorf("not connected")
 	}
@@ -772,7 +976,7 @@ func (c *Client) SearchTextWithValidity(ctx context.Context, mailboxName string,
 		return nil, 0, fmt.Errorf("uid search returned a zero UID")
 	}
 	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
-	messages, err := c.fetchNumSet(imap.UIDSetNum(uids[:min(len(uids), limit)]...))
+	messages, err := fetch(imap.UIDSetNum(uids[:min(len(uids), limit)]...))
 	sort.Slice(messages, func(i, j int) bool { return messages[i].UID > messages[j].UID })
 	return messages, validity, err
 }

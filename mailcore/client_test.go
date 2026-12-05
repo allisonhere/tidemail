@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,14 @@ const (
 // Account pointing at it.
 func startIMAP(t *testing.T) Account {
 	t.Helper()
+	account, _ := startCountedIMAP(t)
+	return account
+}
+
+// startCountedIMAP is startIMAP that also reports how many connections the server has accepted.
+func startCountedIMAP(t *testing.T) (Account, *atomic.Int32) {
+	t.Helper()
+	var connections atomic.Int32
 	mem := imapmemserver.New()
 	user := imapmemserver.NewUser(testUser, testPass)
 	mem.AddUser(user)
@@ -36,6 +45,7 @@ func startIMAP(t *testing.T) Account {
 	}
 	srv := imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			connections.Add(1)
 			return mem.NewSession(), nil, nil
 		},
 		InsecureAuth: true,
@@ -51,7 +61,7 @@ func startIMAP(t *testing.T) Account {
 		IMAPPort: ln.Addr().(*net.TCPAddr).Port,
 		User:     testUser,
 		Password: testPass,
-	}
+	}, &connections
 }
 
 // seed appends a message to mailbox over a separate connection and returns its UID.

@@ -70,6 +70,10 @@ type Attachment struct {
 }
 
 // Message contains the fields currently used by Android's inbox and reader.
+//
+// The list fetches (FetchMailbox, FetchOlderMailbox, SearchMailbox and their INBOX forms) download only
+// what a list row shows: there BodyText is the opening of the text, enough for a preview, and BodyHTML,
+// Attachments and Headers are empty. FetchMessageFrom returns the whole message.
 type Message struct {
 	UID         uint32
 	From        string
@@ -84,7 +88,7 @@ type Message struct {
 	Starred     bool
 	MessageID   string
 	// Headers is the message's full header block as the server sent it (the Received trail, authentication results
-	// and the rest), for a "show original headers" view. Only filled when a single message is fetched.
+	// and the rest), for a "show original headers" view.
 	Headers string
 }
 
@@ -147,10 +151,10 @@ func (c *Client) FetchInbox(ctx context.Context, limit int) ([]Message, error) {
 	return c.FetchMailbox(ctx, "INBOX", limit)
 }
 
-// FetchMailbox returns the newest messages of any mailbox. Keep limit modest for folders such
-// as Sent, where large attachments make big pages slow (see MessagesPerFolderFirstSync).
+// FetchMailbox returns the newest messages of any mailbox for a list (see Message). Bodies and
+// attachments are not downloaded, so a page is small however large its messages are.
 func (c *Client) FetchMailbox(ctx context.Context, mailbox string, limit int) ([]Message, error) {
-	messages, err := c.inner.FetchMessages(ctx, mailbox, limit)
+	messages, err := c.inner.FetchSummaries(ctx, mailbox, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +174,7 @@ func (c *Client) FetchOlderInbox(ctx context.Context, beforeUID uint32, limit in
 
 // FetchOlderMailbox is FetchOlderInbox for any mailbox.
 func (c *Client) FetchOlderMailbox(ctx context.Context, mailbox string, beforeUID uint32, limit int) ([]Message, error) {
-	messages, err := c.inner.FetchOlderThan(ctx, mailbox, beforeUID, limit)
+	messages, err := c.inner.FetchOlderSummaries(ctx, mailbox, beforeUID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -182,9 +186,9 @@ func (c *Client) FetchOlderMailbox(ctx context.Context, mailbox string, beforeUI
 }
 
 // SearchMailbox asks the server to find messages containing text (headers or body) in a mailbox
-// and returns up to limit of them, newest first.
+// and returns up to limit of them for a list (see Message), newest first.
 func (c *Client) SearchMailbox(ctx context.Context, mailbox string, text string, limit int) ([]Message, error) {
-	messages, err := c.inner.SearchText(ctx, mailbox, text, limit)
+	messages, err := c.inner.SearchTextSummaries(ctx, mailbox, text, limit)
 	if err != nil {
 		return nil, err
 	}

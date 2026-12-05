@@ -351,3 +351,49 @@ func TestSessionPoolReapsIdleConnections(t *testing.T) {
 		t.Fatalf("expected redial after idle reap, got %d dials", got)
 	}
 }
+
+// After a suspend the reaper has not run, and the idle connection is one the
+// network has forgotten: it must be replaced, not probed.
+func TestSessionPoolReplacesAnIdleConnectionWithoutProbingIt(t *testing.T) {
+	p, dials := newTestPool()
+	acfg := config.AccountConfig{Name: "Acct", IMAPHost: "imap.x", User: "a@x"}
+	if err := p.Do(context.Background(), acfg, func(c *Client) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	p.entry(acfg).lastUsed = time.Now().Add(-sessionIdleTimeout - time.Second)
+	p.validate = func(ctx context.Context, c *Client) error {
+		t.Error("an idle connection was probed")
+		return nil
+	}
+	if err := p.Do(context.Background(), acfg, func(c *Client) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := dials.Load(); got != 2 {
+		t.Fatalf("expected a redial for the idle connection, got %d dials", got)
+	}
+}
+
+// A probe that gets no answer must leave the operation time to reconnect, even
+// when the operation itself has no deadline.
+func TestSessionPoolBoundsTheLivenessProbe(t *testing.T) {
+	p, dials := newTestPool()
+	acfg := config.AccountConfig{Name: "Acct", IMAPHost: "imap.x", User: "a@x"}
+	if err := p.Do(context.Background(), acfg, func(c *Client) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	p.validate = func(ctx context.Context, c *Client) error {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > sessionProbeTimeout {
+			t.Errorf("probe deadline = %v (set %v), want within %v", deadline, ok, sessionProbeTimeout)
+		}
+		return context.DeadlineExceeded
+	}
+	if err := p.Do(context.Background(), acfg, func(c *Client) error { return nil }); err != nil {
+		t.Fatalf("the operation should run on a new connection, got %v", err)
+	}
+	if got := dials.Load(); got != 2 {
+		t.Fatalf("expected a redial after the probe timed out, got %d dials", got)
+	}
+}
