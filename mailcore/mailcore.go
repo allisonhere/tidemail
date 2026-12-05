@@ -67,6 +67,9 @@ type Attachment struct {
 	Inline      bool
 	Size        int64
 	Data        []byte
+	// Part is set when FetchReadableMessage left the attachment on the server: Data is then empty, Size is
+	// the server's figure, and FetchAttachment downloads it.
+	Part string
 }
 
 // Message contains the fields currently used by Android's inbox and reader.
@@ -97,7 +100,7 @@ func projectMessage(m db.Message) Message {
 	for i, a := range m.AttachmentData {
 		atts[i] = Attachment{
 			Filename: a.Filename, ContentType: a.ContentType, ContentID: a.ContentID,
-			Inline: a.Inline, Size: a.Size, Data: a.Data,
+			Inline: a.Inline, Size: a.Size, Data: a.Data, Part: a.Part,
 		}
 	}
 	return Message{
@@ -165,6 +168,25 @@ func (c *Client) FetchMailbox(ctx context.Context, mailbox string, limit int) ([
 	return out, nil
 }
 
+// RefreshMailbox is FetchMailbox for a caller that keeps what it was given before. known lists the UIDs it
+// still holds and knownEpoch the UIDVALIDITY they were stored under: for those messages only UID, Read and
+// Starred are filled, and nothing but new mail is downloaded.
+//
+// The mailbox's current UIDVALIDITY is returned as well. When it differs from knownEpoch (zero for a caller
+// that has not stored one yet) the server has renumbered the mailbox: every message then comes back complete,
+// and everything the caller stored for the mailbox under the old UIDs must be dropped.
+func (c *Client) RefreshMailbox(ctx context.Context, mailbox string, limit int, known []uint32, knownEpoch uint32) ([]Message, uint32, error) {
+	messages, epoch, err := c.inner.FetchSummariesExcept(ctx, mailbox, limit, known, knownEpoch)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Message, 0, len(messages))
+	for _, message := range messages {
+		out = append(out, projectMessage(message))
+	}
+	return out, epoch, nil
+}
+
 // FetchOlderInbox returns the next page of INBOX messages with UIDs below
 // beforeUID. UIDs can be sparse, so callers should use the oldest UID from
 // their current page as the cursor rather than subtracting the page size.
@@ -211,6 +233,30 @@ func (c *Client) FetchMessageFrom(ctx context.Context, mailbox string, uid uint3
 		return Message{}, err
 	}
 	return projectMessage(message), nil
+}
+
+// FetchReadableMessage fetches one message for reading. A small message comes back whole, as FetchMessageFrom
+// returns it. Of a large one only what a reader shows is downloaded (the text, the HTML and its inline images):
+// the other attachments are listed with Part set and no Data, for FetchAttachment to download when one is
+// opened.
+//
+// It can fail on a server whose description of a message cannot be read (iCloud is one), and that failure
+// ends the connection: fall back to FetchMessageFrom on another one.
+func (c *Client) FetchReadableMessage(ctx context.Context, mailbox string, uid uint32) (Message, error) {
+	message, err := c.inner.FetchReadable(ctx, mailbox, uid)
+	if err != nil {
+		return Message{}, err
+	}
+	return projectMessage(message), nil
+}
+
+// ErrMessageStructure is what FetchReadableMessage's error wraps when the server's description of the
+// message could not be read.
+var ErrMessageStructure = imap.ErrStructure
+
+// FetchAttachment downloads an attachment that FetchReadableMessage left on the server, by its Part.
+func (c *Client) FetchAttachment(ctx context.Context, mailbox string, uid uint32, part string) ([]byte, error) {
+	return c.inner.FetchAttachment(ctx, mailbox, uid, part)
 }
 
 func (c *Client) SetRead(ctx context.Context, uid uint32, read bool) error {

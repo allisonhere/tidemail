@@ -61,8 +61,11 @@ The separate, private `tidemail-android` repository builds a gomobile AAR from i
 bridge. That bridge imports `mailcore` from a pinned TideMail revision; it does
 not import `internal/*` or ship Android app code in this repository. For a phone's
 network, `mailcore`'s list fetches download only what a list row shows (envelope,
-flags and the opening of the text, never bodies or attachments), and `mailcore.Pool`
-keeps one signed-in connection per account for the bridge to reuse.
+flags and the opening of the text, never bodies or attachments), `RefreshMailbox`
+downloads nothing for mail the caller already holds, `FetchReadableMessage` leaves
+the attachments of a large message on the server until `FetchAttachment` asks for
+one, and `mailcore.Pool` keeps one signed-in connection per account for the bridge
+to reuse.
 
 ### Rendering a message
 
