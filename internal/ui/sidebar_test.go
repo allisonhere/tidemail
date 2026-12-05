@@ -183,3 +183,51 @@ func TestSidebarKeepsSelectableChildrenOfGenericNoselectParents(t *testing.T) {
 		t.Fatalf("selectable children must remain accessible: %v", visible)
 	}
 }
+
+func TestSidebarPinsTopLevelInboxNotNestedInboxFolders(t *testing.T) {
+	for _, delim := range []string{".", "/"} {
+		t.Run(delim, func(t *testing.T) {
+			var mailboxes []db.Mailbox
+			for i, segs := range [][]string{
+				{"INBOX"},
+				{"Archive"},
+				{"Archive", "Work"},
+				{"Archive", "Work", "AAA"},
+				{"Archive", "Work", "AAA", "Inbox"},
+				{"Archive", "Work", "ZZZ"},
+				{"Archive", "Work", "ZZZ", "Inbox"},
+			} {
+				mailboxes = append(mailboxes, db.Mailbox{ID: int64(i + 1), AccountID: 10, Name: strings.Join(segs, delim), Delimiter: delim})
+			}
+			rows := buildSidebarRows([]db.Account{{ID: 10}}, mailboxes, nil, nil)
+			seen := map[int64]int{}
+			pinned := int64(0)
+			afterAccount := false
+			personalCount := -1
+			for _, row := range rows {
+				switch row.kind {
+				case rowKindAccount:
+					afterAccount = true
+				case rowKindPersonalFolderHeader:
+					personalCount = row.count
+				case rowKindMailbox:
+					if afterAccount && pinned == 0 {
+						pinned = row.mailboxID
+					}
+					seen[row.mailboxID]++
+				}
+			}
+			if pinned != 1 {
+				t.Errorf("pinned inbox row is mailbox %d, want 1 (INBOX)", pinned)
+			}
+			for _, mb := range mailboxes {
+				if seen[mb.ID] != 1 {
+					t.Errorf("mailbox %q appears %d times, want 1", mb.Name, seen[mb.ID])
+				}
+			}
+			if personalCount != 6 {
+				t.Errorf("Labels section contains %d folders, want 6", personalCount)
+			}
+		})
+	}
+}

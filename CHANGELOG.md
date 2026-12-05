@@ -21,6 +21,13 @@ All notable changes to TideMail are documented in this file.
   tested first, and testing a kept connection gives up after five seconds. An action no longer
   spends its time limit waiting on a connection the network has dropped.
 
+### Fixed
+
+- The Inbox pinned under each account in the sidebar is always the account's real Inbox. A folder
+  deeper in the tree that is named `Inbox` (for example `Archive.Work.Inbox`) no longer takes its
+  place, and such folders now appear under Labels like any other folder instead of being hidden.
+  ([#197](https://github.com/allisonhere/tidemail/issues/197))
+
 ## v1.11.0
 
 ### Added

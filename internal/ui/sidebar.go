@@ -154,8 +154,7 @@ func buildSidebarRows(accounts []db.Account, mailboxes []db.Mailbox, collapsed m
 			if hasFlag(mb.Flags, "\\Noselect") {
 				continue // Containers may still have selectable children.
 			}
-			lower := strings.ToLower(mb.Name)
-			if lower == "inbox" || (mb.Delimiter != "" && strings.HasSuffix(lower, mb.Delimiter+"inbox")) {
+			if strings.EqualFold(mb.Name, "INBOX") {
 				mb := mb
 				inbox = &mb
 				continue
