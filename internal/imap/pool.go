@@ -63,7 +63,17 @@ func (s *session) lock(ctx context.Context) error {
 
 func (s *session) unlock() { <-s.lockCh }
 
-const sessionIdleTimeout = 3 * time.Minute
+const (
+	sessionIdleTimeout = 3 * time.Minute
+	// sessionProbeTimeout bounds the NOOP that checks a pooled connection
+	// before reuse. A live server answers in one round trip.
+	sessionProbeTimeout = 5 * time.Second
+)
+
+// wallNow is the current time without Go's monotonic reading, so that idle
+// time is measured on the wall clock. The monotonic clock stops while the
+// machine is suspended, which is when a pooled connection goes stale.
+func wallNow() time.Time { return time.Now().Round(0) }
 
 // ErrPoolClosed is returned by Do once Close has started.
 var ErrPoolClosed = errors.New("imap: session pool closed")
@@ -105,9 +115,24 @@ func (p *SessionPool) Do(ctx context.Context, acfg config.AccountConfig, fn func
 		s.client.Close() //nolint:errcheck
 		s.client = nil
 	}
+	// A connection idle past the timeout is replaced without being probed. The
+	// reaper normally closes those, but it wakes once a minute and not at all
+	// while the process is suspended (a sleeping laptop, a phone app in the
+	// background). By then the network has usually forgotten the connection,
+	// and probing it would only wait out the probe's deadline.
+	if s.client != nil && time.Since(s.lastUsed) > sessionIdleTimeout {
+		s.client.closeConn(false) //nolint:errcheck
+		s.client = nil
+	}
 	if s.client != nil {
-		if err := p.validate(ctx, s.client); err != nil {
-			s.client.Close() //nolint:errcheck
+		// Bounded apart from ctx, so a dead connection cannot use up the time
+		// the operation has left to reconnect and run.
+		probeCtx, cancel := context.WithTimeout(ctx, sessionProbeTimeout)
+		err := p.validate(probeCtx, s.client)
+		cancel()
+		if err != nil {
+			// No LOGOUT: it would wait on the connection that just failed.
+			s.client.closeConn(false) //nolint:errcheck
 			s.client = nil
 		}
 	}
@@ -119,7 +144,6 @@ func (p *SessionPool) Do(ctx context.Context, acfg config.AccountConfig, fn func
 		s.client = client
 		s.cfg = acfg
 	}
-	s.lastUsed = time.Now()
 	// Publish the live client so Close can interrupt this operation on shutdown.
 	s.active.Store(s.client)
 	defer s.active.Store(nil)
@@ -128,7 +152,10 @@ func (p *SessionPool) Do(ctx context.Context, acfg config.AccountConfig, fn func
 		// looked for an active client to interrupt, so don't start one.
 		return ErrPoolClosed
 	}
-	return fn(s.client)
+	err := fn(s.client)
+	// Idle time counts from the end of the operation, not its start.
+	s.lastUsed = wallNow()
+	return err
 }
 
 func (p *SessionPool) startReaper() {

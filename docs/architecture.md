@@ -59,7 +59,10 @@ and scheduled send before `internal/smtp` delivers them.
 
 The separate, private `tidemail-android` repository builds a gomobile AAR from its Go
 bridge. That bridge imports `mailcore` from a pinned TideMail revision; it does
-not import `internal/*` or ship Android app code in this repository.
+not import `internal/*` or ship Android app code in this repository. For a phone's
+network, `mailcore`'s list fetches download only what a list row shows (envelope,
+flags and the opening of the text, never bodies or attachments), and `mailcore.Pool`
+keeps one signed-in connection per account for the bridge to reuse.
 
 ### Rendering a message
 
