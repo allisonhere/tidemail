@@ -67,9 +67,16 @@ type Attachment struct {
 	Inline      bool
 	Size        int64
 	Data        []byte
+	// Part is set when FetchReadableMessage left the attachment on the server: Data is then empty, Size is
+	// the server's figure, and FetchAttachment downloads it.
+	Part string
 }
 
 // Message contains the fields currently used by Android's inbox and reader.
+//
+// The list fetches (FetchMailbox, FetchOlderMailbox, SearchMailbox and their INBOX forms) download only
+// what a list row shows: there BodyText is the opening of the text, enough for a preview, and BodyHTML,
+// Attachments and Headers are empty. FetchMessageFrom returns the whole message.
 type Message struct {
 	UID         uint32
 	From        string
@@ -84,7 +91,7 @@ type Message struct {
 	Starred     bool
 	MessageID   string
 	// Headers is the message's full header block as the server sent it (the Received trail, authentication results
-	// and the rest), for a "show original headers" view. Only filled when a single message is fetched.
+	// and the rest), for a "show original headers" view.
 	Headers string
 }
 
@@ -93,7 +100,7 @@ func projectMessage(m db.Message) Message {
 	for i, a := range m.AttachmentData {
 		atts[i] = Attachment{
 			Filename: a.Filename, ContentType: a.ContentType, ContentID: a.ContentID,
-			Inline: a.Inline, Size: a.Size, Data: a.Data,
+			Inline: a.Inline, Size: a.Size, Data: a.Data, Part: a.Part,
 		}
 	}
 	return Message{
@@ -147,10 +154,10 @@ func (c *Client) FetchInbox(ctx context.Context, limit int) ([]Message, error) {
 	return c.FetchMailbox(ctx, "INBOX", limit)
 }
 
-// FetchMailbox returns the newest messages of any mailbox. Keep limit modest for folders such
-// as Sent, where large attachments make big pages slow (see MessagesPerFolderFirstSync).
+// FetchMailbox returns the newest messages of any mailbox for a list (see Message). Bodies and
+// attachments are not downloaded, so a page is small however large its messages are.
 func (c *Client) FetchMailbox(ctx context.Context, mailbox string, limit int) ([]Message, error) {
-	messages, err := c.inner.FetchMessages(ctx, mailbox, limit)
+	messages, err := c.inner.FetchSummaries(ctx, mailbox, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -159,6 +166,25 @@ func (c *Client) FetchMailbox(ctx context.Context, mailbox string, limit int) ([
 		out = append(out, projectMessage(message))
 	}
 	return out, nil
+}
+
+// RefreshMailbox is FetchMailbox for a caller that keeps what it was given before. known lists the UIDs it
+// still holds and knownEpoch the UIDVALIDITY they were stored under: for those messages only UID, Read and
+// Starred are filled, and nothing but new mail is downloaded.
+//
+// The mailbox's current UIDVALIDITY is returned as well. When it differs from knownEpoch (zero for a caller
+// that has not stored one yet) the server has renumbered the mailbox: every message then comes back complete,
+// and everything the caller stored for the mailbox under the old UIDs must be dropped.
+func (c *Client) RefreshMailbox(ctx context.Context, mailbox string, limit int, known []uint32, knownEpoch uint32) ([]Message, uint32, error) {
+	messages, epoch, err := c.inner.FetchSummariesExcept(ctx, mailbox, limit, known, knownEpoch)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Message, 0, len(messages))
+	for _, message := range messages {
+		out = append(out, projectMessage(message))
+	}
+	return out, epoch, nil
 }
 
 // FetchOlderInbox returns the next page of INBOX messages with UIDs below
@@ -170,7 +196,7 @@ func (c *Client) FetchOlderInbox(ctx context.Context, beforeUID uint32, limit in
 
 // FetchOlderMailbox is FetchOlderInbox for any mailbox.
 func (c *Client) FetchOlderMailbox(ctx context.Context, mailbox string, beforeUID uint32, limit int) ([]Message, error) {
-	messages, err := c.inner.FetchOlderThan(ctx, mailbox, beforeUID, limit)
+	messages, err := c.inner.FetchOlderSummaries(ctx, mailbox, beforeUID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -182,9 +208,9 @@ func (c *Client) FetchOlderMailbox(ctx context.Context, mailbox string, beforeUI
 }
 
 // SearchMailbox asks the server to find messages containing text (headers or body) in a mailbox
-// and returns up to limit of them, newest first.
+// and returns up to limit of them for a list (see Message), newest first.
 func (c *Client) SearchMailbox(ctx context.Context, mailbox string, text string, limit int) ([]Message, error) {
-	messages, err := c.inner.SearchText(ctx, mailbox, text, limit)
+	messages, err := c.inner.SearchTextSummaries(ctx, mailbox, text, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +233,30 @@ func (c *Client) FetchMessageFrom(ctx context.Context, mailbox string, uid uint3
 		return Message{}, err
 	}
 	return projectMessage(message), nil
+}
+
+// FetchReadableMessage fetches one message for reading. A small message comes back whole, as FetchMessageFrom
+// returns it. Of a large one only what a reader shows is downloaded (the text, the HTML and its inline images):
+// the other attachments are listed with Part set and no Data, for FetchAttachment to download when one is
+// opened.
+//
+// It can fail on a server whose description of a message cannot be read (iCloud is one), and that failure
+// ends the connection: fall back to FetchMessageFrom on another one.
+func (c *Client) FetchReadableMessage(ctx context.Context, mailbox string, uid uint32) (Message, error) {
+	message, err := c.inner.FetchReadable(ctx, mailbox, uid)
+	if err != nil {
+		return Message{}, err
+	}
+	return projectMessage(message), nil
+}
+
+// ErrMessageStructure is what FetchReadableMessage's error wraps when the server's description of the
+// message could not be read.
+var ErrMessageStructure = imap.ErrStructure
+
+// FetchAttachment downloads an attachment that FetchReadableMessage left on the server, by its Part.
+func (c *Client) FetchAttachment(ctx context.Context, mailbox string, uid uint32, part string) ([]byte, error) {
+	return c.inner.FetchAttachment(ctx, mailbox, uid, part)
 }
 
 func (c *Client) SetRead(ctx context.Context, uid uint32, read bool) error {

@@ -15,6 +15,12 @@ All notable changes to TideMail are documented in this file.
   `theme_dark` in `config.toml` (defaults `catppuccin-latte` and
   `catppuccin-mocha`). See [Themes](docs/guide.md).
 
+### Changed
+
+- A mail connection that sat unused while the computer slept is replaced at once instead of being
+  tested first, and testing a kept connection gives up after five seconds. An action no longer
+  spends its time limit waiting on a connection the network has dropped.
+
 ## v1.11.0
 
 ### Added
