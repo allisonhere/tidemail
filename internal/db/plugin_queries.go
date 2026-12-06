@@ -14,13 +14,16 @@ import (
 type MailboxInfo struct {
 	Mailbox
 	AccountName string
+	// InUnifiedInbox is inboxMailboxPredicate for this mailbox: a real inbox
+	// or a folder the user included in the Unified Inbox.
+	InUnifiedInbox bool
 }
 
 // ListAllMailboxes returns every mailbox across accounts.
 func (db *DB) ListAllMailboxes() ([]MailboxInfo, error) {
 	rows, err := db.Query(`
 		SELECT mailboxes.id, mailboxes.account_id, mailboxes.name, mailboxes.display_name,
-		       mailboxes.delimiter, mailboxes.flags, accounts.name
+		       mailboxes.delimiter, mailboxes.flags, accounts.name, ` + inboxMailboxPredicate + `
 		FROM mailboxes JOIN accounts ON accounts.id = mailboxes.account_id
 		ORDER BY accounts.position, accounts.id, mailboxes.name`)
 	if err != nil {
@@ -31,26 +34,15 @@ func (db *DB) ListAllMailboxes() ([]MailboxInfo, error) {
 	for rows.Next() {
 		var mb MailboxInfo
 		var flagsJSON string
-		if err := rows.Scan(&mb.ID, &mb.AccountID, &mb.Name, &mb.DisplayName, &mb.Delimiter, &flagsJSON, &mb.AccountName); err != nil {
+		var inUnified int
+		if err := rows.Scan(&mb.ID, &mb.AccountID, &mb.Name, &mb.DisplayName, &mb.Delimiter, &flagsJSON, &mb.AccountName, &inUnified); err != nil {
 			return nil, err
 		}
 		mb.Flags = parseFlags(flagsJSON)
+		mb.InUnifiedInbox = inUnified != 0
 		out = append(out, mb)
 	}
 	return out, rows.Err()
-}
-
-// IsInboxMailbox is inboxMailboxPredicate for a loaded mailbox.
-func IsInboxMailbox(mb Mailbox) bool {
-	if strings.EqualFold(mb.Name, "inbox") || strings.EqualFold(mb.DisplayName, "inbox") {
-		return true
-	}
-	for _, f := range mb.Flags {
-		if strings.Contains(strings.ToLower(f), `\inbox`) {
-			return true
-		}
-	}
-	return false
 }
 
 // HeaderQuery selects header rows. Zero values mean "no restriction", except

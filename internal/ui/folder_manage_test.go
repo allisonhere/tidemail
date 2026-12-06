@@ -951,3 +951,58 @@ func TestCreateFolderIsRefusedWhileAnotherFolderChangeRuns(t *testing.T) {
 		t.Fatal("the create result must free the guard")
 	}
 }
+
+func TestIncludeFolderInUnifiedInbox(t *testing.T) {
+	m, database, accountID := folderManageModel(t)
+	workID := mailboxIDByName(t, m, "Work")
+	for i := range m.mailboxes {
+		if m.mailboxes[i].ID == workID {
+			m.mailboxes[i].UnreadCount = 3
+		}
+	}
+	before := m.unifiedUnreadCount()
+	cursorOnMailbox(t, &m, workID)
+
+	workRowUnified := func(m Model) bool {
+		for _, r := range m.sidebarRows {
+			if r.kind == rowKindMailbox && r.mailboxID == workID {
+				return r.unified
+			}
+		}
+		t.Fatal("Work row missing")
+		return false
+	}
+
+	next, _ := m.executeCommand("unified-folder")
+	m = next.(Model)
+	prefs, err := database.ListMailboxPrefs()
+	if err != nil || !prefs[accountID]["Work"].Unified {
+		t.Fatalf("include not persisted: %v %v", prefs, err)
+	}
+	if !workRowUnified(m) {
+		t.Fatal("Work row should be marked as in Unified Inbox")
+	}
+	if got := m.unifiedUnreadCount(); got != before+3 {
+		t.Fatalf("unified unread = %d, want %d", got, before+3)
+	}
+
+	next, _ = m.executeCommand("unified-folder")
+	m = next.(Model)
+	prefs, _ = database.ListMailboxPrefs()
+	if prefs[accountID]["Work"].Unified || workRowUnified(m) || m.unifiedUnreadCount() != before {
+		t.Fatalf("second toggle should remove Work: pref %+v, unread %d", prefs[accountID]["Work"], m.unifiedUnreadCount())
+	}
+}
+
+func TestInboxIsAlwaysInUnifiedInbox(t *testing.T) {
+	m, database, _ := folderManageModel(t)
+	cursorOnMailbox(t, &m, mailboxIDByName(t, m, "INBOX"))
+	next, _ := m.executeCommand("unified-folder")
+	m = next.(Model)
+	if !m.statusErr {
+		t.Fatal("including the Inbox should be refused")
+	}
+	if prefs, _ := database.ListMailboxPrefs(); len(prefs) != 0 {
+		t.Fatalf("no pref should be stored: %v", prefs)
+	}
+}

@@ -1200,3 +1200,59 @@ func TestAttachmentLegacySchemaMigrates(t *testing.T) {
 		t.Fatalf("save after migration failed: %v", err)
 	}
 }
+
+func TestListUnifiedInboxIncludesFoldersMarkedUnified(t *testing.T) {
+	database := newTestDB(t)
+	acc, err := database.AddAccount("", "Personal", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int64{}
+	for i, name := range []string{"INBOX", "Unbekannt", "Archive"} {
+		id, err := database.UpsertMailbox(Mailbox{AccountID: acc, Name: name, Delimiter: "/"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+		if err := database.UpsertMessage(Message{MailboxID: id, UID: uint32(i + 1), Subject: name, Date: time.Unix(int64(1710000000+i), 0)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	subjects := func() []string {
+		t.Helper()
+		msgs, err := database.ListUnifiedInbox(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range msgs {
+			out = append(out, m.Subject)
+		}
+		return out
+	}
+	if got := strings.Join(subjects(), ","); got != "INBOX" {
+		t.Fatalf("before including: %q", got)
+	}
+	if err := database.SetMailboxUnified(acc, "Unbekannt", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(subjects(), ","); got != "Unbekannt,INBOX" {
+		t.Fatalf("after including Unbekannt: %q", got)
+	}
+	all, err := database.ListAllMailboxes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"INBOX": true, "Unbekannt": true, "Archive": false}
+	for _, mb := range all {
+		if mb.InUnifiedInbox != want[mb.Name] {
+			t.Fatalf("%s InUnifiedInbox = %v", mb.Name, mb.InUnifiedInbox)
+		}
+	}
+	if err := database.SetMailboxUnified(acc, "Unbekannt", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(subjects(), ","); got != "INBOX" {
+		t.Fatalf("after removing Unbekannt: %q", got)
+	}
+}

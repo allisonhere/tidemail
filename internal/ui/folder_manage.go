@@ -671,6 +671,13 @@ func (m *Model) setPref(accountID int64, name string, f func(*db.MailboxPref)) {
 	m.mailboxPrefs[accountID][name] = p
 }
 
+// inUnifiedInbox reports whether a folder's mail belongs to the Unified
+// Inbox: a real inbox, or a folder the user included. It mirrors db's
+// inboxMailboxPredicate.
+func (m Model) inUnifiedInbox(mb db.Mailbox) bool {
+	return isInboxMailbox(mb) || m.mailboxPrefs[mb.AccountID][mb.Name].Unified
+}
+
 // toggleHideSelectedFolder hides, or when hidden ones are shown unhides, the
 // folder under the cursor. The server is untouched.
 func (m Model) toggleHideSelectedFolder() (tea.Model, tea.Cmd) {
@@ -739,6 +746,42 @@ func (m Model) toggleShowHiddenFolders() (tea.Model, tea.Cmd) {
 		m.setStatus("hidden folders are hidden again", false)
 	}
 	return m, tea.Batch(reloadCmd, m.clearStatusCmd())
+}
+
+// toggleUnifiedSelectedFolder includes the folder under the cursor in the
+// Unified Inbox, or takes it out again. Local to TideMail.
+func (m Model) toggleUnifiedSelectedFolder() (tea.Model, tea.Cmd) {
+	_, mb, ok := m.sidebarFolderTarget()
+	if !ok || mb == nil {
+		m.setStatus("select a folder to include in Unified Inbox", false)
+		return m, m.clearStatusCmd()
+	}
+	if isInboxMailbox(*mb) {
+		m.setStatus("the Inbox is always in Unified Inbox", true)
+		return m, m.clearStatusCmd()
+	}
+	include := !m.mailboxPrefs[mb.AccountID][mb.Name].Unified
+	if m.db != nil {
+		if err := m.db.SetMailboxUnified(mb.AccountID, mb.Name, include); err != nil {
+			m.setStatus("Unified Inbox setting failed: "+err.Error(), true)
+			return m, m.clearStatusCmd()
+		}
+	}
+	m.setPref(mb.AccountID, mb.Name, func(p *db.MailboxPref) { p.Unified = include })
+	m.rebuildSidebar()
+	m.cursorToMailbox(mb.ID)
+	if include {
+		m.setStatus("folder included in Unified Inbox (only in TideMail)", false)
+	} else {
+		m.setStatus("folder removed from Unified Inbox", false)
+	}
+	cmds := []tea.Cmd{m.clearStatusCmd(), m.scheduleNextSync(mb.AccountID), loadNeedsYouCountCmd(m.db), m.virtualViewCmd()}
+	if include {
+		// A manual sync fetches the folder's mail now without a desktop
+		// notification per message on a cold first fetch.
+		cmds = append(cmds, m.syncMailboxCmd(mb.ID, true))
+	}
+	return m, tea.Batch(cmds...)
 }
 
 // folderSiblings returns the sidebar row indexes of the folders that share the

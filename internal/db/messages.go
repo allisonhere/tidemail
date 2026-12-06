@@ -104,11 +104,15 @@ func (db *DB) ListUnreadMessages(mailboxID int64) ([]Message, error) {
 }
 
 // inboxMailboxPredicate selects inbox mailboxes (joined as mailboxes) across
-// accounts. Unified Inbox and Needs You share it.
+// accounts, plus folders the user included in the Unified Inbox
+// (mailbox_prefs.unified). Unified Inbox, Needs You (attention.go), CLI
+// messages list (message_scope.go) and ListAllMailboxes share it.
 const inboxMailboxPredicate = `(
 			lower(mailboxes.name) = 'inbox'
 			OR (mailboxes.delimiter != '' AND lower(mailboxes.display_name) = 'inbox')
 			OR instr(lower(mailboxes.flags), '\inbox') > 0
+			OR EXISTS (SELECT 1 FROM mailbox_prefs p
+				WHERE p.account_id = mailboxes.account_id AND p.name = mailboxes.name AND p.unified = 1)
 		)`
 
 // messageColumns is the column list scanMessages reads, qualified by table.

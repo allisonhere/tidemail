@@ -71,6 +71,7 @@ type sidebarRow struct {
 	hasChildren bool // folder has subfolders
 	collapsed   bool // subfolders hidden
 	hidden      bool // hidden by the user (only listed while hidden folders are shown)
+	unified     bool // included in the Unified Inbox by the user
 }
 
 type overlayMode int
@@ -1501,7 +1502,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		for _, mb := range m.mailboxes {
-			if mb.AccountID == msg.AccountID && isInboxMailbox(mb) {
+			if mb.AccountID == msg.AccountID && m.inUnifiedInbox(mb) {
 				cmds = append(cmds, m.syncMailboxCmd(mb.ID, false))
 			}
 		}
@@ -2594,10 +2595,10 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case keyMatches(msg, m.keys.Sync):
 		if m.selectedUnifiedInbox() || m.selectedNeedsYou() || m.selectedWaiting() {
-			// Sync all inboxes when 'f' is pressed on Unified Inbox
+			// Sync all inboxes and included folders when pressed on Unified Inbox
 			var cmds []tea.Cmd
 			for _, mb := range m.mailboxes {
-				if isInboxMailbox(mb) || (m.selectedWaiting() && db.IsSentMailbox(mb)) {
+				if m.inUnifiedInbox(mb) || (m.selectedWaiting() && db.IsSentMailbox(mb)) {
 					cmds = append(cmds, m.syncMailboxCmd(mb.ID, true))
 				}
 			}

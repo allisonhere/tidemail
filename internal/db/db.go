@@ -190,6 +190,7 @@ func (db *DB) migrate() error {
 			name       TEXT    NOT NULL,
 			hidden     INTEGER NOT NULL DEFAULT 0,
 			sort_order INTEGER NOT NULL DEFAULT 0,
+			unified    INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (account_id, name)
 		);
 
@@ -461,6 +462,9 @@ func (db *DB) migrate() error {
 		}
 	}
 	if err := db.ensureIntegerColumn("messages", "search_only"); err != nil {
+		return err
+	}
+	if err := db.ensureIntegerColumn("mailbox_prefs", "unified"); err != nil {
 		return err
 	}
 	if err := db.migrateMessageFTS(); err != nil {

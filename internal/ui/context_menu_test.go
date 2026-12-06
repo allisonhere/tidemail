@@ -67,7 +67,7 @@ func TestRightClickFolderOpensFolderMenu(t *testing.T) {
 	if got.overlay != overlayContextMenu || got.sidebarCursor != 1 {
 		t.Fatalf("expected a menu on the folder row, overlay=%v cursor=%d", got.overlay, got.sidebarCursor)
 	}
-	want := "sync,new-folder,rename-folder,hide-folder,delete-folder"
+	want := "sync,new-folder,rename-folder,hide-folder,unified-folder,delete-folder"
 	if ids := strings.Join(menuIDs(got), ","); ids != want {
 		t.Fatalf("folder menu = %s; want %s", ids, want)
 	}

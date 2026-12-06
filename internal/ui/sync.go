@@ -465,13 +465,10 @@ func (m *Model) scheduleNextSync(accountID int64) tea.Cmd {
 		if err != nil {
 			return nil
 		}
-		interval, ok := syncPollInterval(acfg.SyncMinutes)
+		interval, ok := m.pollInterval(accountID, acfg.SyncMinutes)
 		if !ok {
 			m.syncTimerGeneration[accountID]++
 			return nil
-		}
-		if acfg.SyncMinutes == 0 && m.idleWatchers[accountID].unsupported {
-			interval = idleFallbackPollInterval
 		}
 		m.syncTimerGeneration[accountID]++
 		generation := m.syncTimerGeneration[accountID]
@@ -480,6 +477,29 @@ func (m *Model) scheduleNextSync(accountID int64) tea.Cmd {
 		})
 	}
 	return nil
+}
+
+// pollInterval is an account's background refresh interval. A push account
+// falls back to idleFallbackPollInterval when its server lacks IDLE, or when
+// it has a folder included in the Unified Inbox: IDLE watches only the inbox,
+// so that folder would otherwise wait for the 30-minute safety poll.
+func (m Model) pollInterval(accountID int64, syncMinutes int) (time.Duration, bool) {
+	interval, ok := syncPollInterval(syncMinutes)
+	if ok && syncMinutes == 0 && (m.idleWatchers[accountID].unsupported || m.hasIncludedUnifiedFolder(accountID)) {
+		interval = idleFallbackPollInterval
+	}
+	return interval, ok
+}
+
+// hasIncludedUnifiedFolder reports whether an account has a non-inbox folder
+// included in the Unified Inbox.
+func (m Model) hasIncludedUnifiedFolder(accountID int64) bool {
+	for _, mb := range m.mailboxes {
+		if mb.AccountID == accountID && !isInboxMailbox(mb) && m.mailboxPrefs[accountID][mb.Name].Unified {
+			return true
+		}
+	}
+	return false
 }
 
 // pushSafetyPollInterval is how often a push-only account (sync_minutes = 0)
@@ -502,13 +522,13 @@ func (m *Model) startSyncTimers(showProgress bool) tea.Cmd {
 		if cmd := m.scheduleNextSync(acc.ID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		// Also trigger an immediate sync for every inbox on startup,
-		// so the user sees fresh mail without waiting for the first timer tick.
+		// Also trigger an immediate sync for every inbox and included folder on
+		// startup, so the user sees fresh mail without waiting for the first timer tick.
 		if !m.syncsAutomatically(acc.ID) {
 			continue
 		}
 		for _, mb := range m.mailboxes {
-			if mb.AccountID == acc.ID && isInboxMailbox(mb) {
+			if mb.AccountID == acc.ID && m.inUnifiedInbox(mb) {
 				cmds = append(cmds, m.syncInboxCmd(mb.ID, showProgress))
 			}
 		}
@@ -533,14 +553,15 @@ func (m *Model) syncsAutomatically(accountID int64) bool {
 	return true
 }
 
-// syncInboxesNowCmd kicks off an immediate one-shot sync of every inbox mailbox.
+// syncInboxesNowCmd kicks off an immediate one-shot sync of every inbox mailbox
+// and every folder included in the Unified Inbox.
 // Auto-sync timers (tea.Every) only fire after the first interval elapses, so
 // without this the app would show only cached mail on launch until the first
 // timer tick — call this on first load so fresh mail arrives right away.
 func (m *Model) syncInboxesNowCmd() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, mb := range m.mailboxes {
-		if isInboxMailbox(mb) && m.syncsAutomatically(mb.AccountID) {
+		if m.inUnifiedInbox(mb) && m.syncsAutomatically(mb.AccountID) {
 			cmds = append(cmds, m.syncInboxCmd(mb.ID, true))
 		}
 	}
@@ -866,10 +887,11 @@ func (m *Model) rearmDeferredFolderSettle() tea.Cmd {
 }
 
 // shouldAutoSyncFolder reports whether resting on this folder should fetch it.
-// Inboxes are excluded because the timers and the IDLE watcher already cover
-// them, and an account set to manual-only is never touched in the background.
+// Inboxes and folders included in the Unified Inbox are excluded because the
+// timers and the IDLE watcher already cover them, and an account set to
+// manual-only is never touched in the background.
 func (m Model) shouldAutoSyncFolder(mb db.Mailbox) bool {
-	if isInboxMailbox(mb) {
+	if m.inUnifiedInbox(mb) {
 		return false
 	}
 	for _, acc := range m.accounts {
