@@ -23,6 +23,10 @@ func TestStripHTML(t *testing.T) {
 		{"multiple lines", "<p>line1</p>\n<p>line2</p>", "line1\nline2"},
 		{"self-closing", "<br /><hr /><p>text</p>", "text"},
 		{"scripts stripped", "<script>alert('x')</script><p>ok</p>", "ok"},
+		{"comments stripped", "<p>a<!-- note: <b>hidden</b> --></p><p>b</p>", "a\nb"},
+		{"outlook-only markup stripped", "<head><!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]--></head><p>Sale ends Sunday</p>", "Sale ends Sunday"},
+		{"content for other mail apps kept", "<!--[if !mso]><!--><p>Shown</p><!--<![endif]--><!--[if mso]><p>Outlook</p><![endif]-->", "Shown"},
+		{"cut inside a comment", "<p>Hi</p><!--[if mso]><o:PixelsPerInch>96", "Hi"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

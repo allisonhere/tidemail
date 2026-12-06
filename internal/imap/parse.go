@@ -913,7 +913,31 @@ func addressList(addrs []imap.Address) string {
 	return strings.Join(parts, ", ")
 }
 
+// stripComments drops HTML comments. The conditional ones only Outlook reads
+// ("<!--[if mso]>…<![endif]-->") hold markup whose text, such as
+// <o:PixelsPerInch>96</o:PixelsPerInch>, no reader sees. A comment the text
+// ends inside (a preview is cut at an arbitrary byte) is dropped to the end.
+func stripComments(s string) string {
+	start := strings.Index(s, "<!--")
+	if start < 0 {
+		return s
+	}
+	var b strings.Builder
+	for start >= 0 {
+		b.WriteString(s[:start])
+		end := strings.Index(s[start+len("<!--"):], "-->")
+		if end < 0 {
+			return b.String()
+		}
+		s = s[start+len("<!--")+end+len("-->"):]
+		start = strings.Index(s, "<!--")
+	}
+	b.WriteString(s)
+	return b.String()
+}
+
 func stripHTML(s string) string {
+	s = stripComments(s)
 	var b strings.Builder
 	inTag := false
 	skipContent := false

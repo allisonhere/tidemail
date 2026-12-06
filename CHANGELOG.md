@@ -27,6 +27,9 @@ All notable changes to TideMail are documented in this file.
   deeper in the tree that is named `Inbox` (for example `Archive.Work.Inbox`) no longer takes its
   place, and such folders now appear under Labels like any other folder instead of being hidden.
   ([#197](https://github.com/allisonhere/tidemail/issues/197))
+- Text taken from an HTML-only message (its preview, and the text shown when there is no plain-text
+  part) no longer starts with a stray `96` or other leftovers from the comments that only Outlook
+  reads, such as `<!--[if mso]>…<o:PixelsPerInch>96</o:PixelsPerInch>…<![endif]-->`.
 
 ## v1.11.0
 
