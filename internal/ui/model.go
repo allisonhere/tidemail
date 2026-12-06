@@ -451,6 +451,9 @@ type Model struct {
 	// registered on the update loop before an action can change message state.
 	notifier                   notify.Conn
 	pendingNotifyActions       map[uint32][]int64
+	autoClosedNotifyIDs        map[uint32]struct{}
+	notifyReconcileRunning     bool
+	notifyReconcileDirty       bool
 	notificationWindow         string
 	pendingNotificationMessage int64
 	earlyNotifyActions         map[uint32]notify.Event
@@ -736,6 +739,9 @@ func (m Model) handleUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if updated, ok := next.(Model); ok {
 		if updated.overlay == overlayNone && updated.pendingNotificationMessage != 0 {
 			cmd = tea.Batch(cmd, updated.openPendingNotification())
+		}
+		if reconcilesNotifications(msg) {
+			cmd = tea.Batch(cmd, updated.dismissHandledNotifications())
 		}
 		if updated.overlay != overlayNone || !updated.cfg.Display.MouseSupport {
 			updated.clearReaderMouseSelection()
@@ -1742,6 +1748,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case readRemoteCompletedMsg:
 		cmd := m.finishReadChanges(msg)
 		return m, cmd
+	case notifyReconciledMsg:
+		return m.handleNotifyReconciled(msg)
 
 	case MessageStarredUpdatedMsg:
 		if msg.Err != nil {

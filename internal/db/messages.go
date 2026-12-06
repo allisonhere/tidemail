@@ -481,6 +481,38 @@ func (db *DB) MarkReadBatch(readIDs, unreadIDs []int64) error {
 	return nil
 }
 
+// UnreadMessageIDs reports which of ids still exist and are unread. IDs that
+// are missing or read are simply absent from the result.
+func (db *DB) UnreadMessageIDs(ids []int64) (map[int64]bool, error) {
+	unread := make(map[int64]bool)
+	for start := 0; start < len(ids); start += 500 {
+		chunk := ids[start:min(start+500, len(ids))]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		args := make([]any, 0, len(chunk))
+		for _, id := range chunk {
+			args = append(args, id)
+		}
+		rows, err := db.Query(`SELECT id FROM messages WHERE read = 0 AND id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("query unread messages: %w", err)
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close() //nolint:errcheck
+				return nil, fmt.Errorf("scan unread message: %w", err)
+			}
+			unread[id] = true
+		}
+		err = rows.Err()
+		rows.Close() //nolint:errcheck
+		if err != nil {
+			return nil, fmt.Errorf("read unread messages: %w", err)
+		}
+	}
+	return unread, nil
+}
+
 func (db *DB) MarkStarred(id int64, starred bool) error {
 	v := 0
 	if starred {

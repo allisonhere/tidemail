@@ -1855,9 +1855,9 @@ act on clicks.
 Turning mouse support on trades away your terminal's native click-drag text
 selection while it's enabled.
 
-- Display: theme, icons, support reminder, tag style and colors, message tags (header row, tag names and colors), Needs You and Waiting on Them sidebar rows, date format, mark-read behavior, focus line, show sender, unread-first ordering, actionable links, reading width, browser command, density, show email headers, desktop notifications, mouse support, and quit confirmation. On Linux, a notification for new mail includes **Mark Read**, **Delete**, and **Read** actions. Mark Read and Delete cover every message when more than one arrives at once; Delete uses the normal six-second undo window. Read opens the first message in TideMail. Dismiss the notification to ignore it.
+- Display: theme, icons, support reminder, tag style and colors, message tags (header row, tag names and colors), Needs You and Waiting on Them sidebar rows, date format, mark-read behavior, focus line, show sender, unread-first ordering, actionable links, reading width, browser command, density, show email headers, desktop notifications, mouse support, and quit confirmation. On Linux, a notification for new mail includes **Mark Read**, **Delete**, and **Read** actions. Mark Read and Delete cover every message when more than one arrives at once; Delete uses the normal six-second undo window. Read opens the first unread message in TideMail. Dismiss the notification to ignore it.
 
-  The Read button or clicking the notification body opens the first notified message in the reader,
+  The Read button or clicking the notification body opens the first unread notified message in the reader,
   clears search and unread-only filters, and follows **Mark read on open**. On
   Hyprland, TideMail also brings its terminal window forward, including from
   another workspace. Window activation requires a local terminal window that
@@ -1866,6 +1866,14 @@ selection while it's enabled.
   stays intact and the message opens after you close it. If the message has moved,
   TideMail opens its current folder; if it is gone, TideMail reports that it is no
   longer available.
+
+  The notification closes by itself once you've dealt with its mail: read it,
+  delete it, archive it, or move it to another folder, in TideMail or in another
+  mail client (picked up on the next sync). A notification for several messages
+  stays until all of them are handled; its Mark Read and Delete then cover only
+  the ones still unread. Delete, archive, and move close the notification when
+  they're sent to the server, after the undo window. This needs the actionable
+  notifications above; the plain `notify-send` fallback can't be closed.
 
 - Editor: compose keys, vim keys, advanced regex search, spell check and its language, send delay, and maximum delivery attempts
 - CLI: quit after send or draft, skip the review step, and the default signature for the interactive `tidemail cli` wizard
