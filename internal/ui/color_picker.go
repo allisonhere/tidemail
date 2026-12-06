@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/allisonhere/tidemail/internal/clipboard"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -592,7 +591,7 @@ func (m Model) handleColorPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case msg.String() == "#":
 		cp.startHexInput()
 	case msg.String() == "y":
-		_ = clipboard.Copy(cp.hex())
+		_ = clipboardCopy(cp.hex())
 		cp.message = "copied " + cp.hex()
 	}
 	return m, nil

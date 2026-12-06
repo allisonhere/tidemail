@@ -3,7 +3,16 @@ package ui
 import (
 	"os"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
+
+// memClipboard is an in-memory ripple.Clipboard so no test reaches wl-copy,
+// xclip, xsel, pbcopy or the terminal's OSC 52 clipboard.
+type memClipboard struct{ text string }
+
+func (c *memClipboard) Read() (string, error)   { return c.text, nil }
+func (c *memClipboard) Write(text string) error { c.text = text; return nil }
 
 // TestMain redirects XDG_CONFIG_HOME / XDG_DATA_HOME / HOME to throwaway dirs
 // so tests that call config.Save or touch user dirs can never clobber the
@@ -38,6 +47,23 @@ func TestMain(m *testing.M) {
 	// deterministic. Tests for the graphics path construct capabilities
 	// directly.
 	os.Setenv("TIDEMAIL_IMAGE_PROTOCOL", "none")
+
+	// The system clipboard is global to the user. Every clipboard seam gets an
+	// in-memory stand-in so a test run can never overwrite what the developer
+	// copied. Tests that assert on clipboard traffic install their own fake
+	// and restore this one.
+	mem := &memClipboard{}
+	editorClipboard = mem
+	clipboardCopy = mem.Write
+	clipboardWriteCmd = func(text string) tea.Cmd {
+		return func() tea.Msg { return ClipboardCopiedMsg{Err: mem.Write(text)} }
+	}
+	clipboardReadCmd = func() tea.Cmd {
+		return func() tea.Msg {
+			text, err := mem.Read()
+			return ClipboardReadMsg{Text: text, Err: err}
+		}
+	}
 
 	code := m.Run()
 
