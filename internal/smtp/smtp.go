@@ -18,6 +18,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -32,6 +33,7 @@ import (
 
 var (
 	smtpNewClient = smtp.NewClient
+	osHostname    = os.Hostname
 	smtpDial      = (&net.Dialer{Timeout: 30 * time.Second}).DialContext
 	tlsDial       = func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
 		return (&tls.Dialer{
@@ -238,6 +240,9 @@ func sendSTARTTLS(ctx context.Context, addr string, cfg config.AccountConfig, fr
 		return fmt.Errorf("smtp client: %w", err)
 	}
 	defer client.Close()
+	if err := client.Hello(heloName(conn, from)); err != nil {
+		return fmt.Errorf("helo: %w", err)
+	}
 
 	if cfg.SMTPTLS {
 		tlsCfg := &tls.Config{ServerName: host}
@@ -287,6 +292,9 @@ func sendTLS(ctx context.Context, addr string, cfg config.AccountConfig, from st
 		return fmt.Errorf("smtp client: %w", err)
 	}
 	defer client.Close()
+	if err := client.Hello(heloName(conn, from)); err != nil {
+		return fmt.Errorf("helo: %w", err)
+	}
 
 	auth, err := smtpAuth(ctx, cfg, host)
 	if err != nil {
@@ -304,6 +312,53 @@ func sendTLS(ctx context.Context, addr string, cfg config.AccountConfig, from st
 		return fmt.Errorf("submission deadline: %w", err)
 	}
 	return sendMail(client, from, to, raw)
+}
+
+// heloName picks the name announced in EHLO. net/smtp defaults to "localhost",
+// which servers enforcing reject_non_fqdn_helo_hostname (504 5.5.2) refuse.
+// Preference: this machine's fully-qualified hostname, then the sender's mail
+// domain, then the connection's local IP as an RFC 5321 address literal.
+func heloName(conn net.Conn, from string) string {
+	if h, err := osHostname(); err == nil && isFQDN(h) {
+		return h
+	}
+	if i := strings.LastIndex(from, "@"); i >= 0 && isFQDN(from[i+1:]) {
+		return from[i+1:]
+	}
+	if conn != nil {
+		if ta, ok := conn.LocalAddr().(*net.TCPAddr); ok && ta != nil && ta.IP != nil && !ta.IP.IsUnspecified() {
+			if ip4 := ta.IP.To4(); ip4 != nil {
+				return "[" + ip4.String() + "]"
+			}
+			return "[IPv6:" + ta.IP.String() + "]"
+		}
+	}
+	return "localhost"
+}
+
+// isFQDN reports whether h is a dotted DNS name of letters, digits, '-' and
+// '.', excluding names that only resolve locally.
+func isFQDN(h string) bool {
+	h = strings.TrimSuffix(strings.ToLower(h), ".")
+	if len(h) < 4 || len(h) > 253 || !strings.Contains(h, ".") {
+		return false
+	}
+	for _, suffix := range []string{".local", ".localdomain", ".localhost", ".lan", ".home", ".internal"} {
+		if strings.HasSuffix(h, suffix) {
+			return false
+		}
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func sendMail(client *smtp.Client, from string, to []string, raw []byte) error {

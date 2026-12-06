@@ -767,3 +767,35 @@ func TestBuildRawUsesCRLFLineEndings(t *testing.T) {
 		t.Errorf("body not normalised, got %q", raw)
 	}
 }
+
+func TestHeloName(t *testing.T) {
+	old := osHostname
+	defer func() { osHostname = old }()
+	tests := []struct {
+		host, from, want string
+	}{
+		{"mail.example.org", "a@b.com", "mail.example.org"},
+		{"laptop", "a@b.com", "b.com"},
+		{"laptop.local", "a@b.com", "b.com"},
+		{"localhost", "a@localhost", "localhost"},
+		{"bad_host.example.org", "a@", "localhost"},
+	}
+	for _, tt := range tests {
+		osHostname = func() (string, error) { return tt.host, nil }
+		if got := heloName(nil, tt.from); got != tt.want {
+			t.Errorf("heloName(host=%q, from=%q) = %q, want %q", tt.host, tt.from, got, tt.want)
+		}
+	}
+	osHostname = func() (string, error) { return "laptop", nil }
+	conn := fakeLocalConn{addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 5555}}
+	if got := heloName(conn, "a@localhost"); got != "[192.0.2.7]" {
+		t.Errorf("address literal = %q", got)
+	}
+}
+
+type fakeLocalConn struct {
+	net.Conn
+	addr net.Addr
+}
+
+func (c fakeLocalConn) LocalAddr() net.Addr { return c.addr }

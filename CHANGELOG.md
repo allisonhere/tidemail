@@ -30,6 +30,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- SMTP: TideMail now announces a fully-qualified name in EHLO (this machine's
+  hostname, else your sender address's domain, else the local IP in brackets)
+  instead of `localhost`, so servers that reject non-FQDN HELO names (Postfix
+  `504 5.5.2 Helo command rejected`) accept the message. (#201)
+
 - The Inbox pinned under each account in the sidebar is always the account's real Inbox. A folder
   deeper in the tree that is named `Inbox` (for example `Archive.Work.Inbox`) no longer takes its
   place, and such folders now appear under Labels like any other folder instead of being hidden.
