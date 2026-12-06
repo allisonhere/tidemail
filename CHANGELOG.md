@@ -14,6 +14,13 @@ All notable changes to TideMail are documented in this file.
   under Settings → Display → Light theme / Dark theme, or with `theme_light` and
   `theme_dark` in `config.toml` (defaults `catppuccin-latte` and
   `catppuccin-mocha`). See [Themes](docs/guide.md).
+- "Include in Unified Inbox" for any folder, from the command palette or the
+  folder's right-click menu. The folder's mail then shows in the Unified Inbox,
+  its unread count, Needs You, `messages list`, the plugin `inbox` scope, and
+  background sync. Push accounts with such a folder also check every 5 minutes.
+  Useful for the `Unbekannt` folder on WEB.DE, GMX and Mail.com. The setting is
+  local to TideMail. See [Managing folders](docs/guide.md).
+  ([#195](https://github.com/allisonhere/tidemail/issues/195))
 
 ### Changed
 

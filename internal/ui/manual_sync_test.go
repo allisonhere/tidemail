@@ -148,3 +148,35 @@ func TestAutoSyncTickSpinsTheInboxRow(t *testing.T) {
 		t.Fatal("the timer sync must not light the status line")
 	}
 }
+
+func TestAutoSyncTickSyncsIncludedFolders(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Accounts = []config.AccountConfig{{Name: "Auto", IMAPHost: "imap.example.com", SyncMinutes: 15}}
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	database, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	accID, _ := database.AddAccount("", "Auto", "")
+	inbox, _ := database.UpsertMailbox(db.Mailbox{AccountID: accID, Name: "INBOX", Delimiter: "/"})
+	unknown, _ := database.UpsertMailbox(db.Mailbox{AccountID: accID, Name: "Unbekannt", Delimiter: "/"})
+	m := NewModel(database, cfg, "dev", false)
+	m.accounts = []db.Account{{ID: accID, Name: "Auto"}}
+	m.mailboxes = []db.Mailbox{
+		{ID: inbox, AccountID: accID, Name: "INBOX"},
+		{ID: unknown, AccountID: accID, Name: "Unbekannt"},
+	}
+
+	next, _ := m.Update(AutoSyncMsg{AccountID: accID})
+	if got := next.(Model); !got.syncing[inbox] || got.syncing[unknown] {
+		t.Fatalf("without the pref only INBOX syncs: %v", got.syncing)
+	}
+
+	m.mailboxPrefs = map[int64]map[string]db.MailboxPref{accID: {"Unbekannt": {Unified: true}}}
+	next, _ = m.Update(AutoSyncMsg{AccountID: accID})
+	if got := next.(Model); !got.syncing[inbox] || !got.syncing[unknown] {
+		t.Fatalf("included folder should sync on the tick: %v", got.syncing)
+	}
+}

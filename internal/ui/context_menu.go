@@ -51,14 +51,24 @@ func (m Model) sidebarContextItems() []commandItem {
 	switch row := m.sidebarRows[m.sidebarCursor]; row.kind {
 	case rowKindMailbox:
 		hide := "Hide folder"
-		if mb := m.mailboxByID(row.mailboxID); mb != nil && m.mailboxPrefs[mb.AccountID][mb.Name].Hidden {
-			hide = "Unhide folder"
+		unified, canUnify := "Include in Unified Inbox", true
+		if mb := m.mailboxByID(row.mailboxID); mb != nil {
+			pref := m.mailboxPrefs[mb.AccountID][mb.Name]
+			if pref.Hidden {
+				hide = "Unhide folder"
+			}
+			if isInboxMailbox(*mb) {
+				canUnify = false
+			} else if pref.Unified {
+				unified = "Remove from Unified Inbox"
+			}
 		}
 		return []commandItem{
 			{id: "sync", label: "Sync folder", enabled: true},
 			{id: "new-folder", label: "New folder", enabled: true},
 			{id: "rename-folder", label: "Rename folder", enabled: true},
 			{id: "hide-folder", label: hide, enabled: true},
+			{id: "unified-folder", label: unified, enabled: canUnify},
 			{id: "delete-folder", label: "Delete folder", enabled: true},
 		}
 	case rowKindAccount:

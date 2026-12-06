@@ -119,7 +119,7 @@ func (e *Executor) scopeMailboxes(q plugin.Query, rc plugin.ReportContext) (mail
 		var in bool
 		switch q.Scope {
 		case plugin.ScopeInbox:
-			in = db.IsInboxMailbox(mb.Mailbox)
+			in = mb.InUnifiedInbox
 		case plugin.ScopeSent:
 			in = db.IsSentMailbox(mb.Mailbox)
 		case plugin.ScopeAllCached:

@@ -46,3 +46,24 @@ func TestMailboxPrefsRoundTripAndFollowRename(t *testing.T) {
 		t.Fatal("pref should be deleted")
 	}
 }
+
+func TestMailboxHiddenAndUnifiedAreIndependent(t *testing.T) {
+	d := newTestDB(t)
+	acc, err := d.AddAccount("", "Personal", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetMailboxHidden(acc, "Unbekannt", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetMailboxUnified(acc, "Unbekannt", true); err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := d.ListMailboxPrefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := prefs[acc]["Unbekannt"]; !got.Hidden || !got.Unified {
+		t.Fatalf("one setter cleared the other: %+v", got)
+	}
+}

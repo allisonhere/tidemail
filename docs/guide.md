@@ -175,7 +175,7 @@ so the value stays a perfectly good string that no server can route. An address
 that really contains one, like `info#sales@example.com`, is untouched.
 
 After you add an account, press `s` to sync the selected mailbox. Press `s` on
-the Unified Inbox to sync every account's inbox, or `F` to sync all mailboxes.
+the Unified Inbox to sync every account's inbox and every included folder, or `F` to sync all mailboxes.
 With more than 10 folders, `F` first asks for confirmation, since syncing them
 all can take a while.
 When you stop on a non-inbox folder, TideMail silently refreshes it if its cache
@@ -468,6 +468,15 @@ deleting, and moving messages still work. In the left pane:
   palette lists them again, marked `(hidden)`, and `H` on one unhides it.
   After hiding or deleting the selected folder, TideMail loads the view now
   highlighted in the sidebar.
+- "Include in Unified Inbox" (right-click a folder, or the command palette)
+  adds the folder's mail to the Unified Inbox, its unread count, Needs You, and
+  background sync, as if it were an inbox. The setting is local to TideMail;
+  nothing changes on the server. Included folders are marked `(in Unified)` in
+  the sidebar, and "Remove from Unified Inbox" takes one out again. The Inbox
+  itself is always included. Push accounts (`sync_minutes = 0`) watch only the
+  Inbox, so an account with an included folder also checks for new mail every
+  5 minutes. This is useful on WEB.DE, GMX and Mail.com, which put mail from
+  senders not in your address book into a separate `Unbekannt` folder.
 - `Shift+K` / `Shift+J` walk the selected folder up or down the tree one row at a
   time, and it is shown indented while it is inside a parent. Passing a sibling
   just reorders it (the order is local to TideMail). Moving onto an open folder
@@ -489,7 +498,8 @@ deleting, and moving messages still work. In the left pane:
   a `\Sent` subfolder) is inside it.
 
 The command palette has matching entries: New folder, Rename selected folder,
-Delete selected folder, Hide or unhide selected folder, and Show hidden folders.
+Delete selected folder, Hide or unhide selected folder, Include or remove
+selected folder in Unified Inbox, and Show hidden folders.
 Creating a folder is also possible from the move picker with `n`.
 
 #### Finding a folder by typing
@@ -512,8 +522,8 @@ word or path segment, or an exact piece of the name) come first.
 
 ### Needs You
 
-**Needs You**, just below Unified Inbox in the sidebar, gathers the inbox
-messages across every account that need you: ones tagged as needing a reply,
+**Needs You**, just below Unified Inbox in the sidebar, gathers the messages in
+inboxes and included folders across every account that need you: ones tagged as needing a reply,
 urgent, or important. Its number is how many there are, read or not. Reading a
 message does not remove it; Needs You is about what still needs doing, not what
 is unread (`u` still narrows the list to unread mail).
@@ -1533,7 +1543,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Ctrl+L` in the account form | Look up a Custom account's servers from its email domain (DNS SRV, MX, then HTTPS autoconfig) |
 | `PgDn` / `PgUp` or `Shift+J` / `Shift+K` | Page down / up in the message list and the reading pane. In the message list the cursor moves a screenful; at the last row it loads older mail like `Down`. In the reading pane the page keeps one line of overlap and, with the focus line on, moves the highlight. In Accounts, `Shift+J` / `Shift+K` still reorder instead. |
 | `Ctrl+J` / `Ctrl+K` | With the message list focused and a message open, scroll the reading pane down / up one row. The list cursor, focus, and open message do not change; with nothing open the keys do nothing. Needs a terminal that sends Ctrl+J as a line feed distinct from `Enter` (kitty, tmux, and most others do). |
-| `s` | Sync current mailbox (Unified Inbox: syncs all inboxes) |
+| `s` | Sync current mailbox (Unified Inbox: syncs all inboxes and included folders) |
 | `Enter` on a conversation parent | Expand/collapse; `Right` / `l` or `Tab` opens its email in the reader |
 | `Enter` on a child or single message | Focus the reader |
 | `Enter` on a folder | Fetch that folder now; on a folder with subfolders, collapse or expand it |

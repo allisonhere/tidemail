@@ -104,6 +104,7 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "rename-folder", label: "Rename selected folder", enabled: hasMailbox},
 		{id: "delete-folder", label: "Delete selected folder", enabled: hasMailbox},
 		{id: "hide-folder", label: "Hide or unhide selected folder", enabled: hasMailbox},
+		{id: "unified-folder", label: "Include or remove selected folder in Unified Inbox", enabled: hasMailbox},
 		{id: "show-hidden-folders", label: m.showHiddenFoldersLabel(), enabled: len(m.mailboxes) > 0},
 		{id: "sync", label: "Sync current mailbox", enabled: hasMailbox},
 		{id: "sync-all", label: "Sync all mailboxes", enabled: len(m.mailboxes) > 0},
@@ -197,6 +198,9 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "hide-folder":
 		m.focused = paneAccounts
 		return m.toggleHideSelectedFolder()
+	case "unified-folder":
+		m.focused = paneAccounts
+		return m.toggleUnifiedSelectedFolder()
 	case "show-hidden-folders":
 		return m.toggleShowHiddenFolders()
 	case "new-folder":

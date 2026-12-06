@@ -287,6 +287,7 @@ func folderTreeRows(mbs []db.Mailbox, collapsed map[string]bool, view folderView
 			row.label = strings.Join(segs[len(pseg):], moveMailboxDelimiter(mb))
 		}
 		row.hidden = view.pref(mb).Hidden
+		row.unified = view.pref(mb).Unified
 		row.collapsed = row.hasChildren && collapsed[folderCollapseKey(mb)]
 		rows = append(rows, row)
 		if row.collapsed {
@@ -630,7 +631,7 @@ func (m Model) accountUnreadCount(accountID int64) int64 {
 func (m Model) unifiedUnreadCount() int64 {
 	var total int64
 	for _, mb := range m.mailboxes {
-		if isInboxMailbox(mb) {
+		if m.inUnifiedInbox(mb) {
 			total += m.displayMailboxUnreadCount(mb)
 		}
 	}
@@ -865,6 +866,9 @@ func (m *Model) renderSidebarMailboxRow(mb db.Mailbox, row sidebarRow, selected 
 	}
 	if row.hidden {
 		title += " (hidden)"
+	}
+	if row.unified {
+		title += " (in Unified)"
 	}
 	indent := strings.Repeat("  ", row.depth)
 	prefix := "    "

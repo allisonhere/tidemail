@@ -152,7 +152,8 @@ Scope message list or search with `--account ID` (the stable ID from
 `accounts list`) and repeatable `--mailbox NAME` (raw or display name,
 case-insensitive). Filters apply before pagination and totals. Mailbox names
 are matched exactly; use `--account` to distinguish identical names in different
-accounts. An unscoped list remains the unified inbox; supplying an account or
+accounts. An unscoped list remains the unified inbox, including folders marked
+"Include in Unified Inbox" in TideMail; supplying an account or
 mailbox lists all cached messages in that scope. An empty search query (`""`)
 matches everything in scope. Scoped searches default to newest first; unscoped text searches default to relevance.
 

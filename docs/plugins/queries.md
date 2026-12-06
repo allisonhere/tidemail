@@ -229,7 +229,7 @@ sent
 
 | Scope | Covers |
 | --- | --- |
-| `inbox` | every account's inbox |
+| `inbox` | every account's inbox, plus folders marked "Include in Unified Inbox" |
 | `sent` | every Sent folder |
 | `all_cached` | every cached folder, including Trash and Junk |
 | `current_account` | the account selected when the report started |

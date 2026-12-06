@@ -3,6 +3,8 @@ package db
 // MailboxPref is a folder's local view preference.
 type MailboxPref struct {
 	Hidden bool
+	// Unified includes the folder in the Unified Inbox (and everything that uses the inbox set).
+	Unified bool
 	// Order is the folder's position among its siblings; 0 means never
 	// reordered, which sorts after every explicitly ordered sibling.
 	Order int
@@ -10,7 +12,7 @@ type MailboxPref struct {
 
 // ListMailboxPrefs returns every stored preference, by account then folder name.
 func (db *DB) ListMailboxPrefs() (map[int64]map[string]MailboxPref, error) {
-	rows, err := db.Query(`SELECT account_id, name, hidden, sort_order FROM mailbox_prefs`)
+	rows, err := db.Query(`SELECT account_id, name, hidden, sort_order, unified FROM mailbox_prefs`)
 	if err != nil {
 		return nil, err
 	}
@@ -22,14 +24,15 @@ func (db *DB) ListMailboxPrefs() (map[int64]map[string]MailboxPref, error) {
 			name      string
 			hidden    int
 			order     int
+			unified   int
 		)
-		if err := rows.Scan(&accountID, &name, &hidden, &order); err != nil {
+		if err := rows.Scan(&accountID, &name, &hidden, &order, &unified); err != nil {
 			return nil, err
 		}
 		if out[accountID] == nil {
 			out[accountID] = map[string]MailboxPref{}
 		}
-		out[accountID][name] = MailboxPref{Hidden: hidden != 0, Order: order}
+		out[accountID][name] = MailboxPref{Hidden: hidden != 0, Order: order, Unified: unified != 0}
 	}
 	return out, rows.Err()
 }
@@ -43,6 +46,18 @@ func (db *DB) SetMailboxHidden(accountID int64, name string, hidden bool) error 
 	_, err := db.Exec(`
 		INSERT INTO mailbox_prefs (account_id, name, hidden) VALUES (?, ?, ?)
 		ON CONFLICT(account_id, name) DO UPDATE SET hidden = excluded.hidden`, accountID, name, h)
+	return err
+}
+
+// SetMailboxUnified includes a folder in the Unified Inbox, or takes it out.
+func (db *DB) SetMailboxUnified(accountID int64, name string, unified bool) error {
+	u := 0
+	if unified {
+		u = 1
+	}
+	_, err := db.Exec(`
+		INSERT INTO mailbox_prefs (account_id, name, unified) VALUES (?, ?, ?)
+		ON CONFLICT(account_id, name) DO UPDATE SET unified = excluded.unified`, accountID, name, u)
 	return err
 }
 

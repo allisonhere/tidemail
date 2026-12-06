@@ -108,8 +108,9 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   copy is moved to Trash and expunged there, because expunging from a Gmail folder only
   removes a label. PGP sign/encrypt drafts are never uploaded.
 - **Folder management**: nested folder tree with collapse; create, rename, and delete real IMAP
-  folders from the sidebar (`n`/`r`/`d`, subtree-aware, system folders protected); local hide and
-  reorder and walk in/out of parents (`H`, `Shift+J`/`K`, `>`/`<`) stored in `mailbox_prefs`.
+  folders from the sidebar (`n`/`r`/`d`, subtree-aware, system folders protected); local hide,
+  reorder, Unified Inbox inclusion and walk in/out of parents (`H`, `Shift+J`/`K`, `>`/`<`,
+  palette/right-click "Include in Unified Inbox") stored in `mailbox_prefs`.
   NIL-delimiter servers use flat literal folder names: top-level creation and reorder remain,
   while nesting and reparenting are unavailable.
 - **Three-pane UI**: accounts sidebar, message list, message content. Pane header

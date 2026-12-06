@@ -262,3 +262,30 @@ func syncResultOf(t *testing.T, cmd tea.Cmd) MailboxSyncedMsg {
 	t.Fatal("the sync command produced no MailboxSyncedMsg")
 	return MailboxSyncedMsg{}
 }
+
+func TestPushAccountPollsIncludedFoldersEveryFiveMinutes(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	database, err := db.Open()
+	if err != nil {
+		t.Fatalf("Open DB: %v", err)
+	}
+	defer database.Close()
+	cfg := config.DefaultConfig()
+	cfg.Accounts = []config.AccountConfig{{Name: "Poll", SyncMinutes: 5}, {Name: "Push", SyncMinutes: 0}}
+	m := NewModel(database, cfg, "dev", false)
+	m.accounts = []db.Account{{ID: 1, Name: "Poll"}, {ID: 2, Name: "Push"}}
+	m.mailboxes = []db.Mailbox{{ID: 10, AccountID: 2, Name: "INBOX"}}
+
+	if got, ok := m.pollInterval(2, 0); !ok || got != pushSafetyPollInterval {
+		t.Fatalf("push account without included folders: %v %v", got, ok)
+	}
+	m.mailboxes = append(m.mailboxes, db.Mailbox{ID: 11, AccountID: 2, Name: "Unbekannt"})
+	m.mailboxPrefs = map[int64]map[string]db.MailboxPref{2: {"Unbekannt": {Unified: true}}}
+	if got, ok := m.pollInterval(2, 0); !ok || got != idleFallbackPollInterval {
+		t.Fatalf("push account with an included folder: %v %v", got, ok)
+	}
+	if got, ok := m.pollInterval(1, 5); !ok || got != 5*time.Minute {
+		t.Fatalf("polling account: %v %v", got, ok)
+	}
+}
