@@ -21,6 +21,10 @@ All notable changes to TideMail are documented in this file.
   Useful for the `Unbekannt` folder on WEB.DE, GMX and Mail.com. The setting is
   local to TideMail. See [Managing folders](docs/guide.md).
   ([#195](https://github.com/allisonhere/tidemail/issues/195))
+- On Linux, a new-mail notification closes by itself once its mail has been
+  read, deleted, archived, or moved, whether in TideMail or in another client.
+  A notification for several messages stays until all of them are handled;
+  until then its actions cover only the messages still unread.
 
 ### Changed
 

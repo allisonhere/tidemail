@@ -13,6 +13,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/notify"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 type fakeNotifyConn struct {
@@ -394,5 +395,257 @@ func TestNotificationClickRevealsThreadChild(t *testing.T) {
 	}
 	if current := m.currentRowMessage(); current == nil || current.ID != root.ID {
 		t.Fatalf("wrong row: %+v", current)
+	}
+}
+
+// reconcileNotificationsNow runs one notification check to completion. The
+// command a trigger batches also carries unrelated work (syncs, reloads), so
+// tests start the check directly instead of draining that batch.
+func reconcileNotificationsNow(t *testing.T, m Model) Model {
+	t.Helper()
+	m.notifyReconcileRunning = false
+	cmd := m.dismissHandledNotifications()
+	if cmd == nil {
+		return m
+	}
+	next, _ := m.Update(cmd())
+	return next.(Model)
+}
+
+func TestNotificationReconcileTriggers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		msg  tea.Msg
+		want bool
+	}{
+		{name: "read completed", msg: readRemoteCompletedMsg{}, want: true},
+		{name: "mailbox marked read", msg: MailboxReadUpdatedMsg{}, want: true},
+		{name: "destructive result", msg: DestructiveActionResultMsg{}, want: true},
+		{name: "sync", msg: MailboxSyncedMsg{}, want: true},
+		{name: "list reload", msg: MessagesLoadedMsg{}, want: true},
+		{name: "unrelated", msg: struct{}{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newUndoTestFixture(t, 1)
+			m := f.model
+			m.notifier = newFakeNotifyConn()
+			m.pendingNotifyActions[7] = []int64{f.messages[0].ID}
+			next, _ := m.Update(tc.msg)
+			if got := next.(Model).notifyReconcileRunning; got != tc.want {
+				t.Fatalf("check started = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// Reading or removing mail should take its desktop notification down; a batch
+// notification stays while any message is unread, and then covers only those.
+func TestHandledMailDismissesNotification(t *testing.T) {
+	const (
+		unread = iota
+		read
+		deleted
+		confirmedDelete
+		undoWindow
+	)
+	for _, tc := range []struct {
+		name       string
+		states     []int
+		wantClosed bool
+		wantLeft   []int // indexes still tracked when not closed
+	}{
+		{name: "unread stays", states: []int{unread}, wantLeft: []int{0}},
+		{name: "read closes", states: []int{read}, wantClosed: true},
+		{name: "deleted closes", states: []int{deleted}, wantClosed: true},
+		{name: "confirmed remote delete closes", states: []int{confirmedDelete}, wantClosed: true},
+		{name: "undo window stays", states: []int{undoWindow}, wantLeft: []int{0}},
+		{name: "batch partly handled narrows", states: []int{read, unread, deleted}, wantLeft: []int{1}},
+		{name: "batch fully handled closes", states: []int{read, deleted, read}, wantClosed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newUndoTestFixture(t, len(tc.states))
+			m := f.model
+			conn := newFakeNotifyConn()
+			m.notifier = conn
+			ids := messageIDs(f.messages)
+			for i, state := range tc.states {
+				msg := f.messages[i]
+				if err := f.database.MarkRead(msg.ID, state == read); err != nil {
+					t.Fatal(err)
+				}
+				switch state {
+				case deleted:
+					if err := f.database.DeleteMessage(msg.ID); err != nil {
+						t.Fatal(err)
+					}
+				case confirmedDelete:
+					m.confirmedDeleteCache = map[int64]MessageRef{msg.ID: {ID: msg.ID, MailboxID: msg.MailboxID}}
+				case undoWindow:
+					_ = m.scheduleDelete([]db.Message{msg})
+				}
+			}
+			m.pendingNotifyActions[7] = ids
+
+			m = reconcileNotificationsNow(t, m)
+
+			if tc.wantClosed {
+				if !reflect.DeepEqual(conn.closedIDs, []uint32{7}) || len(m.pendingNotifyActions) != 0 {
+					t.Fatalf("closed = %#v, pending = %#v; want notification 7 closed", conn.closedIDs, m.pendingNotifyActions)
+				}
+				return
+			}
+			var want []int64
+			for _, i := range tc.wantLeft {
+				want = append(want, ids[i])
+			}
+			if len(conn.closedIDs) != 0 || !reflect.DeepEqual(m.pendingNotifyActions[7], want) {
+				t.Fatalf("closed = %#v, tracked = %#v; want open with %#v", conn.closedIDs, m.pendingNotifyActions[7], want)
+			}
+		})
+	}
+}
+
+// Narrowing a batch also changes what Read opens: the first unhandled message.
+func TestNarrowedNotificationOpensFirstUnhandled(t *testing.T) {
+	f := newUndoTestFixture(t, 2)
+	m := f.model
+	m.notifier = newFakeNotifyConn()
+	first, second := f.messages[0], f.messages[1]
+	if err := f.database.MarkRead(first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.database.MarkRead(second.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	m.pendingNotifyActions[7] = []int64{first.ID, second.ID}
+	m = reconcileNotificationsNow(t, m)
+	next, _ := m.handleNotifyActionEvent(notifyActionEventMsg{event: notify.Event{ID: 7, ActionKey: "read"}})
+	if got := next.(Model).contentMessageID; got != second.ID {
+		t.Fatalf("Read opened %d, want first unhandled message %d", got, second.ID)
+	}
+}
+
+// A cache error is not proof the mail was handled: keep the notification.
+func TestNotificationReconcileErrorKeepsNotification(t *testing.T) {
+	f := newUndoTestFixture(t, 1)
+	m := f.model
+	conn := newFakeNotifyConn()
+	m.notifier = conn
+	closed, err := db.OpenPath(t.TempDir() + "/closed.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	m.db = closed
+	m.pendingNotifyActions[7] = []int64{f.messages[0].ID}
+	m = reconcileNotificationsNow(t, m)
+	if len(conn.closedIDs) != 0 || len(m.pendingNotifyActions[7]) != 1 || m.notifyReconcileRunning {
+		t.Fatalf("closed = %#v, pending = %#v, running = %t", conn.closedIDs, m.pendingNotifyActions, m.notifyReconcileRunning)
+	}
+}
+
+// Mail handled while Notify was still in flight is caught at registration.
+func TestNotificationRegisteredAfterMailHandledCloses(t *testing.T) {
+	f := newUndoTestFixture(t, 1)
+	m := f.model
+	conn := newFakeNotifyConn()
+	m.notifier = conn
+	if err := f.database.MarkRead(f.messages[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	next, cmd := m.handleNotifySent(notifySentMsg{notifyID: 7, messageIDs: []int64{f.messages[0].ID}})
+	if cmd == nil {
+		t.Fatal("registration started no check")
+	}
+	next.(Model).Update(cmd())
+	if !reflect.DeepEqual(conn.closedIDs, []uint32{7}) {
+		t.Fatalf("closed = %#v, want [7]", conn.closedIDs)
+	}
+}
+
+// Triggers during a running check coalesce into one follow-up check.
+func TestNotificationReconcileCoalesces(t *testing.T) {
+	f := newUndoTestFixture(t, 1)
+	m := f.model
+	m.notifier = newFakeNotifyConn()
+	m.pendingNotifyActions[7] = []int64{f.messages[0].ID}
+	first := m.dismissHandledNotifications()
+	if first == nil || m.dismissHandledNotifications() != nil || !m.notifyReconcileDirty {
+		t.Fatal("second trigger should mark the running check dirty, not start another")
+	}
+	next, follow := m.Update(first())
+	m = next.(Model)
+	if follow == nil || !m.notifyReconcileRunning || m.notifyReconcileDirty {
+		t.Fatal("dirty check did not schedule exactly one follow-up")
+	}
+}
+
+// A click racing our own close is dropped, not parked as an early action.
+func TestAutoClosedNotificationEventsAreDropped(t *testing.T) {
+	f := newUndoTestFixture(t, 1)
+	m := f.model
+	m.notifier = newFakeNotifyConn()
+	if err := f.database.MarkRead(f.messages[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	m.pendingNotifyActions[7] = []int64{f.messages[0].ID}
+	m = reconcileNotificationsNow(t, m)
+
+	for _, tc := range []struct {
+		name       string
+		event      notify.Event
+		wantMarked bool
+	}{
+		{name: "racing click", event: notify.Event{ID: 7, ActionKey: "delete"}, wantMarked: true},
+		{name: "daemon close", event: notify.Event{ID: 7, Closed: true}, wantMarked: false},
+	} {
+		next, _ := m.handleNotifyActionEvent(notifyActionEventMsg{event: tc.event})
+		m = next.(Model)
+		if len(m.earlyNotifyActions) != 0 || len(m.pendingDestructiveActions) != 0 {
+			t.Fatalf("%s: event acted on: early = %#v", tc.name, m.earlyNotifyActions)
+		}
+		if _, marked := m.autoClosedNotifyIDs[7]; marked != tc.wantMarked {
+			t.Fatalf("%s: auto-closed marker = %t, want %t", tc.name, marked, tc.wantMarked)
+		}
+	}
+}
+
+// A restarted daemon can hand out an ID we auto-closed earlier; the new
+// notification's clicks must still work.
+func TestReusedNotificationIDIsNotDropped(t *testing.T) {
+	f := newUndoTestFixture(t, 1)
+	m := f.model
+	m.notifier = newFakeNotifyConn()
+	m.rememberAutoClosedNotification(7)
+	next, _ := m.handleNotifySent(notifySentMsg{notifyID: 7, messageIDs: []int64{f.messages[0].ID}})
+	next, _ = next.(Model).handleNotifyActionEvent(notifyActionEventMsg{event: notify.Event{ID: 7, ActionKey: "delete"}})
+	if got := next.(Model).pendingDestructiveActions; len(got) != 1 {
+		t.Fatalf("click on reused ID was dropped: %#v", got)
+	}
+}
+
+// An early click is replayed first; the check that follows must not undo it.
+func TestEarlyClickReplayThenReconcile(t *testing.T) {
+	f := newUndoTestFixture(t, 2)
+	m := f.model
+	conn := newFakeNotifyConn()
+	m.notifier = conn
+	for _, msg := range f.messages {
+		if err := f.database.MarkRead(msg.ID, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.pendingNotifyActions[3] = []int64{f.messages[1].ID}
+	next, _ := m.handleNotifyActionEvent(notifyActionEventMsg{event: notify.Event{ID: 12, ActionKey: "delete"}})
+	next, cmd := next.(Model).handleNotifySent(notifySentMsg{notifyID: 12, messageIDs: []int64{f.messages[0].ID}})
+	m = next.(Model)
+	if len(m.pendingDestructiveActions) != 1 || !m.notifyReconcileRunning || cmd == nil {
+		t.Fatalf("replay = %#v, check running = %t", m.pendingDestructiveActions, m.notifyReconcileRunning)
+	}
+	m = reconcileNotificationsNow(t, m)
+	if len(conn.closedIDs) != 1 || conn.closedIDs[0] != 12 || len(m.pendingNotifyActions[3]) != 1 {
+		t.Fatalf("closed = %#v, pending = %#v; want only the replayed notification closed", conn.closedIDs, m.pendingNotifyActions)
 	}
 }

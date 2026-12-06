@@ -28,6 +28,13 @@ type notifyActionEventMsg struct {
 	rearm  bool
 }
 
+// notifyReconciledMsg carries which notified messages are still unread.
+type notifyReconciledMsg struct {
+	checked map[int64]bool
+	unread  map[int64]bool
+	err     error
+}
+
 func (m Model) openNotifierCmd() tea.Cmd {
 	if runtime.GOOS != "linux" || !m.cfg.Display.Notifications {
 		return nil
@@ -89,11 +96,19 @@ func (m Model) handleNotifySent(msg notifySentMsg) (tea.Model, tea.Cmd) {
 		m.pendingNotifyActions = make(map[uint32][]int64)
 	}
 	m.pendingNotifyActions[msg.notifyID] = msg.messageIDs
+	// A daemon restart can reuse IDs; a fresh notification is never auto-closed.
+	delete(m.autoClosedNotifyIDs, msg.notifyID)
 	if event, ok := m.earlyNotifyActions[msg.notifyID]; ok {
 		delete(m.earlyNotifyActions, msg.notifyID)
-		return m.handleNotifyActionEvent(notifyActionEventMsg{event: event})
+		next, cmd := m.handleNotifyActionEvent(notifyActionEventMsg{event: event})
+		updated := next.(Model)
+		dismiss := updated.dismissHandledNotifications()
+		return updated, tea.Batch(cmd, dismiss)
 	}
-	return m, nil
+	// The mail may have been read or deleted while Notify was in flight; no
+	// later reload is guaranteed to notice.
+	cmd := m.dismissHandledNotifications()
+	return m, cmd
 }
 
 func (m Model) handleNotifyActionEvent(msg notifyActionEventMsg) (tea.Model, tea.Cmd) {
@@ -101,6 +116,7 @@ func (m Model) handleNotifyActionEvent(msg notifyActionEventMsg) (tea.Model, tea
 		m.notifier = nil
 		m.pendingNotifyActions = make(map[uint32][]int64)
 		m.earlyNotifyActions = make(map[uint32]notify.Event)
+		m.autoClosedNotifyIDs = nil
 		return m, nil
 	}
 	var cmds []tea.Cmd
@@ -109,6 +125,13 @@ func (m Model) handleNotifyActionEvent(msg notifyActionEventMsg) (tea.Model, tea
 	}
 	event := msg.event
 	if event.ID == 0 {
+		return m, tea.Batch(cmds...)
+	}
+	if _, ok := m.autoClosedNotifyIDs[event.ID]; ok {
+		// We closed it because its mail was handled; a racing click is moot.
+		if event.Closed {
+			delete(m.autoClosedNotifyIDs, event.ID)
+		}
 		return m, tea.Batch(cmds...)
 	}
 	ids, ok := m.pendingNotifyActions[event.ID]
@@ -159,6 +182,96 @@ func (m Model) handleNotifyActionEvent(msg notifyActionEventMsg) (tea.Model, tea
 		cmds = append(cmds, m.scheduleDelete(messages))
 	}
 	return m, tea.Batch(cmds...)
+}
+
+// reconcilesNotifications reports the results after which a notified message may
+// have become read or left the cache, whichever path (reader, keys, filters,
+// bulk mark-read, another client via sync) made the change.
+func reconcilesNotifications(msg tea.Msg) bool {
+	switch msg.(type) {
+	case readRemoteCompletedMsg, MailboxReadUpdatedMsg, DestructiveActionResultMsg, MailboxSyncedMsg, MessagesLoadedMsg:
+		return true
+	default:
+		return false
+	}
+}
+
+// dismissHandledNotifications closes desktop notifications whose messages have
+// all been read or removed. A batch notification stays up while any of its
+// messages is still unread, and its actions then only cover those messages.
+// Messages inside an undo window still count: undo would bring them back.
+//
+// The lookup runs off the update loop (the cache has one SQL connection, which
+// a sync may be holding). Triggers that arrive meanwhile coalesce into one
+// follow-up check.
+func (m *Model) dismissHandledNotifications() tea.Cmd {
+	if m.notifier == nil || m.db == nil || len(m.pendingNotifyActions) == 0 {
+		return nil
+	}
+	if m.notifyReconcileRunning {
+		m.notifyReconcileDirty = true
+		return nil
+	}
+	m.notifyReconcileRunning, m.notifyReconcileDirty = true, false
+	checked := make(map[int64]bool)
+	var ids []int64
+	for _, pending := range m.pendingNotifyActions {
+		for _, id := range pending {
+			if !checked[id] {
+				checked[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	database := m.db
+	return func() tea.Msg {
+		unread, err := database.UnreadMessageIDs(ids)
+		return notifyReconciledMsg{checked: checked, unread: unread, err: err}
+	}
+}
+
+func (m Model) handleNotifyReconciled(msg notifyReconciledMsg) (tea.Model, tea.Cmd) {
+	m.notifyReconcileRunning = false
+	if msg.err != nil {
+		// Keep every notification: a busy or failing cache is not proof that
+		// the mail was handled. The next trigger tries again.
+		logNotify("notify\treconcile error=%q", msg.err)
+	} else if m.notifier != nil {
+		for notifyID, ids := range m.pendingNotifyActions {
+			remaining := ids[:0:0]
+			for _, id := range ids {
+				_, deleted := m.confirmedDeleteCache[id]
+				// IDs registered after the lookup started have not been checked yet.
+				if !msg.checked[id] || (msg.unread[id] && !deleted) {
+					remaining = append(remaining, id)
+				}
+			}
+			if len(remaining) > 0 {
+				m.pendingNotifyActions[notifyID] = remaining
+				continue
+			}
+			delete(m.pendingNotifyActions, notifyID)
+			m.rememberAutoClosedNotification(notifyID)
+			if err := m.notifier.CloseNotification(notifyID); err != nil {
+				logNotify("notify\tclose id=%d error=%q", notifyID, err)
+			}
+		}
+	}
+	if m.notifyReconcileDirty {
+		cmd := m.dismissHandledNotifications()
+		return m, cmd
+	}
+	return m, nil
+}
+
+// rememberAutoClosedNotification lets a click that raced our own close be
+// dropped instead of parked as an early action that nothing will claim. The
+// daemon's NotificationClosed signal for the ID releases the entry.
+func (m *Model) rememberAutoClosedNotification(id uint32) {
+	if m.autoClosedNotifyIDs == nil || len(m.autoClosedNotifyIDs) >= maxEarlyNotifyActions {
+		m.autoClosedNotifyIDs = make(map[uint32]struct{})
+	}
+	m.autoClosedNotifyIDs[id] = struct{}{}
 }
 
 func knownNotifyAction(action string) bool {

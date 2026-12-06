@@ -73,10 +73,11 @@ One inbox, 54 built-in themes in 24 families — Catppuccin, Tokyo Night, Rosé 
   from the compose From row. Additional addresses share their account's SMTP
   settings, Drafts folder, and signature.
 - **Open mail from a notification.** On Linux, use **Read** or click a new-mail notification to
-  open its message in the reader (the first message for a batch). On Hyprland,
+  open its message in the reader (the first unread one for a batch). On Hyprland,
   TideMail also brings its terminal window forward. An open composer or dialog
   stays intact; the message opens after you close it. Dismiss the notification
-  to ignore it.
+  to ignore it. It also closes by itself once its mail is read, deleted,
+  archived, or moved.
 - **Mail state stays in sync.** Read state, stars, archive, move, and delete use
   IMAP. Changes made in Gmail or another client return to TideMail on sync.
 - **A few seconds to change your mind.** Press `Ctrl+Z` to stop a queued send or

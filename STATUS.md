@@ -195,9 +195,11 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   notifications; on Linux, a new-mail notification offers Mark Read,
   Delete (with the normal undo window), and Read actions. Mark Read and Delete
   cover every message in a batch; dismissing ignores it. Read or clicking the notification
-  opens the first message in the reader, following Mark read on open; Hyprland
+  opens the first unread message in the reader, following Mark read on open; Hyprland
   also raises the identified terminal window across workspaces. Open dialogs
-  and composers defer navigation until closed.
+  and composers defer navigation until closed. The notification closes once
+  all of its mail has been read, deleted, archived, or moved, in TideMail or
+  elsewhere; until then its actions cover only the messages still unread.
 - **Contacts**: add, edit, and delete; import and export vCards, including a
   whole folder of `.vcf` files in one pass with a skipped-card count and a
   hidden-file toggle in the picker. A plugin with `contacts_read` can serve as
