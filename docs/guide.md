@@ -1055,6 +1055,16 @@ must permit sending from each identity's address.
 In `config.toml` an identity is an `[[account.identity]]` table under its
 account. See [Configuration files](#configuration-files).
 
+If a send as an identity fails with an error such as `550 Verification failed
+for <name@example.com> … Sender verify failed`, the mail server does not accept
+that address as a sender: it checks that the address exists on its own domain.
+Create the address at your provider first (a mailbox, a forwarder, an alias or
+a verified "send mail as" address, depending on the provider), or give the
+identity an address that already exists. The message stays in the **Outbox**
+as a failed send; press `O` to open it and `r` to retry once
+the address works. TideMail cannot tell ahead of time whether the provider will
+accept an address, so the editor checks only that it is a valid, unused address.
+
 ### Templates
 
 Press `F6` in compose (the footer shows `f6 templates` in every field) to open
