@@ -849,7 +849,8 @@ With multiple accounts or sending addresses, it starts in **From**, which works 
 Focus it with `Shift+Tab` or `Up` from the To row, then press `Enter` or `Space` and
 choose the account or one of its other From addresses. `Ctrl+U` cycles through
 the same list. An additional address uses its parent account's SMTP settings,
-Drafts folder, and signature. The selected address stays with a draft and queued
+Drafts folder, and signature, unless it is an identity with a signature of its
+own. The selected address stays with a draft and queued
 send, including retries. If the address is removed before a retry, TideMail
 stops the send and reports that the address must be restored or the message
 edited. Reopening a draft whose address was removed shows a warning and selects
@@ -860,6 +861,8 @@ In **Accounts → Edit → Sending identity**, enter additional From addresses i
 **Email Alias**, separated by commas. Incoming mail for these
 addresses still arrives in the account's normal Inbox.
 Your mail provider must permit sending from each additional address.
+An address that needs a different signature belongs under **Identities**
+instead; see [Sending identities](#sending-identities).
 
 A new message starts from your default account — the one marked `★ [default]`
 in **Accounts**. Set it by highlighting an account there and pressing `Space`.
@@ -1009,6 +1012,48 @@ message, while `:q` cancels it.
 
 Replies and forwards quote the readable text of an HTML message, not its markup,
 and a forward keeps the original's attachments.
+
+### Sending identities
+
+An identity is another From address on an account that has signatures of its
+own, like Thunderbird's identities. Use one when a single mailbox sends for
+several businesses or roles and each needs its own signature. It stays one
+account: the mailbox syncs once, and there is one entry in the sidebar.
+
+In **Accounts → Edit → Sending identity**, move to **Identities** (under
+**Email Alias**) and press `Enter`. The list shows each identity's address and
+which signatures it sets:
+
+- `a` adds an identity, and `e` or `Enter` edits the selected one.
+- `d` removes it after asking; `y` confirms.
+- `Shift+J` and `Shift+K` move it down and up. The order is the order of the
+  compose From picker.
+- `Esc` goes back to the account form.
+
+The editor has three rows. **From** is the address the identity sends as.
+**Signature** is a multi-line box like the account's: `Enter` makes a new line.
+**HTML Signature** takes an `.html` file; press `Alt+F` to browse. Leave either
+signature blank to use the account's for that part. `Ctrl+S`, or `Enter` on the
+last row, keeps the identity, and `Esc` drops the changes you made to it.
+
+The editor refuses a From that is not one email address, that is the account's
+own From (or its login, when From is blank), that is already an **Email Alias**,
+or that another identity uses. Addresses are compared without display names or
+case. An HTML file goes through the same checks as the account's
+[HTML signature](#configuration-files).
+
+Identity changes are kept with the account form and saved with `Ctrl+S` like
+every other field; `Esc` on the form discards them. Saving checks the identities
+again, since the From or the aliases may have changed in the meantime.
+
+In compose, identities appear in the From picker after the account's aliases.
+Sending as one places its signature at the `⁂` marker. A reply to mail
+addressed to an identity selects it, and reply all leaves your identities off
+Cc. **Email Alias** addresses keep the account's signature. Your mail provider
+must permit sending from each identity's address.
+
+In `config.toml` an identity is an `[[account.identity]]` table under its
+account. See [Configuration files](#configuration-files).
 
 ### Templates
 
@@ -1205,7 +1250,18 @@ password = "app-password"
 from = "Alice <alice@example.com>"
 signature = "Alice\nSent with TideMail"
 sync_minutes = 0  # 0 = push (IDLE), N = poll every N min, -1 = manual only
+
+[[account.identity]]                      # optional, one table per identity
+from = "Alice <alice@side.example>"
+signature = "Alice\nSide Projects"        # blank uses the account's
+signature_html_file = "~/sigs/side.html"  # blank uses the account's
 ```
+
+Each `[[account.identity]]` belongs to the `[[account]]` above it and is written
+by the **Identities** list in the account form (see
+[Sending identities](#sending-identities)). An identity whose `from` is not an
+email address is skipped with a warning when TideMail starts, and the account
+form will not save the account until it is fixed.
 
 `smtp_user`, set from the **SMTP User** row under Advanced in the account
 form, overrides `user` for SMTP authentication only — IMAP always logs in as
@@ -1234,7 +1290,8 @@ when sending. New messages, replies, forwards, and email-link compositions inclu
 it automatically; in replies and forwards it appears before quoted correspondence.
 Move the symbol to change placement, or delete it to send without a signature.
 The actual signature stays out of the editor and uses the sending account selected
-when you send. An empty account signature simply removes the marker.
+when you send, or the identity's signature when you send as an
+[identity](#sending-identities). An empty signature simply removes the marker.
 
 Keep at most one marker, in its own paragraph with blank lines around it. Spaces
 or tabs around it are allowed unless indentation makes it a Markdown code block.
@@ -1877,7 +1934,7 @@ selection while it's enabled.
 
 - Editor: compose keys, vim keys, advanced regex search, spell check and its language, send delay, and maximum delivery attempts
 - CLI: quit after send or draft, skip the review step, and the default signature for the interactive `tidemail cli` wizard
-- Accounts: connection details, From address, signature, color, and sync interval.
+- Accounts: connection details, From address, aliases and identities, signature, color, and sync interval.
   An account's color accents its own mailbox pane (unread text, the focused
   header, and the border) when that mailbox is selected directly, and tints
   each of its messages in mixed views — Unified Inbox, Needs You, Waiting on

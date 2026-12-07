@@ -475,6 +475,9 @@ type AccountConfig struct {
 	From     string `toml:"from"`
 	// Aliases are additional sending identities on this account's SMTP connection.
 	Aliases string `toml:"aliases,omitempty"`
+	// Identities are further sending addresses, each with optional signatures
+	// of its own ([[account.identity]]). See IdentityConfig.
+	Identities []IdentityConfig `toml:"identity,omitempty"`
 	// SyncMinutes selects how the account refreshes in the background:
 	//
 	//	< 0  manual only — no polling and no push connection

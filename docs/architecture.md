@@ -16,7 +16,7 @@ behaviour see [`guide.md`](guide.md); for contribution rules see
 | `internal/smtp` | Message assembly (including attachments) and SMTP/STARTTLS sending with password or XOAUTH2 auth. |
 | `mailcore` | Small public Go API over TideMail's IMAP and SMTP internals for the separate Android repository's Go bridge. It exposes connection settings, mailbox/message projections, and the mail operations Android uses; credential storage and UI state stay with Android. |
 | `internal/auth` | Google and Microsoft OAuth flows and token refresh. |
-| `internal/config` | Config file load/save, account IDs, and secret storage in the system keyring (`TIDEMAIL_DISABLE_KEYRING` opts out). |
+| `internal/config` | Config file load/save, account IDs, sending addresses (aliases and `[[account.identity]]` identities: `SendingAddresses`, `ForSender`), and secret storage in the system keyring (`TIDEMAIL_DISABLE_KEYRING` opts out). |
 | `internal/filter` | Deterministic mail rules. |
 | `internal/ai` | Summary providers: Claude, OpenAI, Gemini, and Ollama. |
 | `internal/plugin` | Experimental plugins: discovers plugins under the config dir, validates `plugin.toml`, runs one JSON request/response per process, enforces the `message_metadata`, `annotations`, and read-only query permissions, validates annotations before handing them to an `AnnotationStore`, and drives report rounds (`report.go`), validating every query (`query.go`) before a `QueryExecutor` runs it. It also validates declarative screens (`screen.go`, `jsoncheck.go`: strict JSON, limits, ids) and builds terminal hand-over commands with a content fingerprint (`terminal.go`). It does not import `internal/db`; `internal/ui/plugins.go` adapts the database and holds the manual UI hooks and the annotation cache, `internal/ui/plugin_screen.go` runs screen sessions (one call per key press, stale replies dropped), `internal/ui/plugin_terminal.go` the approval and launch, and `internal/ui/tags.go` draws annotation tags. See [`plugins.md`](plugins.md) and the Plugin API v1 docs in [`plugins/`](plugins/README.md). |
@@ -55,6 +55,14 @@ handle push via IMAP IDLE.
 Compose (`internal/ui/compose.go`) hands messages to the outbox
 (`internal/ui/outbox.go`, `internal/db/outbox.go`), which supports undo send
 and scheduled send before `internal/smtp` delivers them.
+
+The From picker lists each account's `SendingAddresses()`: its aliases, then
+its identities. Compose sends with `AccountConfig.ForSender(from)`, which sets
+From and, for an identity, its signatures, so `mailapp.PrepareCompose` puts the
+right signature at the `⁂` marker before the message is queued; the outbox and
+delivery never see signatures. `OutboxMessage` checks a queued sender against
+the same `SendingAddresses()`. The account form keeps identities in its own
+state (`internal/ui/account_identities.go`) and writes them back on save.
 
 ### Android bridge
 

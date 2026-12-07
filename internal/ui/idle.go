@@ -74,7 +74,7 @@ func (m *Model) startIdleWatchers() tea.Cmd {
 	// different inbox); keep matching ones untouched.
 	for id, e := range m.idleWatchers {
 		want, ok := desired[id]
-		if ok && e.cfg == want.cfg && e.mailboxID == want.mailboxID && e.mailboxName == want.mailboxName {
+		if ok && e.cfg.Equal(want.cfg) && e.mailboxID == want.mailboxID && e.mailboxName == want.mailboxName {
 			continue
 		}
 		e.watcher.Close()

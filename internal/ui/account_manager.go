@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -247,6 +248,9 @@ const (
 	amEdit
 	amConfirmDelete
 	amPickSigHTML // browsing for the HTML signature file
+	amIdentities  // the account's sending identities, opened from the form
+	amIdentityEdit
+	amIdentityConfirmDelete
 )
 
 type amField int
@@ -270,6 +274,7 @@ const (
 	amFieldOAuthCode
 	amFieldFrom
 	amFieldAliases
+	amFieldIdentities
 	amFieldSignature
 	amFieldSignatureHTML
 	amFieldSyncInterval
@@ -338,6 +343,24 @@ type AccountManager struct {
 	sigHTMLInput  textinput.Model
 	sigPicker     pathPicker
 	pickReturn    amMode
+
+	// identities is the account's sending identities while the form is open.
+	// Edits stay here until the account is saved, and buildCfg writes them
+	// back, so saving never drops them. See account_identities.go.
+	identities []config.IdentityConfig
+	// identityReturn is the form mode (add or edit) the identity list was
+	// opened from; identityCursor is the selected row in that list.
+	identityReturn amMode
+	identityCursor int
+	// The identity editor: identityEditIndex is the entry being edited, or -1
+	// for a new one.
+	identityEditIndex  int
+	identityField      idField
+	idFromInput        textinput.Model
+	idSigArea          textarea.Model
+	idSigHTMLInput     textinput.Model
+	identityInvalid    idField
+	hasIdentityInvalid bool
 
 	provider      string
 	focusedField  amField
@@ -412,6 +435,10 @@ func NewAccountManager(database *db.DB) AccountManager {
 	am.sigHTMLInput = newAMInput("~/signature.html", false)
 	am.oauthCodeInput = newAMInput("code, or full browser redirect URL", false)
 	am.oauthCodeInput.CharLimit = 2048 // a pasted redirect URL is long
+	am.idFromInput = newAMInput("Your Name <you@other.example>", false)
+	am.idSigArea = newAMSigArea()
+	am.idSigArea.Placeholder = "blank uses the account's signature"
+	am.idSigHTMLInput = newAMInput("blank uses the account's file", false)
 	return am
 }
 
@@ -523,6 +550,7 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.passInput.SetValue(acfg.Password)
 	am.fromInput.SetValue(acfg.From)
 	am.aliasesInput.SetValue(acfg.Aliases)
+	am.identities = slices.Clone(acfg.Identities)
 	am.syncInput.SetValue(strconv.Itoa(acfg.SyncMinutes))
 	// The form is single-line; real newlines round-trip as literal \n escapes.
 	am.sigArea.SetValue(acfg.Signature)
@@ -556,10 +584,11 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		SMTPUser:          strings.TrimSpace(am.smtpUserInput.Value()),
 		Password:          am.passInput.Value(),
 		From:              strings.TrimSpace(am.fromInput.Value()),
-		Aliases:           strings.Join(splitAccountAddresses(am.aliasesInput.Value()), ", "),
+		Aliases:           strings.Join(config.SplitAddressList(am.aliasesInput.Value()), ", "),
 		SyncMinutes:       func() int { n, _ := parseSyncMinutes(am.syncInput.Value()); return n }(),
 		Signature:         strings.TrimSpace(am.sigArea.Value()),
 		SignatureHTMLFile: strings.TrimSpace(am.sigHTMLInput.Value()),
+		Identities:        slices.Clone(am.identities),
 	}
 	if preset, ok := providerPresets[am.provider]; ok {
 		cfg.IMAPHost = preset.IMAPHost
@@ -864,6 +893,12 @@ func (am AccountManager) Update(msg tea.Msg, keys KeyMap) (AccountManager, tea.C
 		return am.updateConfirmDelete(msg, keys)
 	case amPickSigHTML:
 		return am.updateSigPicker(msg, keys)
+	case amIdentities:
+		return am.updateIdentities(msg, keys)
+	case amIdentityEdit:
+		return am.updateIdentityEdit(msg, keys)
+	case amIdentityConfirmDelete:
+		return am.updateIdentityConfirmDelete(msg, keys)
 	}
 	return am, nil, false
 }
@@ -1062,6 +1097,8 @@ func (am AccountManager) updateForm(msg tea.Msg, keys KeyMap) (AccountManager, t
 		am.statusMsg = ""
 	case keyMatches(km, keys.AttachFile) && am.focusedField == amFieldSignatureHTML:
 		return am.openSigPicker()
+	case am.focusedField == amFieldIdentities && (keyMatches(km, keys.Confirm) || km.String() == " "):
+		return am.openIdentities()
 	case keyMatches(km, keys.TestAccount):
 		return am.testForm()
 	case keyMatches(km, keys.Save):
@@ -1319,7 +1356,7 @@ func (am AccountManager) startPasswordDialog() (AccountManager, tea.Cmd, bool) {
 // with the account like a typed one, through the same keychain path. Cancelling
 // leaves the field as it was.
 func (am AccountManager) applyPasswordDialog(msg PasswordDialogMsg) AccountManager {
-	if am.mode != amAdd && am.mode != amEdit {
+	if !am.inForm() {
 		return am // the form closed while the dialog was open
 	}
 	switch {
@@ -1348,7 +1385,7 @@ func discoverServersCmd(email string, auto bool) tea.Cmd {
 // closed, a different address, or (for auto lookups) a form the user has
 // since started filling in by hand or moved off Custom are dropped.
 func (am AccountManager) applyDiscovery(msg ServersDiscoveredMsg) AccountManager {
-	if (am.mode != amAdd && am.mode != amEdit) || strings.TrimSpace(am.userInput.Value()) != msg.Email {
+	if !am.inForm() || strings.TrimSpace(am.userInput.Value()) != msg.Email {
 		return am
 	}
 	if msg.Auto && (am.provider != "Custom" || !am.hostRowsEmpty()) {
@@ -1643,7 +1680,7 @@ func (am AccountManager) signatureCursorCanMove(delta int) bool {
 
 func (am AccountManager) focusedIsTextInput() bool {
 	switch am.focusedField {
-	case amFieldProvider, amFieldColor, amFieldAuthMethod, amFieldIMAPTLS, amFieldSMTPTLS, amFieldOAuthSignIn:
+	case amFieldProvider, amFieldColor, amFieldAuthMethod, amFieldIMAPTLS, amFieldSMTPTLS, amFieldOAuthSignIn, amFieldIdentities:
 		return false
 	}
 	return true
@@ -1715,28 +1752,6 @@ func hostFormatError(label, host string) string {
 func isEmailAddress(s string) bool {
 	_, err := mail.ParseAddress(s)
 	return err == nil
-}
-
-func splitAccountAddresses(raw string) []string {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	addresses, err := mail.ParseAddressList(raw)
-	if err != nil {
-		return nil
-	}
-	result := make([]string, 0, len(addresses))
-	for _, address := range addresses {
-		switch {
-		case address.Name == "":
-			result = append(result, address.Address)
-		case !strings.ContainsAny(address.Name, `,\"<>`):
-			result = append(result, address.Name+" <"+address.Address+">")
-		default:
-			result = append(result, address.String())
-		}
-	}
-	return result
 }
 
 // hashForAtError catches an address typed with "#" where "@" belongs —
@@ -1820,6 +1835,14 @@ func (am AccountManager) validateForm(acfg config.AccountConfig) formFailure {
 					return fail(entry.field, entry.label+" NEED A VALID EMAIL ADDRESS")
 				}
 			}
+		}
+	}
+	// Identities are re-checked here as well as in their editor: the From or
+	// the aliases may have changed since, and a hand-edited config can hold an
+	// identity the editor never saw.
+	for i, identity := range am.identities {
+		if _, msg := am.identityProblem(identity, i, am.identities); msg != "" {
+			return fail(amFieldIdentities, fmt.Sprintf("IDENTITY %d: %s", i+1, msg))
 		}
 	}
 	if _, ok := parsePort(am.imapPortInput.Value(), defaultIMAPPort); !ok {
@@ -1997,6 +2020,8 @@ func (am *AccountManager) resetForm() {
 	am.passInput.Reset()
 	am.fromInput.Reset()
 	am.aliasesInput.Reset()
+	am.identities = nil
+	am.identityCursor = 0
 	am.sigArea.Reset()
 	am.sigHTMLInput.Reset()
 	am.syncInput.SetValue("0")
@@ -2025,6 +2050,12 @@ func (am AccountManager) View(width, height int, styles Styles) string {
 	case amPickSigHTML:
 		return am.sigPicker.view(width, height, chrome, am.renderStatusBar(width, chrome),
 			"enter", "open/choose", "←", "parent", "esc", "back")
+	case amIdentities:
+		return am.viewIdentities(width, height, chrome)
+	case amIdentityEdit:
+		return am.viewIdentityEdit(width, height, chrome)
+	case amIdentityConfirmDelete:
+		return am.viewIdentityConfirmDelete(width, chrome)
 	default:
 		return am.viewList(width, height, chrome, styles)
 	}
@@ -2041,6 +2072,15 @@ func (am AccountManager) softTitle() string {
 		return "delete account?"
 	case amPickSigHTML:
 		return "html signature file"
+	case amIdentities:
+		return "sending identities"
+	case amIdentityEdit:
+		if am.identityEditIndex < 0 {
+			return "add identity"
+		}
+		return "edit identity"
+	case amIdentityConfirmDelete:
+		return "delete identity?"
 	default:
 		return "accounts"
 	}
@@ -2201,45 +2241,7 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	labelW := max(10, width-fieldW-2)
 	rail := func(focused bool) string { return softRail(chrome, focused, chrome.baseBg) }
 	row := func(label string, ti textinput.Model, field amField) string {
-		focused := am.focusedField == field
-		bg := chrome.surfaceBg
-		if focused {
-			bg = chrome.fieldBg
-		}
-		ti.Prompt = ""
-		ti.PromptStyle = lipgloss.NewStyle().Background(bg).Foreground(chrome.accent)
-		ti.TextStyle = lipgloss.NewStyle().Background(bg).Foreground(chrome.text)
-		ti.PlaceholderStyle = lipgloss.NewStyle().Background(bg).Foreground(chrome.muted)
-		if focused {
-			ti.Cursor.Style = lipgloss.NewStyle().Background(chrome.accent).Foreground(accentReadableOn(chrome.text, chrome.accent, 4.5))
-		} else {
-			_ = ti.Cursor.SetMode(cursor.CursorHide)
-		}
-		ti.Width = fieldW
-		labelFg := am.fieldLabelFg(field, chrome)
-		left := rail(focused) + lipgloss.NewStyle().Background(chrome.baseBg).Foreground(labelFg).Width(max(1, labelW-2)).Padding(0, 1).Render(label)
-		var fieldView string
-		if focused {
-			cursorTi := ti
-			if cursorTi.Value() == "" {
-				// bubbles' placeholderView pads to Width with unstyled spaces when
-				// Width is set, leaking the terminal's default background. Leave
-				// padding to our own Width(fieldW) wrap below, which styles it.
-				cursorTi.Width = 0
-			}
-			fieldView = inputViewWithCursor(cursorTi, true)
-		} else {
-			val := ti.Value()
-			if val == "" {
-				fieldView = lipgloss.NewStyle().Background(bg).Foreground(chrome.muted).Render(ti.Placeholder)
-			} else if ti.EchoMode == textinput.EchoPassword {
-				fieldView = lipgloss.NewStyle().Background(bg).Foreground(chrome.text).Render(strings.Repeat("*", len([]rune(val))))
-			} else {
-				fieldView = lipgloss.NewStyle().Background(bg).Foreground(chrome.text).Render(val)
-			}
-		}
-		right := lipgloss.NewStyle().Background(bg).Width(fieldW).Render(truncateStyled(fieldView, fieldW, bg))
-		return lipgloss.JoinHorizontal(lipgloss.Left, left, right)
+		return formInputRow(chrome, labelW, fieldW, label, ti, am.focusedField == field, am.fieldLabelFg(field, chrome))
 	}
 	labelCell := func(label string, field amField) string {
 		focused := am.focusedField == field
@@ -2460,55 +2462,7 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	// sigRow is row()'s multi-line sibling: the label column repeats down the
 	// left of the box so the field reads as one control rather than four rows.
 	sigRow := func(label string, ta textarea.Model, field amField) string {
-		focused := am.focusedField == field
-		bg := chrome.surfaceBg
-		if focused {
-			bg = chrome.fieldBg
-		}
-		labelFg := am.fieldLabelFg(field, chrome)
-		style := func(base lipgloss.Style) lipgloss.Style { return base.Background(bg) }
-		for _, st := range []*textarea.Style{&ta.FocusedStyle, &ta.BlurredStyle} {
-			st.Base = style(lipgloss.NewStyle())
-			st.Text = style(lipgloss.NewStyle()).Foreground(chrome.text)
-			st.Placeholder = style(lipgloss.NewStyle()).Foreground(chrome.muted)
-			st.CursorLine = style(lipgloss.NewStyle())
-			st.EndOfBuffer = style(lipgloss.NewStyle()).Foreground(bg)
-			st.Prompt = style(lipgloss.NewStyle())
-		}
-		// bubbles renders through a pointer to its own Focused/BlurredStyle, and
-		// on this copy it still points at the original's unstyled fields;
-		// Focus/Blur re-point it at the styles just set.
-		if focused {
-			_ = ta.Focus()
-			ta.Cursor.Style = lipgloss.NewStyle().Background(chrome.accent).Foreground(accentReadableOn(chrome.text, chrome.accent, 4.5))
-		} else {
-			ta.Blur()
-		}
-		ta.SetWidth(fieldW)
-		ta.SetHeight(signatureFieldHeight)
-
-		labelCellStyle := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(labelFg).Width(max(1, labelW-2)).Padding(0, 1)
-		leftLines := make([]string, 0, signatureFieldHeight)
-		for i := 0; i < signatureFieldHeight; i++ {
-			text := ""
-			if i == 0 {
-				text = label
-			}
-			leftLines = append(leftLines, rail(focused)+labelCellStyle.Render(text))
-		}
-		fieldLines := strings.Split(ta.View(), "\n")
-		rightLines := make([]string, 0, signatureFieldHeight)
-		for i := 0; i < signatureFieldHeight; i++ {
-			line := ""
-			if i < len(fieldLines) {
-				line = fieldLines[i]
-			}
-			rightLines = append(rightLines, fillLineBg(line, fieldW, lipgloss.NewStyle().Background(bg).Foreground(chrome.text)))
-		}
-		return lipgloss.JoinHorizontal(lipgloss.Top,
-			lipgloss.JoinVertical(lipgloss.Left, leftLines...),
-			lipgloss.JoinVertical(lipgloss.Left, rightLines...),
-		)
+		return formTextareaRow(chrome, labelW, fieldW, label, ta, am.focusedField == field, am.fieldLabelFg(field, chrome))
 	}
 
 	addSection("Sending identity")
@@ -2523,6 +2477,14 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	}
 	addControl(amFieldAliases, row("Email Alias", am.aliasesInput, amFieldAliases))
 	addHint("Comma-separated sending addresses", am.focusedField == amFieldAliases)
+	identitiesFocused := am.focusedField == amFieldIdentities
+	identitiesFg := chrome.text
+	if identitiesFocused {
+		identitiesFg = chrome.accent
+	}
+	identitiesVal := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(identitiesFg).Width(max(1, fieldW-2)).Padding(0, 1).Render(am.identitiesSummary())
+	addControl(amFieldIdentities, padStyled(labelCell("Identities", amFieldIdentities)+identitiesVal, width, chrome.baseBg))
+	addHint("From addresses with signatures of their own", identitiesFocused)
 	addControl(amFieldSignature, sigRow("Signature", am.sigArea, amFieldSignature))
 	for _, line := range strings.Split(ansi.Wrap("A ⁂ symbol will mark signature placement. The signature is inserted on send. Delete it to send without a signature.", max(8, fieldW-4), ""), "\n") {
 		addHint(line, am.focusedField == amFieldSignature)
@@ -2565,6 +2527,9 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 		if am.focusedField == amFieldPass && passprompt.Available() {
 			actionPairs = append([]string{"alt+p", "dialog"}, actionPairs...)
 		}
+		if am.focusedField == amFieldIdentities {
+			actionPairs = append([]string{"enter", "identities"}, actionPairs...)
+		}
 	}
 	actions := renderSoftHints(width, chrome, actionPairs...)
 
@@ -2581,6 +2546,101 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	}
 	parts = append(parts, actions)
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+}
+
+// formInputRow draws a labelled single-line field, as used by the account form
+// and the identity editor.
+func formInputRow(chrome managerChrome, labelW, fieldW int, label string, ti textinput.Model, focused bool, labelFg lipgloss.Color) string {
+	bg := chrome.surfaceBg
+	if focused {
+		bg = chrome.fieldBg
+	}
+	ti.Prompt = ""
+	ti.PromptStyle = lipgloss.NewStyle().Background(bg).Foreground(chrome.accent)
+	ti.TextStyle = lipgloss.NewStyle().Background(bg).Foreground(chrome.text)
+	ti.PlaceholderStyle = lipgloss.NewStyle().Background(bg).Foreground(chrome.muted)
+	if focused {
+		ti.Cursor.Style = lipgloss.NewStyle().Background(chrome.accent).Foreground(accentReadableOn(chrome.text, chrome.accent, 4.5))
+	} else {
+		_ = ti.Cursor.SetMode(cursor.CursorHide)
+	}
+	ti.Width = fieldW
+	left := softRail(chrome, focused, chrome.baseBg) + lipgloss.NewStyle().Background(chrome.baseBg).Foreground(labelFg).Width(max(1, labelW-2)).Padding(0, 1).Render(label)
+	var fieldView string
+	if focused {
+		cursorTi := ti
+		if cursorTi.Value() == "" {
+			// bubbles' placeholderView pads to Width with unstyled spaces when
+			// Width is set, leaking the terminal's default background. Leave
+			// padding to our own Width(fieldW) wrap below, which styles it.
+			cursorTi.Width = 0
+		}
+		fieldView = inputViewWithCursor(cursorTi, true)
+	} else {
+		val := ti.Value()
+		if val == "" {
+			fieldView = lipgloss.NewStyle().Background(bg).Foreground(chrome.muted).Render(ti.Placeholder)
+		} else if ti.EchoMode == textinput.EchoPassword {
+			fieldView = lipgloss.NewStyle().Background(bg).Foreground(chrome.text).Render(strings.Repeat("*", len([]rune(val))))
+		} else {
+			fieldView = lipgloss.NewStyle().Background(bg).Foreground(chrome.text).Render(val)
+		}
+	}
+	right := lipgloss.NewStyle().Background(bg).Width(fieldW).Render(truncateStyled(fieldView, fieldW, bg))
+	return lipgloss.JoinHorizontal(lipgloss.Left, left, right)
+}
+
+// formTextareaRow is formInputRow's multi-line sibling for signatures: the
+// label column repeats down the left of the box so the field reads as one
+// control rather than four rows.
+func formTextareaRow(chrome managerChrome, labelW, fieldW int, label string, ta textarea.Model, focused bool, labelFg lipgloss.Color) string {
+	bg := chrome.surfaceBg
+	if focused {
+		bg = chrome.fieldBg
+	}
+	style := func(base lipgloss.Style) lipgloss.Style { return base.Background(bg) }
+	for _, st := range []*textarea.Style{&ta.FocusedStyle, &ta.BlurredStyle} {
+		st.Base = style(lipgloss.NewStyle())
+		st.Text = style(lipgloss.NewStyle()).Foreground(chrome.text)
+		st.Placeholder = style(lipgloss.NewStyle()).Foreground(chrome.muted)
+		st.CursorLine = style(lipgloss.NewStyle())
+		st.EndOfBuffer = style(lipgloss.NewStyle()).Foreground(bg)
+		st.Prompt = style(lipgloss.NewStyle())
+	}
+	// bubbles renders through a pointer to its own Focused/BlurredStyle, and
+	// on this copy it still points at the original's unstyled fields;
+	// Focus/Blur re-point it at the styles just set.
+	if focused {
+		_ = ta.Focus()
+		ta.Cursor.Style = lipgloss.NewStyle().Background(chrome.accent).Foreground(accentReadableOn(chrome.text, chrome.accent, 4.5))
+	} else {
+		ta.Blur()
+	}
+	ta.SetWidth(fieldW)
+	ta.SetHeight(signatureFieldHeight)
+
+	labelCellStyle := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(labelFg).Width(max(1, labelW-2)).Padding(0, 1)
+	leftLines := make([]string, 0, signatureFieldHeight)
+	for i := 0; i < signatureFieldHeight; i++ {
+		text := ""
+		if i == 0 {
+			text = label
+		}
+		leftLines = append(leftLines, softRail(chrome, focused, chrome.baseBg)+labelCellStyle.Render(text))
+	}
+	fieldLines := strings.Split(ta.View(), "\n")
+	rightLines := make([]string, 0, signatureFieldHeight)
+	for i := 0; i < signatureFieldHeight; i++ {
+		line := ""
+		if i < len(fieldLines) {
+			line = fieldLines[i]
+		}
+		rightLines = append(rightLines, fillLineBg(line, fieldW, lipgloss.NewStyle().Background(bg).Foreground(chrome.text)))
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top,
+		lipgloss.JoinVertical(lipgloss.Left, leftLines...),
+		lipgloss.JoinVertical(lipgloss.Left, rightLines...),
+	)
 }
 
 func (am AccountManager) viewConfirmDelete(width int, chrome managerChrome) string {
@@ -2647,13 +2707,15 @@ func deleteAccountCmd(accountID int64, configID, accountName string) tea.Cmd {
 
 // openSigPicker browses for the HTML signature file, starting in the current
 // path's folder or the home folder.
+// The account form and the identity editor share it; the field it fills is
+// the one belonging to the mode it was opened from.
 func (am AccountManager) openSigPicker() (AccountManager, tea.Cmd, bool) {
-	path := mailapp.ExpandHome(strings.TrimSpace(am.sigHTMLInput.Value()))
+	am.pickReturn = am.mode
+	path := mailapp.ExpandHome(strings.TrimSpace(am.sigPickerInput().Value()))
 	if err := am.sigPicker.openAt(path, homeDir()); err != nil {
 		am.statusMsg = "CANNOT OPEN FOLDER: " + shortFileError(err)
 		return am, nil, false
 	}
-	am.pickReturn = am.mode
 	am.mode = amPickSigHTML
 	am.statusMsg = ""
 	return am, nil, false
@@ -2685,8 +2747,9 @@ func (am AccountManager) updateSigPicker(msg tea.Msg, keys KeyMap) (AccountManag
 			if checkErr := mailapp.CheckSignatureHTMLFile(path); checkErr != nil {
 				am.statusMsg = "CANNOT USE THAT FILE: " + strings.ToUpper(mailapp.SignatureHTMLReason(checkErr))
 			} else {
-				am.sigHTMLInput.SetValue(path)
-				am.sigHTMLInput.CursorEnd()
+				input := am.sigPickerInput()
+				input.SetValue(path)
+				input.CursorEnd()
 				am.mode = am.pickReturn
 			}
 		}

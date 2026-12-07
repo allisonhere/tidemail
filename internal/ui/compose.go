@@ -328,10 +328,10 @@ func NewReplyAll(original db.Message, acfg config.AccountConfig, accounts []conf
 	var raw []string
 	for _, a := range accounts {
 		raw = append(raw, a.User, a.From)
-		raw = append(raw, splitAccountAddresses(a.Aliases)...)
+		raw = append(raw, a.SendingAddresses()...)
 	}
 	raw = append(raw, acfg.User, acfg.From)
-	raw = append(raw, splitAccountAddresses(acfg.Aliases)...)
+	raw = append(raw, acfg.SendingAddresses()...)
 	me := conversation.MyAddresses(raw...)
 
 	replyTo := original.ReplyTo
@@ -372,7 +372,7 @@ func formatParticipant(p conversation.Participant) string {
 func newReplyBase(original db.Message, acfg config.AccountConfig, accounts []config.AccountConfig, addressBook []string) ComposeModel {
 	c := NewCompose(acfg, accounts, addressBook)
 	for _, recipient := range conversation.ParseParticipants(original.To, original.CC) {
-		for _, alias := range splitAccountAddresses(c.selectedAccount().Aliases) {
+		for _, alias := range c.selectedAccount().SendingAddresses() {
 			if parsed, err := mail.ParseAddress(alias); err == nil && strings.EqualFold(parsed.Address, recipient.Addr) {
 				c.senderFrom = alias
 				break
@@ -1217,19 +1217,13 @@ func (c ComposeModel) visibleSenderRange() (start, end int) {
 	return start, start + count
 }
 
+// selectedAccount is the account the message is sent from, set up for the
+// chosen sending address: its From and, for an identity, its signatures.
 func (c ComposeModel) selectedAccount() config.AccountConfig {
 	if c.accountIndex >= 0 && c.accountIndex < len(c.accounts) {
-		account := c.accounts[c.accountIndex]
-		if c.senderFrom != "" {
-			account.From = c.senderFrom
-		}
-		return account
+		return c.accounts[c.accountIndex].ForSender(c.senderFrom)
 	}
-	account := c.accountCfg
-	if c.senderFrom != "" {
-		account.From = c.senderFrom
-	}
-	return account
+	return c.accountCfg.ForSender(c.senderFrom)
 }
 
 type senderChoice struct {
@@ -1241,7 +1235,7 @@ func (c ComposeModel) senderChoices() []senderChoice {
 	var choices []senderChoice
 	for i, account := range c.accounts {
 		choices = append(choices, senderChoice{accountIndex: i})
-		for _, alias := range splitAccountAddresses(account.Aliases) {
+		for _, alias := range account.SendingAddresses() {
 			choices = append(choices, senderChoice{accountIndex: i, from: alias})
 		}
 	}

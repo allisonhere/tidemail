@@ -111,7 +111,7 @@ func (p *SessionPool) Do(ctx context.Context, acfg config.AccountConfig, fn func
 
 	// A changed account config (edited credentials, host) invalidates the
 	// cached connection; so does failing the NOOP liveness probe.
-	if s.client != nil && s.cfg != acfg {
+	if s.client != nil && !s.cfg.Equal(acfg) {
 		s.client.Close() //nolint:errcheck
 		s.client = nil
 	}
