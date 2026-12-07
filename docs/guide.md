@@ -615,7 +615,8 @@ account. It is worked out from the conversation itself, not from plugins:
 nothing is classified and nothing goes online.
 
 - A conversation appears when its newest real message is from you (from any of
-  your configured accounts' addresses; display names don't count) and went to
+  your configured accounts' addresses, including their email aliases and
+  sending identities; display names don't count) and went to
   at least one other person. First messages count; a reply beforehand is not
   needed.
 - It leaves as soon as someone else's reply arrives, and returns when you

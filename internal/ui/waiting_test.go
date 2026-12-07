@@ -88,6 +88,47 @@ func TestWaitingQualification(t *testing.T) {
 	}
 }
 
+// Aliases and identities are addresses the user sends as, so mail from them
+// starts a wait and mail to them is not "someone else". The same set feeds the
+// snoozed row and plugin reports.
+func TestWaitingCountsAliasesAndIdentities(t *testing.T) {
+	m := Model{cfg: config.Config{Accounts: []config.AccountConfig{{
+		User:    "me@work.example",
+		From:    "Me <me@work.example>",
+		Aliases: "Sales <sales@work.example>",
+		Identities: []config.IdentityConfig{
+			{From: "Support <help@brand.example>"},
+		},
+	}}}}
+	me := myAddresses(m.accountIdentities())
+	for _, addr := range []string{"me@work.example", "sales@work.example", "help@brand.example"} {
+		if !me[addr] {
+			t.Errorf("%s is not one of my addresses: %v", addr, me)
+		}
+	}
+	cases := []struct {
+		name string
+		msgs []db.Message
+		want []int64
+	}{
+		{"sent from an alias", msgsOf(mb{id: 1, from: "Sales <sales@work.example>", to: "sarah@x.example", messageID: "<a@x>"}), []int64{1}},
+		{"sent from an identity", msgsOf(mb{id: 1, from: "Support <HELP@brand.example>", to: "sarah@x.example", messageID: "<a@x>"}), []int64{1}},
+		{"identity to the account is self mail", msgsOf(mb{id: 1, from: "help@brand.example", to: "me@work.example", messageID: "<a@x>"}), []int64{}},
+		{"identity to an alias is self mail", msgsOf(mb{id: 1, from: "help@brand.example", to: "sales@work.example", messageID: "<a@x>"}), []int64{}},
+		{"reply from an identity ends the other side's turn", msgsOf(
+			mb{id: 1, from: "sarah@x.example", to: "help@brand.example", messageID: "<a@x>"},
+			mb{id: 2, from: "help@brand.example", to: "sarah@x.example", messageID: "<b@x>", inReplyTo: "<a@x>", hours: 1}), []int64{2}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, _ := computeWaiting(c.msgs, me, nil)
+			if fmt.Sprint(waitingIDs(got)) != fmt.Sprint(c.want) {
+				t.Fatalf("waiting = %v, want %v", waitingIDs(got), c.want)
+			}
+		})
+	}
+}
+
 func TestWaitingThreadsAndOrdering(t *testing.T) {
 	msgs := msgsOf(
 		// Thread A: three nudges from me, one row, waiting since the newest.

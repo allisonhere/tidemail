@@ -43,6 +43,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Waiting on Them, the snoozed row's `↗` line, and plugin reports now count your
+  email aliases and sending identities as your own addresses. Mail you send
+  from an alias or identity starts a wait, is no longer listed as someone you
+  are waiting on, and counts as yours in `latest_from_me`, `sent` and contact
+  analytics. ([#206](https://github.com/allisonhere/tidemail/issues/206))
 - SMTP: TideMail now announces a fully-qualified name in EHLO (this machine's
   hostname, else your sender address's domain, else the local IP in brackets)
   instead of `localhost`, so servers that reject non-FQDN HELO names (Postfix

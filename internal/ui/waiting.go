@@ -65,22 +65,27 @@ type (
 	}
 )
 
-// myAddresses are the user's own addresses, from every configured account's
-// login and From address. Display names never count.
+// myAddresses are the user's own addresses: every configured account's login
+// and From address, plus the other addresses it can send as (aliases and
+// identities). Display names never count.
 func myAddresses(accounts []accountIdentity) map[string]bool {
 	raw := make([]string, 0, 2*len(accounts))
 	for _, a := range accounts {
 		raw = append(raw, a.user, a.from)
+		raw = append(raw, a.sending...)
 	}
 	return conversation.MyAddresses(raw...)
 }
 
-type accountIdentity struct{ user, from string }
+type accountIdentity struct {
+	user, from string
+	sending    []string
+}
 
 func (m Model) accountIdentities() []accountIdentity {
 	out := make([]accountIdentity, len(m.cfg.Accounts))
 	for i, a := range m.cfg.Accounts {
-		out[i] = accountIdentity{user: a.User, from: a.From}
+		out[i] = accountIdentity{user: a.User, from: a.From, sending: a.SendingAddresses()}
 	}
 	return out
 }

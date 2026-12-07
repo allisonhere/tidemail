@@ -252,7 +252,8 @@ Qualification never refers to a specific plugin.
 Trash, Junk, and Drafts; the existing `buildMessageThreads` groups them by
 Message-ID, In-Reply-To, and References (no subject matching); and a thread
 qualifies when its newest meaningful message (not a draft, not from a robot) is
-from one of the user's configured addresses and went to someone else, and was
+from one of the user's configured addresses (each account's login and From,
+plus its aliases and identities) and went to someone else, and was
 sent at or after the `waiting_since` setting (`db.WaitingSince`), which a fresh
 database sets to its creation time so first-sync Sent history never starts a
 wait; a database that already had messages leaves it unset. Refreshes
