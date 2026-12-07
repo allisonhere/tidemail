@@ -48,9 +48,10 @@ func formatAddress(address *mail.Address) string {
 	}
 }
 
-// parseIdentityFrom returns the canonical form of an identity's From and its
-// lowercase bare address. It accepts exactly one address containing "@".
-func parseIdentityFrom(from string) (formatted, bare string, err error) {
+// ParseSendingAddress returns the canonical form of a sending address, such as
+// an identity's From, and its lowercase bare address. It accepts exactly one
+// address containing "@".
+func ParseSendingAddress(from string) (formatted, bare string, err error) {
 	address, err := mail.ParseAddress(strings.TrimSpace(from))
 	if err != nil {
 		return "", "", err
@@ -89,7 +90,7 @@ func (a AccountConfig) SendingAddresses() []string {
 		add(alias, bareAddress(alias))
 	}
 	for _, identity := range a.Identities {
-		if formatted, bare, err := parseIdentityFrom(identity.From); err == nil {
+		if formatted, bare, err := ParseSendingAddress(identity.From); err == nil {
 			add(formatted, bare)
 		}
 	}
@@ -110,7 +111,7 @@ func (a AccountConfig) ForSender(from string) AccountConfig {
 		return a
 	}
 	for _, identity := range a.Identities {
-		_, identityBare, err := parseIdentityFrom(identity.From)
+		_, identityBare, err := ParseSendingAddress(identity.From)
 		if err != nil || identityBare != bare {
 			continue
 		}
@@ -147,7 +148,7 @@ func IdentityWarnings(cfg Config) []string {
 			name = account.User
 		}
 		for i, identity := range account.Identities {
-			if _, _, err := parseIdentityFrom(identity.From); err != nil {
+			if _, _, err := ParseSendingAddress(identity.From); err != nil {
 				warnings = append(warnings, fmt.Sprintf("account %q identity %d: from %q is not an email address; it is not offered as a sender", name, i+1, identity.From))
 			}
 		}

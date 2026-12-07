@@ -305,14 +305,17 @@ confirmation pill, or a red one if it failed. Errors show as a red pill and ever
 
 Compose starts in To with one sending address, ready for typing. With multiple
 accounts or additional addresses, it starts in From, which serves as a sender
-picker. Additional addresses use their account's SMTP login, drafts, and
-signature. Replies select a matching address from the original To or Cc header;
-reopened drafts keep their selected address. Edit an account to add
-comma-separated **Email Alias**.
+picker. Additional addresses use their account's SMTP login and drafts.
+Replies select a matching address from the original To or Cc header; reopened
+drafts keep their selected address. Edit an account to add comma-separated
+**Email Alias** addresses, which use the account's signature, or open
+**Identities** to add addresses with signatures of their own: one mailbox can
+send for several businesses, each with its own branding. See
+[Sending identities](docs/guide.md#sending-identities).
 
-A standalone `⁂` in the compose body marks where the selected account's signature
-will be added when sending, before quoted text by default. Move it to change the
-position, or delete it to send unsigned. Drafts preserve it; drafts without a
+A standalone `⁂` in the compose body marks where the selected account's (or
+identity's) signature will be added when sending, before quoted text by
+default. Move it to change the position, or delete it to send unsigned. Drafts preserve it; drafts without a
 marker, including older drafts, send without an added signature.
 
 To, CC, and BCC suggest saved contacts first. TideMail follows with addresses
@@ -670,6 +673,12 @@ signature = """
 Mira
 Sent with TideMail"""
 sync_minutes = 0  # push via IMAP IDLE; N polls every N min, -1 is manual only
+
+[[account.identity]]  # optional: another From with its own signatures
+from = "Mira Chen <mira@studio.example>"
+signature = """
+Mira
+Studio"""             # blank uses the account's signature
 ```
 
 The signature is a multi-line box in the account form, so `Enter` gives you a
@@ -681,6 +690,10 @@ For a formatted signature, set **HTML Signature** in the account form (or
 the signature in the HTML part of your mail; the text signature above stays as
 the plain-text part. Press `Alt+F` on that row to browse for the file. Only
 HTML files without scripts, frames or forms are accepted.
+
+Identities are edited from **Identities** in the same form and saved as
+`[[account.identity]]` tables. An identity's signature and HTML signature
+replace the account's when you send as it; leave one blank to use the account's.
 
 The order of the `[[account]]` blocks is the order accounts appear everywhere:
 the sidebar, the account list, and the `Ctrl+U` sender picker in compose; each

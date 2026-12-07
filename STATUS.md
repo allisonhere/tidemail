@@ -27,6 +27,13 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   account as a comma-separated list, select one in compose, and retain it in
   drafts and queued retries.
 
+- **Sending identities**: an account can have identities, extra From addresses
+  with their own text and HTML signatures (each falling back to the account's
+  when blank), managed from **Identities** in the account form: add, edit,
+  remove with confirmation, and reorder. They are saved with the account as
+  `[[account.identity]]`, appear in the compose From picker, are chosen on reply,
+  and are left off reply-all Cc. One mailbox, one sync.
+
 - **Expandable conversations, milestone 1**: derived visible rows, sorting-aware
   parents, independent session expansion, muted sender/subject tree connectors,
   individual-email previews, and existing keyboard/mouse navigation. Ordinary

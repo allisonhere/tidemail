@@ -47,8 +47,8 @@ NewFolder,n,n,new folder (top-level on flat accounts),sidebar
 RenameFolder,r,r,rename folder,sidebar
 DeleteFolder,d,d,delete folder,sidebar
 HideFolder,H,H,hide folder,sidebar
-MoveAccountUp,K,shift+k,"move account up (account manager); folder up the tree: reorder, into an open parent, or out of its parent (sidebar)",sidebar
-MoveAccountDown,J,shift+j,"move account down (account manager); folder down the tree: reorder, into an open parent, or out of its parent (sidebar)",sidebar
+MoveAccountUp,K,shift+k,"move account up (account manager); move identity up (identity list); folder up the tree: reorder, into an open parent, or out of its parent (sidebar)",sidebar
+MoveAccountDown,J,shift+j,"move account down (account manager); move identity down (identity list); folder down the tree: reorder, into an open parent, or out of its parent (sidebar)",sidebar
 IndentFolder,>,>,nest folder under the one above (hierarchical accounts),sidebar
 OutdentFolder,<,<,move folder out of its parent (hierarchical accounts),sidebar
 Archive,a,a,archive (unavailable in Drafts),main
@@ -79,14 +79,14 @@ ViewSource,ctrl+o,ctrl+o,view message source (c copies),message list+content
 ToggleImages,i,i,load remote images (unsupported in foot/WezTerm),content
 TrustImages,I,I,always load remote images from this sender; press again to stop,content
 SaveAttach,ctrl+d,ctrl+d,save attachments,content
-Add,a,a,add account,account_manager
-Edit,e,e,edit account,account_manager
-Delete,d,d,delete (messages: hidden at once, 6s undo window then server confirmation),account_manager+main
+Add,a,a,add account (account list); add identity (identity list),account_manager
+Edit,e,e,edit account (account list); edit identity (identity list),account_manager
+Delete,d,d,"delete (messages: hidden at once, 6s undo window then server confirmation; identity list: remove the identity after asking)",account_manager+main
 DeleteForever,alt+d,alt+d,delete selected message(s) forever without moving them to Trash (asks first and only y confirms; then the 6s undo window),message list+content
-SaveAccount,"ctrl+s,f2",ctrl+s,save account,account_manager
+SaveAccount,"ctrl+s,f2",ctrl+s,save account (identity editor: keep the identity in the form),account_manager
 TestAccount,"ctrl+t,f5",ctrl+t,test account,account_manager
 DiscoverServers,ctrl+l,ctrl+l,look up Custom account servers (DNS SRV, MX, HTTPS autoconfig),account_manager
-AttachFile,alt+f,alt+f,attach file (account form: browse for the HTML signature file),compose+account form
+AttachFile,alt+f,alt+f,attach file (account form and identity editor: browse for the HTML signature file),compose+account form
 GrammarCheck,ctrl+g,ctrl+g,AI grammar check,compose
 SpellCheck,f7,f7,offline spell check (needs Settings → Editor → Spell check),compose
 PGPSign,"alt+s,f8",alt+s,sign with PGP (needs a PGP plugin),compose

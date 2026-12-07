@@ -25,6 +25,15 @@ All notable changes to TideMail are documented in this file.
   read, deleted, archived, or moved, whether in TideMail or in another client.
   A notification for several messages stays until all of them are handled;
   until then its actions cover only the messages still unread.
+- Sending identities: one account can send as several addresses, each with its
+  own signatures, without syncing the mailbox twice. Add them under
+  **Accounts → Edit → Identities**; each has a From address, a text signature
+  and an HTML signature file, and either signature left blank uses the
+  account's. Identities appear in the compose From picker, replies to mail sent
+  to one pick it, and reply all leaves them off Cc. They are saved as
+  `[[account.identity]]` in `config.toml`; existing `aliases` work as before.
+  See [Sending identities](docs/guide.md#sending-identities).
+  ([#203](https://github.com/allisonhere/tidemail/issues/203))
 
 ### Changed
 

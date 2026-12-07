@@ -399,8 +399,15 @@ const accountHitField = "amfield:"
 
 // clickAccountField focuses an Account Manager form field. A further click on
 // a focused toggle flips it, on a picker cycles it, and on the OAuth sign-in
-// row starts sign-in, exactly as Space or Right would.
+// row starts sign-in, and on the Identities row opens the list, exactly as
+// Space, Right or Enter would. A click on an identity editor row focuses it.
 func (m Model) clickAccountField(id string) (tea.Model, tea.Cmd, bool) {
+	if d, ok := strings.CutPrefix(id, accountIdentityHitField); ok {
+		if n, err := strconv.Atoi(d); err == nil && m.accountManager.mode == amIdentityEdit && n >= 0 && n < int(idFieldCount) {
+			m.accountManager.focusIdentityField(idField(n))
+		}
+		return m, nil, true
+	}
 	d, ok := strings.CutPrefix(id, accountHitField)
 	if !ok {
 		return m, nil, false
@@ -420,6 +427,9 @@ func (m Model) clickAccountField(id string) (tea.Model, tea.Cmd, bool) {
 		return next, cmd, true
 	case amFieldProvider, amFieldColor, amFieldAuthMethod:
 		next, cmd := m.update(tea.KeyMsg{Type: tea.KeyRight})
+		return next, cmd, true
+	case amFieldIdentities:
+		next, cmd := m.update(tea.KeyMsg{Type: tea.KeyEnter})
 		return next, cmd, true
 	}
 	return m, nil, true

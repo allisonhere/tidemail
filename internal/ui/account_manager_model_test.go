@@ -396,8 +396,12 @@ func TestAccountManagerFormNavigationMatchesVisualOrder(t *testing.T) {
 		t.Fatalf("expected aliases after sender identity, got field %v", am.focusedField)
 	}
 	am.advanceField(1)
+	if am.focusedField != amFieldIdentities {
+		t.Fatalf("expected identities after aliases, got field %v", am.focusedField)
+	}
+	am.advanceField(1)
 	if am.focusedField != amFieldSignature {
-		t.Fatalf("expected signature after sender identity, got field %v", am.focusedField)
+		t.Fatalf("expected signature after identities, got field %v", am.focusedField)
 	}
 	am.advanceField(1)
 	if am.focusedField != amFieldSignatureHTML {
