@@ -30,6 +30,10 @@ const checksumsAssetName = "SHA256SUMS"
 const defaultReleasesURL = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
 const binaryName = "tidemail"
 
+// ErrUpdatesManagedExternally reports that the package manager owns updates
+// for this build.
+var ErrUpdatesManagedExternally = errors.New("updates are managed by the package manager")
+
 // SuggestedManualInstallScript is shown when an update is available but the running binary's install directory is not writable (before any download/install attempt).
 const SuggestedManualInstallScript = "curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | sh"
 
@@ -100,6 +104,9 @@ func New() *Updater {
 }
 
 func (u *Updater) Check(currentVersion string) (CheckResult, error) {
+	if UpdatesManagedByPackageManager() {
+		return CheckResult{}, ErrUpdatesManagedExternally
+	}
 	client := u.httpClient()
 	req, err := http.NewRequest(http.MethodGet, u.releasesURL(), nil)
 	if err != nil {
@@ -370,6 +377,11 @@ func (u *Updater) Install(asset DownloadedAsset, currentExec string) (InstallRes
 	if currentExec == "" {
 		return result, fmt.Errorf("current executable path is empty")
 	}
+	if UpdatesManagedByPackageManager() {
+		result.RequiresManual = true
+		result.ManualCommand = PackageManagerUpdateCommand()
+		return result, nil
+	}
 
 	// Never write beside a package-managed binary: the copy would shadow it
 	// and desync the package manager's file list.
@@ -627,6 +639,9 @@ func InstallDestinationWritable() (bool, error) {
 // we must not install it ourselves: the owning package manager's upgrade
 // command for a packaged build, otherwise the install script.
 func ManualUpdateCommand() string {
+	if UpdatesManagedByPackageManager() {
+		return PackageManagerUpdateCommand()
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return SuggestedManualInstallScript

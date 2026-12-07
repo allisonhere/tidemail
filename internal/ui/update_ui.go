@@ -20,6 +20,9 @@ func tickUpdateProgress() tea.Cmd {
 }
 
 func (m *Model) maybeCheckForUpdatesCmd(manual bool) tea.Cmd {
+	if m.packagedBuild {
+		return nil
+	}
 	if manual {
 		return m.checkForUpdatesCmd(true)
 	}
@@ -33,6 +36,16 @@ func (m *Model) maybeCheckForUpdatesCmd(manual bool) tea.Cmd {
 }
 
 func (m *Model) checkForUpdatesCmd(manual bool) tea.Cmd {
+	if m.packagedBuild {
+		m.updateState = updateStateIdle
+		m.pendingUpdateInstall = false
+		m.syncSettingsUpdateState()
+		if manual {
+			m.setStatus("updates are managed by your package manager: "+update.PackageManagerUpdateCommand(), false)
+			return m.clearStatusCmd()
+		}
+		return nil
+	}
 	m.updateState = updateStateChecking
 	updater := m.updater
 	currentVersion := m.currentVersion
@@ -121,6 +134,9 @@ func (m Model) openBrowserCmd(url string) tea.Cmd {
 }
 
 func (m Model) effectiveManualCommand() string {
+	if m.packagedBuild && !m.previewManualUpdateUI {
+		return update.PackageManagerUpdateCommand()
+	}
 	if s := strings.TrimSpace(m.updateInstall.ManualCommand); s != "" {
 		return s
 	}
@@ -160,6 +176,7 @@ func (m Model) settingsUpdateState() settingsUpdateState {
 	return settingsUpdateState{
 		currentVersion:   m.currentVersion,
 		state:            m.updateState,
+		managed:          m.packagedBuild && !m.previewManualUpdateUI,
 		latestVersion:    m.updateInfo.Version,
 		latestIsFresh:    m.updateInfoFresh,
 		publishedAt:      m.updateInfo.PublishedAt,

@@ -1940,7 +1940,9 @@ selection while it's enabled.
   each of its messages in mixed views — Unified Inbox, Needs You, Waiting on
   Them, and Snoozed — so you can still tell accounts apart at a glance when
   browsing across all of them.
-- Updates: check, install, restart, or copy a manual install command
+- Updates: check, install, restart, or copy a manual install command. On a
+  packaged install, the package manager owns updates, so this page names the
+  package manager and shows its update command instead.
 - Changelog: read the release notes bundled with your installed version, newest first, offline. Scroll with `j`/`k` or the arrow keys, page with `PgUp`/`PgDn`, and jump with `g`/`G` (or `Home`/`End`); `Esc` or `←` returns to the sections list
 - AI: OpenAI, Claude, Gemini, or Ollama summary settings. Claude offers `claude-haiku-5-5` (the default: fast and cheap, plenty for summaries and grammar), `claude-sonnet-5-5`, and `claude-opus-5-5`; **Test connection** checks the key against the model you picked, and a failed grammar check names the provider's reason in the compose footer
 - Advanced: logs and feed max body size
