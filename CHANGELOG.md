@@ -37,6 +37,9 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- Packaged builds no longer check GitHub for updates. Their package manager
+  owns updates, so the in-app checker and the `U` prompt are disabled; Settings
+  → Updates names the package manager and shows its update command instead.
 - A mail connection that sat unused while the computer slept is replaced at once instead of being
   tested first, and testing a kept connection gives up after five seconds. An action no longer
   spends its time limit waiting on a connection the network has dropped.

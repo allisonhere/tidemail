@@ -493,6 +493,9 @@ type Model struct {
 	quitActivated   bool
 
 	previewManualUpdateUI bool
+	// packagedBuild is true when this build's updates belong to the
+	// package manager instead of the in-app GitHub updater.
+	packagedBuild bool
 	// previewPackageOwner fakes the package that owns the binary, so
 	// --preview-manual-update can show the packaged wording on a machine that
 	// did not install TideMail from a package. Nil everywhere else.
@@ -579,6 +582,7 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		cfg:                    cfg,
 		currentVersion:         currentVersion,
 		previewManualUpdateUI:  previewManualUpdate,
+		packagedBuild:          update.UpdatesManagedByPackageManager(),
 		updater:                update.New(),
 		focused:                paneAccounts,
 		confirmedThemeName:     pickableThemeNameAt(themeIdx),
@@ -2947,6 +2951,10 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case msg.String() == "U":
+		if m.packagedBuild {
+			m.setStatus("updates are managed by your package manager: "+update.PackageManagerUpdateCommand(), false)
+			return m, m.clearStatusCmd()
+		}
 		if m.showAvailableUpdatePrompt() {
 			m.overlay = overlayUpdateConfirm
 			return m, nil
@@ -4692,6 +4700,9 @@ func (m Model) statusMsgCoversUpdateState() bool {
 }
 
 func (m Model) showAvailableUpdatePrompt() bool {
+	if m.packagedBuild {
+		return false
+	}
 	return m.updateState == updateStateAvailable && m.updateInfo.Version != "" && !m.updateDismissed
 }
 

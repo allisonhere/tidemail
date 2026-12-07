@@ -293,7 +293,9 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   update whatever way TideMail was installed: it installs in place where it can,
   and where a distro package owns the binary it opens a window naming that
   package and offering the right command to copy — an AUR helper for a foreign
-  pacman package, since `pacman -Syu` silently skips those.
+  pacman package, since `pacman -Syu` silently skips those. Packaged builds are
+  exempt: their package manager owns updates, and Settings → Updates names the
+  package manager and shows its update command instead.
 
 Authentication is app-password for every provider, plus optional OAuth2 (XOAUTH2)
 for Gmail and Outlook. The method is an explicit, persisted per-account setting

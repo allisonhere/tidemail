@@ -177,6 +177,7 @@ type settingsSupportPulseMsg struct{}
 type settingsUpdateState struct {
 	currentVersion   string
 	state            updateState
+	managed          bool
 	latestVersion    string
 	latestIsFresh    bool
 	publishedAt      time.Time
@@ -889,6 +890,13 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 	case ssCLI:
 		return []settingsField{sfBackToSections, sfCLIQuitAfterSend, sfCLISkipReview, sfCLISignature}
 	case ssUpdates:
+		if s.update.managed {
+			fields := []settingsField{sfBackToSections}
+			if s.update.manualCommand != "" {
+				fields = append(fields, sfUpdateManualCommand)
+			}
+			return fields
+		}
 		fields := []settingsField{sfBackToSections, sfUpdateCheckOnStartup, sfUpdateCheckNow}
 		if s.updateNowActionVisible() {
 			fields = append(fields, sfUpdateInstallNow)
@@ -2285,6 +2293,22 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 	case ssUpdates:
 		b.addGroup("Updates")
 		b.addValue("Current version", s.update.currentVersion, false)
+		if s.update.managed {
+			b.addValue("Status", s.update.statusLabel(), false)
+			b.addHint("Your package manager delivers TideMail updates. Update with:")
+			if s.update.manualCommand != "" {
+				focused := s.focusedField == sfUpdateManualCommand
+				b.markAnchor(sfUpdateManualCommand)
+				for _, line := range s.manualInstallCommandLines(b.width, s.update.manualCommand, focused, chrome) {
+					b.addLine(line)
+				}
+				if hint := s.fieldHint(sfUpdateManualCommand); hint != "" {
+					b.addFieldHint(sfUpdateManualCommand, hint)
+				}
+				b.addBlank()
+			}
+			break
+		}
 		b.addToggle("Check on startup", s.updateCheckOnStartup, sfUpdateCheckOnStartup)
 		if !s.update.lastChecked.IsZero() {
 			b.addValue("Last checked", relativeTime(s.update.lastChecked), false)
@@ -3263,6 +3287,9 @@ func (s Settings) renderToggle(label string, on bool, focused bool, width int, c
 }
 
 func (u settingsUpdateState) statusLabel() string {
+	if u.managed {
+		return "managed by your package manager"
+	}
 	switch u.state {
 	case updateStateChecking:
 		return "checking for Tidemail updates..."
