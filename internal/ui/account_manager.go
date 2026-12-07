@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -337,7 +338,10 @@ type AccountManager struct {
 	sigArea       textarea.Model
 	sigHTMLInput  textinput.Model
 	sigPicker     pathPicker
-	pickReturn    amMode
+	// identities is the account's sending identities while the form is open.
+	// They are written back by buildCfg, so saving never drops them.
+	identities []config.IdentityConfig
+	pickReturn amMode
 
 	provider      string
 	focusedField  amField
@@ -523,6 +527,7 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.passInput.SetValue(acfg.Password)
 	am.fromInput.SetValue(acfg.From)
 	am.aliasesInput.SetValue(acfg.Aliases)
+	am.identities = slices.Clone(acfg.Identities)
 	am.syncInput.SetValue(strconv.Itoa(acfg.SyncMinutes))
 	// The form is single-line; real newlines round-trip as literal \n escapes.
 	am.sigArea.SetValue(acfg.Signature)
@@ -556,10 +561,11 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		SMTPUser:          strings.TrimSpace(am.smtpUserInput.Value()),
 		Password:          am.passInput.Value(),
 		From:              strings.TrimSpace(am.fromInput.Value()),
-		Aliases:           strings.Join(splitAccountAddresses(am.aliasesInput.Value()), ", "),
+		Aliases:           strings.Join(config.SplitAddressList(am.aliasesInput.Value()), ", "),
 		SyncMinutes:       func() int { n, _ := parseSyncMinutes(am.syncInput.Value()); return n }(),
 		Signature:         strings.TrimSpace(am.sigArea.Value()),
 		SignatureHTMLFile: strings.TrimSpace(am.sigHTMLInput.Value()),
+		Identities:        slices.Clone(am.identities),
 	}
 	if preset, ok := providerPresets[am.provider]; ok {
 		cfg.IMAPHost = preset.IMAPHost
@@ -1717,28 +1723,6 @@ func isEmailAddress(s string) bool {
 	return err == nil
 }
 
-func splitAccountAddresses(raw string) []string {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	addresses, err := mail.ParseAddressList(raw)
-	if err != nil {
-		return nil
-	}
-	result := make([]string, 0, len(addresses))
-	for _, address := range addresses {
-		switch {
-		case address.Name == "":
-			result = append(result, address.Address)
-		case !strings.ContainsAny(address.Name, `,\"<>`):
-			result = append(result, address.Name+" <"+address.Address+">")
-		default:
-			result = append(result, address.String())
-		}
-	}
-	return result
-}
-
 // hashForAtError catches an address typed with "#" where "@" belongs —
 // info#example.com. On a Nordic layout "@" is AltGr+2 and "#" is Shift+3, so
 // it is an easy slip, and nothing downstream can recover from it: "#" is
@@ -1997,6 +1981,7 @@ func (am *AccountManager) resetForm() {
 	am.passInput.Reset()
 	am.fromInput.Reset()
 	am.aliasesInput.Reset()
+	am.identities = nil
 	am.sigArea.Reset()
 	am.sigHTMLInput.Reset()
 	am.syncInput.SetValue("0")

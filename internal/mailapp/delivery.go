@@ -70,10 +70,9 @@ func OutboxMessage(item db.OutboxItem, account config.AccountConfig) (smtp.Outgo
 	var draft db.Draft
 	if json.Unmarshal(item.DraftJSON, &draft) == nil && draft.SenderFrom != "" {
 		matched := false
-		if aliases, err := mail.ParseAddressList(account.Aliases); err == nil {
-			selected, selectedErr := mail.ParseAddress(draft.SenderFrom)
-			for _, alias := range aliases {
-				if selectedErr == nil && strings.EqualFold(alias.Address, selected.Address) {
+		if selected, selectedErr := mail.ParseAddress(draft.SenderFrom); selectedErr == nil {
+			for _, sender := range account.SendingAddresses() {
+				if address, err := mail.ParseAddress(sender); err == nil && strings.EqualFold(address.Address, selected.Address) {
 					msg.From = draft.SenderFrom
 					matched = true
 					break

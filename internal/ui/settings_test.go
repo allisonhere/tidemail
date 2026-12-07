@@ -1656,7 +1656,7 @@ func TestSettingsApplyToPreservesAccountConfig(t *testing.T) {
 	s := newSettings(cfg, settingsUpdateState{})
 	got := s.ApplyTo(cfg)
 
-	if len(got.Accounts) != len(cfg.Accounts) || got.Accounts[0] != cfg.Accounts[0] {
+	if len(got.Accounts) != len(cfg.Accounts) || !got.Accounts[0].Equal(cfg.Accounts[0]) {
 		t.Fatalf("expected settings save to preserve account config, got %#v want %#v", got.Accounts, cfg.Accounts)
 	}
 }

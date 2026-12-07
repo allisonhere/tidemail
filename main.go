@@ -130,6 +130,9 @@ func run() (code int, restartExec string) {
 			fmt.Fprintln(os.Stderr, "warning:", config.RedactSecrets(warning, cfg))
 		}
 	}
+	for _, warning := range config.IdentityWarnings(cfg) {
+		fmt.Fprintln(os.Stderr, "warning:", config.RedactSecrets(warning, cfg))
+	}
 
 	if cfg.Display.Images != "off" {
 		// Terminals behind a multiplexer may support Kitty graphics without
