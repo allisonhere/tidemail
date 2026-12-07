@@ -6,6 +6,8 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+## v1.12.0
+
 ### Added
 
 - `match-system` theme: follows your desktop's light/dark setting (GNOME
