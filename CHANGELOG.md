@@ -43,6 +43,10 @@ All notable changes to TideMail are documented in this file.
 - A mail connection that sat unused while the computer slept is replaced at once instead of being
   tested first, and testing a kept connection gives up after five seconds. An action no longer
   spends its time limit waiting on a connection the network has dropped.
+- `fetch.log` now records the start of a folder's first sync and the end of its
+  server message-list step, with message counts and timings. A sync that never
+  finishes used to leave nothing in the log, which made a hang on a very large
+  mailbox hard to diagnose. ([#210](https://github.com/allisonhere/tidemail/issues/210))
 
 ### Fixed
 

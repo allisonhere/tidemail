@@ -607,6 +607,13 @@ exist, it saves straight to `tidemail-logs/` inside it instead of opening the br
 diagnostics TideMail keeps on disk in `fetch.log`, next to `config.toml`
 (`~/.config/tidemail/fetch.log`; Windows: `%USERPROFILE%\.config\tidemail\fetch.log`).
 
+A folder's first sync also writes `fetch-start` when it begins and `fetch-state`
+once the server's message list has arrived (with how many messages and how long
+it took); an incremental sync writes `fetch-state` only when that step is slow.
+The normal `fetch` line is written when a sync ends, so a sync that never ends
+shows its last `fetch-start` or `fetch-state` line and nothing after it. Send
+that tail of `fetch.log` when reporting a sync that hangs.
+
 ### Waiting on Them
 
 **Waiting on Them**, below Needs You, lists conversations where you sent the

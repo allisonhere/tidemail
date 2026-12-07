@@ -991,7 +991,8 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 	// needs well over a minute. Give the cold case room rather than tearing the
 	// connection down mid-response.
 	timeout := 60 * time.Second
-	if mailbox.LastSynced.IsZero() || mailbox.LastSynced.Unix() <= 0 {
+	coldSync := mailbox.LastSynced.IsZero() || mailbox.LastSynced.Unix() <= 0
+	if coldSync {
 		timeout = coldSyncTimeout
 	}
 	fetch := func() tea.Msg {
@@ -1012,8 +1013,17 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 			// removed server-side, and adopting read/unread changes made elsewhere.
 			// A failure here is non-fatal — sync proceeds without it rather than
 			// aborting.
+			// A sync that never finishes writes nothing when it ends, so a
+			// first sync marks its start and the end of its state snapshot: the
+			// log then shows which step a big mailbox is stuck in.
+			if coldSync {
+				logSyncPhase(acc.Name, mailbox.Name, "start", 0, 0, nil)
+			}
 			snapshotAt := time.Now()
 			serverMsgs, uidValidity, uidErr := client.ServerState(ctx, mailbox.Name)
+			if stateDur := time.Since(snapshotAt); coldSync || stateDur > slowSyncPhase {
+				logSyncPhase(acc.Name, mailbox.Name, "state", len(serverMsgs), stateDur, uidErr)
+			}
 			// The snapshot's size is recorded as the server count only if the
 			// cache was emptied when needed and its removed messages dropped
 			// without errors; each step below that fails clears this.
@@ -1215,5 +1225,30 @@ func logFetch(account, mailbox string, msgCount int, connectDur, fetchDur, total
 	} else {
 		logger.Printf("fetch\taccount=%s mailbox=%s msgs=%d connect=%v fetch=%v total=%v",
 			account, mailbox, msgCount, connectDur.Round(time.Millisecond), fetchDur.Round(time.Millisecond), totalDur.Round(time.Millisecond))
+	}
+}
+
+// slowSyncPhase is how long a sync step may take before an incremental sync
+// logs it too. A first sync of a folder always logs its steps.
+const slowSyncPhase = 5 * time.Second
+
+// logSyncPhase records one step of a sync in fetch.log, as it happens. logFetch
+// writes only when a sync ends, so it leaves nothing for one that never does.
+// phase "start" marks the sync begin; "state" is the snapshot of every message
+// on the server, with how many there were and how long it took.
+func logSyncPhase(account, mailbox, phase string, msgCount int, dur time.Duration, err error) {
+	f, openErr := openFetchLog()
+	if openErr != nil {
+		return
+	}
+	defer f.Close()
+	logger := log.New(f, "", log.LstdFlags)
+	switch {
+	case err != nil:
+		logger.Printf("fetch-%s\taccount=%s mailbox=%s msgs=%d took=%v error=%q", phase, account, mailbox, msgCount, dur.Round(time.Millisecond), err)
+	case phase == "start":
+		logger.Printf("fetch-%s\taccount=%s mailbox=%s", phase, account, mailbox)
+	default:
+		logger.Printf("fetch-%s\taccount=%s mailbox=%s msgs=%d took=%v", phase, account, mailbox, msgCount, dur.Round(time.Millisecond))
 	}
 }
