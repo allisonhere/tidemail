@@ -122,6 +122,8 @@ type viewportCacheKey struct {
 	actionableLinks         bool
 	fingerprint             int
 	imageKey                string
+	// ecoKey changes when the invitation card line for the message does.
+	ecoKey string
 }
 
 // renderedContent carries LINKS row locations through the final pane layout.

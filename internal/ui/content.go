@@ -93,6 +93,9 @@ func (m Model) renderMessageContentLayout(msg db.Message) renderedContent {
 	if line := m.pgpStatusLine(msg, contentWidth); line != "" {
 		meta += "\n" + line
 	}
+	if line := m.ecoReaderLine(msg, contentWidth); line != "" {
+		meta += "\n" + line
+	}
 
 	// Full headers block (togglable via ctrl+e)
 	var fullHeaders string
@@ -334,6 +337,7 @@ func (m Model) viewportContentKey(id string, fingerprint int, imageKey string) v
 		actionableLinks:         m.actionableLinksEnabled(),
 		fingerprint:             fingerprint,
 		imageKey:                imageKey,
+		ecoKey:                  m.ecoKeyFor(id),
 	}
 }
 

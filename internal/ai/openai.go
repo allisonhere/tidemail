@@ -6,13 +6,34 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+
+	"github.com/allisonhere/tidemail/internal/config"
 )
 
 var openAIChatURL = "https://api.openai.com/v1/chat/completions"
 
+// openAIEndpoint returns the URL of an OpenAI API path (such as
+// "/v1/chat/completions"). An empty or invalid base URL keeps the default
+// endpoint, which tests may override through fallback.
+func openAIEndpoint(cfg config.AIConfig, path, fallback string) string {
+	if strings.TrimSpace(cfg.OpenAIBaseURL) == "" {
+		return fallback
+	}
+	return cfg.OpenAIBase() + path
+}
+
 type openAI struct {
-	key   string
-	model string
+	key     string
+	model   string
+	chatURL string
+}
+
+func (o *openAI) endpoint() string {
+	if o.chatURL != "" {
+		return o.chatURL
+	}
+	return openAIChatURL
 }
 
 func (o *openAI) ProviderName() string {
@@ -37,7 +58,7 @@ func (o *openAI) Summarize(ctx context.Context, title, content string) (string, 
 	})
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		openAIChatURL, bytes.NewReader(body))
+		o.endpoint(), bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -92,7 +113,7 @@ func (o *openAI) chat(ctx context.Context, prompt string, maxTokens int) (string
 		},
 		"max_tokens": maxTokens,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, openAIChatURL, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.endpoint(), bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}

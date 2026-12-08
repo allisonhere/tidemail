@@ -73,6 +73,8 @@ type KeyMap struct {
 	ToggleQuote   key.Binding
 	ToggleHeaders key.Binding
 	ViewSource    key.Binding
+	CalendarPanel key.Binding
+	Invitation    key.Binding
 	OpenInBrowser key.Binding
 	ToggleImages  key.Binding
 	TrustImages   key.Binding
@@ -192,6 +194,8 @@ var DefaultKeys = KeyMap{
 	ToggleHeaders: key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "headers")),
 	OpenInBrowser: key.NewBinding(key.WithKeys("ctrl+b"), key.WithHelp("ctrl+b", "view message in browser")),
 	ViewSource:    key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "source")),
+	CalendarPanel: key.NewBinding(key.WithKeys("E"), key.WithHelp("E", "calendar")),
+	Invitation:    key.NewBinding(key.WithKeys("W"), key.WithHelp("W", "invitation")),
 	ToggleImages:  key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "load images")),
 	TrustImages:   key.NewBinding(key.WithKeys("I"), key.WithHelp("I", "always load images from sender")),
 

@@ -10,7 +10,8 @@ import (
 )
 
 // AIConfig selects an AI provider and carries the user's own key. Provider is "openai", "claude",
-// "gemini" or "ollama"; URL is only used by ollama (defaults to http://localhost:11434).
+// "gemini" or "ollama"; URL is used by ollama (defaults to http://localhost:11434) and, for openai, as an
+// optional base URL such as http://localhost:8080 (defaults to https://api.openai.com).
 type AIConfig struct {
 	Provider string
 	Key      string
@@ -22,7 +23,7 @@ func (c AIConfig) config() config.AIConfig {
 	out := config.AIConfig{Provider: strings.ToLower(strings.TrimSpace(c.Provider))}
 	switch out.Provider {
 	case "openai":
-		out.OpenAIKey, out.OpenAIModel = c.Key, c.Model
+		out.OpenAIKey, out.OpenAIModel, out.OpenAIBaseURL = c.Key, c.Model, c.URL
 	case "claude":
 		out.ClaudeKey, out.ClaudeModel = c.Key, c.Model
 	case "gemini":

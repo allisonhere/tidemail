@@ -8,6 +8,22 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Optional links to TideCal (and a local service for other Tide applications),
+  off or inert unless you use them. With a TideCal already running that has
+  granted TideMail access, a message with a calendar invitation shows an
+  invitation card, `W` answers it (accept, decline or tentative, after a
+  confirmation) and opens a reply draft for you to review and send, `E` opens a
+  calendar panel, and the command palette gains *Calendar: today*, *insert
+  available times* (in compose), *create event from this message*, *open linked
+  event* and *review invitations*; they are disabled with the reason when TideCal
+  is not running. `tidemail ecosystem serve|describe|manifest|status` runs the
+  headless service (read-only mail view, calendar invitation parts, idempotent
+  draft creation; never syncs, never sends) with per-application scopes, and
+  `messages read|thread --message-id` resolves a stable message reference. The
+  `[ecosystem]` table in `config.toml` controls it; see `docs/ecosystem.md`.
+- `openai_base_url` under `[ai]` points the OpenAI provider at another server
+  that speaks the same API. The default is unchanged (`https://api.openai.com`).
+
 - A separate SMTP password. Set **SMTP Password** under Advanced in the account
   form (or `smtp_password` in `config.toml`) when your provider issues one
   password for IMAP and another for SMTP; it overrides `password` for SMTP only,

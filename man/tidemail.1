@@ -64,6 +64,16 @@ Print or install portable agent guidance for Codex, Claude, Pi, or Hermes.
 .B plugin validate | test | scaffold
 Developer tools for TideMail plugins.
 .TP
+.B ecosystem serve | describe | manifest | status
+Optional links to the other Tide applications (TideCal, TideContacts).
+.B serve
+runs a headless local service that lets them read mail headers, find messages,
+fetch calendar invitations and create drafts; it never syncs and never sends.
+.B manifest \-\-install
+lets them find and start it.
+Nothing here is on unless you use it; see
+.IR docs/ecosystem.md .
+.TP
 .B cli
 Open the interactive command menu.
 .TP
@@ -232,6 +242,9 @@ Template files.
 .TP
 .I ~/.local/share/tidemail/
 The mail cache and database.
+.TP
+.I $XDG_RUNTIME_DIR/tide/tidemail.sock
+The ecosystem service's socket, present only while it runs.
 .TP
 .I tidemail-reports/
 Plugin reports saved from the client, inside your downloads folder:

@@ -121,6 +121,7 @@ const (
 	overlaySpellDictionary
 	overlayPluginCatalog
 	overlaySource
+	overlayEcosystem
 )
 
 type commandPaletteContext int
@@ -317,6 +318,7 @@ type Model struct {
 	pgp            pgpState    // decrypted messages, memory only; see pgp.go
 	catalog        catalogUI   // available plugins; see plugin_catalog.go
 	source         sourceState // raw message source, memory only; see source.go
+	eco            ecoState    // optional Tide ecosystem features; see ecosystem.go
 
 	helpVP                viewport.Model
 	helpCat               int  // selected category in the two-pane help
@@ -673,6 +675,9 @@ func (m Model) Init() tea.Cmd {
 	if cmd := m.pluginEventListenCmd(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
+	if cmd := m.ecoListenCmd(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
 	if cmd := m.openNotifierCmd(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
@@ -703,11 +708,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	next, cmd := m.handleUpdate(msg)
+	var next tea.Model
+	var cmd tea.Cmd
+	if em, ec, handled := m.handleEcosystemMsg(msg); handled {
+		next, cmd = em, ec
+	} else {
+		next, cmd = m.handleUpdate(msg)
+	}
 	if nm, ok := next.(Model); ok {
 		if fetch := nm.autoLoadTrustedImages(); fetch != nil {
 			next, cmd = nm, tea.Batch(cmd, fetch)
 		}
+	}
+	// The reader moved to another message: look for a calendar invitation in it.
+	if nm, ok := next.(Model); ok && nm.eco.hooks.Calendar != nil && nm.contentMessageID != nm.eco.cardMsg {
+		card := nm.ecoReaderChanged()
+		next, cmd = nm, tea.Batch(cmd, card)
 	}
 	if nm, ok := next.(Model); ok && nm.heldReadID != 0 && !nm.readingHeldMessage() {
 		releaseCmd := nm.releaseHeldRead()
@@ -1348,6 +1364,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Genuinely new mail only; cold syncs are skipped inside.
 		m.enqueuePluginEvents(msg)
+		m.ecoPublishArrivals(msg)
 		// Any sync (Inbox, Sent, Archive) can start or end a wait.
 		if cmd := m.requestWaitingRefresh(); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1939,6 +1956,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case MessagesDeletedMsg:
+		m.ecoPublishDeleted(msg.Deleted)
 		for _, ref := range msg.Deleted {
 			if m.removeMessageFromMemory(ref.ID) {
 				m.adjustMailboxUnreadCount(ref.MailboxID, -1)
@@ -2253,6 +2271,10 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Esc exits search mode when not editing.
 	if m.searchMode && keyMatches(msg, m.keys.Cancel) {
 		return m.exitSearchMode()
+	}
+
+	if next, cmd, ok := m.ecoMainKey(msg); ok {
+		return next, cmd
 	}
 
 	switch {
@@ -3825,6 +3847,9 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case overlaySource:
 		return m.handleSourceKey(msg)
+
+	case overlayEcosystem:
+		return m.handleEcosystemKey(msg)
 
 	case overlayContentSearch:
 		switch {

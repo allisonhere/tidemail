@@ -495,7 +495,25 @@ Connect OpenAI, Claude, Gemini, or a local Ollama server if you want message
 summaries and a compose proofread. TideMail can also turn a plain-language mail
 rule into a local filter that runs without an AI call for each message.
 
-AI stays off until you configure a provider.
+AI stays off until you configure a provider. The OpenAI provider can use another
+server that speaks the same API: set `openai_base_url` under `[ai]` (default
+`https://api.openai.com`; see the [guide](docs/guide.md#configuration-files)).
+
+## Works with TideCal and TideContacts (optional)
+
+TideMail can cooperate with TideCal over local Unix sockets, and each app stays
+fully usable alone: no shared database, no background daemon, no cloud, no AI.
+When a TideCal is already running and has granted TideMail access, a message with
+a calendar invitation shows an invitation card (title, time, organizer,
+conflicts); `W` answers it (accept, decline or tentative, after a confirmation) and
+opens a reply **draft** for you to review and send, `E` opens a calendar panel
+(today, the next three events, free time), and the command palette adds
+*Calendar: today*, *insert available times* (in compose), *create event from this
+message*, *open linked event* and *review invitations*. Without TideCal these
+entries are hidden or disabled with the reason. `tidemail ecosystem serve` also
+lets other Tide applications read mail headers, search, fetch invitation parts and
+create drafts, with per-application scopes you control. Nothing is sent or created
+without your confirmation. See [the ecosystem guide](docs/ecosystem.md).
 
 ## Experimental plugins
 
@@ -556,6 +574,7 @@ A plugin with the `contacts_read` permission can serve as an external address bo
 | `a` / `m` / `d` | Archive, move, or delete (`/` in the move picker fuzzy-filters folders) |
 | `Alt+D` | Delete forever, skipping Trash (asks first; only `y` confirms) |
 | `G` | Go to folder: fuzzy-filter all folders and jump to one |
+| `E` / `W` | Calendar panel / answer the calendar invitation in the open message (needs a running TideCal) |
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle the IMAP star |
 | `/` | Search cached messages |

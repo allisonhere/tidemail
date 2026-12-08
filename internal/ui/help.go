@@ -347,6 +347,16 @@ func helpSections(keys KeyMap) []helpSection {
 			},
 		},
 		{
+			name: "Calendar (TideCal)",
+			entries: []helpEntry{
+				{"availability", "these features appear only when [ecosystem] calendar is on (the default) and a TideCal is already running and has granted TideMail access; otherwise they are hidden or shown disabled with the reason, and TideMail works as usual"},
+				{keys.CalendarPanel.Help().Key, "calendar panel: today's agenda, the next three events, conflicts for an open invitation and free time; up/down or j/k move, enter opens the event in TideCal when [ecosystem] calendar_command is set, r refreshes, esc or " + keys.CalendarPanel.Help().Key + " closes"},
+				{keys.Invitation.Help().Key, "respond to the invitation in the open message: a accept, d decline, t tentative, then y to confirm; TideCal records the answer and TideMail opens a reply draft for you to review and send (nothing is ever sent for you); an invitation not in the cache is fetched on enter"},
+				{"reader card", "a message with a calendar part shows the invitation's title, time, organizer, state and conflicts under its header"},
+				{"palette", "Calendar: today, respond to this invitation, review invitations, create event from this message (a form, then a confirmation; the event links back to the message), open linked event; in compose, Calendar: insert available times (space picks several, left/right changes the length, enter inserts at the cursor)"},
+			},
+		},
+		{
 			name: "Pickers And Overlays",
 			entries: []helpEntry{
 				{"Command palette", ": or ctrl+p opens it (contextual commands in compose, summary, save attachments); in a vim compose body : is the editor's command line, so use ctrl+p there"},

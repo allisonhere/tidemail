@@ -76,6 +76,8 @@ ToggleQuote,z,z,toggle quoted text,content
 ToggleHeaders,ctrl+e,ctrl+e,toggle full headers,content
 OpenInBrowser,ctrl+b,ctrl+b,view message in browser,message list+content
 ViewSource,ctrl+o,ctrl+o,view message source (c copies),message list+content
+CalendarPanel,E,E,calendar panel: today / next three events / conflicts / free time (needs a running TideCal and [ecosystem] calendar),main
+Invitation,W,W,respond to the calendar invitation in the open message: a accept / d decline / t tentative then y; opens a reply draft and never sends (needs a running TideCal),main
 ToggleImages,i,i,load remote images (unsupported in foot/WezTerm),content
 TrustImages,I,I,always load remote images from this sender; press again to stop,content
 SaveAttach,ctrl+d,ctrl+d,save attachments,content

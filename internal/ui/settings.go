@@ -394,20 +394,22 @@ type Settings struct {
 	supportLinkIndex        int
 
 	// AI
-	providerIdx         int
-	openaiModelIdx      int
-	claudeModelIdx      int
-	geminiModelIdx      int
-	ollamaModelIdx      int
-	openaiInput         textinput.Model
-	openaiModelInput    textinput.Model
-	claudeInput         textinput.Model
-	claudeModelInput    textinput.Model
-	geminiInput         textinput.Model
-	geminiModelInput    textinput.Model
-	ollamaURLInput      textinput.Model
-	ollamaModelInput    textinput.Model
-	savePathInput       textinput.Model
+	providerIdx      int
+	openaiModelIdx   int
+	claudeModelIdx   int
+	geminiModelIdx   int
+	ollamaModelIdx   int
+	openaiInput      textinput.Model
+	openaiModelInput textinput.Model
+	claudeInput      textinput.Model
+	claudeModelInput textinput.Model
+	geminiInput      textinput.Model
+	geminiModelInput textinput.Model
+	ollamaURLInput   textinput.Model
+	ollamaModelInput textinput.Model
+	savePathInput    textinput.Model
+	// openaiBaseURL is config-file only (no field in the form); kept so the connection test uses it.
+	openaiBaseURL       string
 	markReadOnSummarize bool
 
 	activeSection      settingsSection
@@ -549,6 +551,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		ollamaModelInput:        mkInput(cfg.AI.OllamaModel, "llama3.2", false),
 		savePathInput:           mkInput(cfg.AI.SavePath, "~/", false),
 		markReadOnSummarize:     cfg.AI.MarkReadOnSummarize,
+		openaiBaseURL:           cfg.AI.OpenAIBaseURL,
 		activeSection:           ssDisplay,
 		focusedPane:             settingsPaneSidebar,
 		sectionField: [settingsSectionCount]settingsField{
@@ -719,6 +722,7 @@ func (s Settings) draftAIConfig() config.AIConfig {
 		OllamaModel:         strings.TrimSpace(s.ollamaModelInput.Value()),
 		SavePath:            strings.TrimSpace(s.savePathInput.Value()),
 		MarkReadOnSummarize: s.markReadOnSummarize,
+		OpenAIBaseURL:       s.openaiBaseURL,
 	}
 }
 

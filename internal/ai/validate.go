@@ -25,7 +25,10 @@ var (
 func ValidateCredentials(ctx context.Context, cfg config.AIConfig) error {
 	switch cfg.Provider {
 	case "openai":
-		return validateOpenAI(ctx, cfg.OpenAIKey)
+		if err := config.ValidateOpenAIBaseURL(cfg.OpenAIBaseURL); err != nil {
+			return err
+		}
+		return validateOpenAIAt(ctx, cfg.OpenAIKey, openAIEndpoint(cfg, "/v1/models", openAIModelsURL))
 	case "claude":
 		return validateClaude(ctx, cfg.ClaudeKey, cfg.ClaudeModel)
 	case "gemini":
@@ -40,11 +43,15 @@ func ValidateCredentials(ctx context.Context, cfg config.AIConfig) error {
 }
 
 func validateOpenAI(ctx context.Context, key string) error {
+	return validateOpenAIAt(ctx, key, openAIModelsURL)
+}
+
+func validateOpenAIAt(ctx context.Context, key, modelsURL string) error {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return fmt.Errorf("OpenAI API key is empty")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, openAIModelsURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
 	if err != nil {
 		return err
 	}

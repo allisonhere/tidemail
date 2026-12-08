@@ -222,6 +222,20 @@ identifies one local database row across accounts and mailboxes. It is not an
 IMAP UID, a portable ID for another computer, or an ID to reuse after rebuilding
 the cache. The result also includes account, mailbox, UID, and Message-ID metadata.
 
+A message can also be named without a cache ID, which is what another program
+needs when it only knows the message's stable identity. `messages read` and
+`messages thread` accept `--account ACCOUNT_ID --message-id MESSAGE-ID` (the
+RFC 5322 Message-ID, with or without angle brackets, case-insensitive), or a
+`tide://mail/message/ACCOUNT_ID~MESSAGE-ID` reference in place of `cache:ID`.
+When the same Message-ID is cached in several folders, a copy outside Trash and
+Junk wins. A reference that is not a valid mail message reference exits with
+status 2; a message that is not cached exits with status 1 (`not_found`).
+
+```bash
+tidemail messages read --account ACCOUNT_ID --message-id 'abc123@example.com' --json
+tidemail messages read 'tide://mail/message/ACCOUNT_ID~abc123@example.com' --json
+```
+
 List commands accept `--limit` from 1 to 1000 and a nonnegative `--offset`.
 Search also accepts these pagination flags. Read and outbox status commands
 reject pagination flags; only message list and search accept `--unread`. Options
@@ -557,6 +571,23 @@ In command menus, account selection, attachment browsing, and review, `q` leaves
 the current screen. The top-level command menu quits. Unfinished compose content
 uses the existing save/discard confirmation; during a send countdown, `q` undoes
 the queued send. In text fields and the Ripple body editor, `q` remains text.
+
+## Ecosystem commands
+
+`tidemail ecosystem` is the headless side of TideMail's optional links to the
+other Tide applications; see [the ecosystem guide](ecosystem.md) for what they
+do and how access is granted. None of these commands opens the interface, and
+none changes your configuration.
+
+| Command | What it does |
+|---|---|
+| `ecosystem serve [--database PATH] [--runtime-dir DIR]` | Runs the local service until interrupted: a read-only view of the cached mail (headers, threads, calendar invitation parts, search) plus draft creation, on `$XDG_RUNTIME_DIR/tide/tidemail.sock`. It does not sync and cannot send. It ignores `[ecosystem] serve`; that setting only controls whether the interactive client serves too. |
+| `ecosystem describe [--json]` | Prints the methods, scopes, events and commands this build offers. Needs no configuration and starts nothing. |
+| `ecosystem manifest [--install]` | Prints the `apps.d` manifest (`~/.local/share/tide/apps.d/tidemail.json`: this executable and the arguments `ecosystem serve`), or writes it with `--install` so another Tide application that you have allowed can find and start the service. |
+| `ecosystem status [--json]` | Shows `[ecosystem]` settings, which Tide applications are installed and running, and which scopes each has granted TideMail. |
+
+Exit codes follow the rest of the CLI: 0 success, 1 operation failed, 2 invalid
+usage. `--json` prints the versioned envelope.
 
 ## Man page
 

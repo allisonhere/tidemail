@@ -70,3 +70,8 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
+
+require github.com/allisonhere/tidewire v0.0.0
+
+// dev only: replaced until tidewire is published
+replace github.com/allisonhere/tidewire => /home/allie/Projects/tidecal/ecosystem

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,13 +35,16 @@ type Config struct {
 	// Blank follows the system's Downloads folder; see ResolveDownloadDir.
 	DownloadDir string `toml:"download_dir,omitempty"`
 
-	Display  DisplayConfig   `toml:"display"`
-	Contacts ContactsConfig  `toml:"contacts"`
-	Feed     FeedConfig      `toml:"feed"`
-	Updates  UpdatesConfig   `toml:"updates"`
-	AI       AIConfig        `toml:"ai"`
-	OAuth    OAuthConfig     `toml:"oauth"`
-	Accounts []AccountConfig `toml:"account"`
+	Display  DisplayConfig  `toml:"display"`
+	Contacts ContactsConfig `toml:"contacts"`
+	Feed     FeedConfig     `toml:"feed"`
+	Updates  UpdatesConfig  `toml:"updates"`
+	AI       AIConfig       `toml:"ai"`
+	// Ecosystem controls the optional links to other Tide applications. It is
+	// omitted from the file until the user sets something in it.
+	Ecosystem EcosystemConfig `toml:"ecosystem,omitempty"`
+	OAuth     OAuthConfig     `toml:"oauth"`
+	Accounts  []AccountConfig `toml:"account"`
 
 	// Plugins holds per-plugin user settings for the experimental plugin
 	// system, keyed by plugin ID. A missing entry means every setting is off.
@@ -426,9 +430,14 @@ type FeedConfig struct {
 }
 
 type AIConfig struct {
-	Provider            string `toml:"provider"`
-	OpenAIKey           string `toml:"openai_key"`
-	OpenAIModel         string `toml:"openai_model"`
+	Provider    string `toml:"provider"`
+	OpenAIKey   string `toml:"openai_key"`
+	OpenAIModel string `toml:"openai_model"`
+	// OpenAIBaseURL points the OpenAI provider at another server that speaks
+	// the same API (a local gateway, for example). Empty means
+	// https://api.openai.com. Only http and https URLs are accepted; see
+	// ValidateOpenAIBaseURL. The key is sent to this server.
+	OpenAIBaseURL       string `toml:"openai_base_url,omitempty"`
 	ClaudeKey           string `toml:"claude_key"`
 	ClaudeModel         string `toml:"claude_model"`
 	GeminiKey           string `toml:"gemini_key"`
@@ -438,6 +447,69 @@ type AIConfig struct {
 	SavePath            string `toml:"save_path"`
 	MarkReadOnSummarize bool   `toml:"mark_read_on_summarize"`
 }
+
+// DefaultOpenAIBaseURL is the OpenAI API root used when openai_base_url is empty.
+const DefaultOpenAIBaseURL = "https://api.openai.com"
+
+// ValidateOpenAIBaseURL checks an openai_base_url value. Empty is valid and
+// means the default. Otherwise it must be an absolute http or https URL with
+// a host, no credentials, no query and no fragment. A trailing slash is
+// allowed; the API paths (/v1/...) are appended to the URL as given, so a
+// gateway mounted under a prefix works.
+func ValidateOpenAIBaseURL(s string) error {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return fmt.Errorf("openai_base_url is not a valid URL")
+	}
+	switch {
+	case u.Scheme != "http" && u.Scheme != "https":
+		return fmt.Errorf("openai_base_url must start with http:// or https://")
+	case u.Hostname() == "":
+		return fmt.Errorf("openai_base_url needs a host")
+	case u.User != nil:
+		return fmt.Errorf("openai_base_url must not contain a user name or password")
+	case u.RawQuery != "" || u.Fragment != "":
+		return fmt.Errorf("openai_base_url must not contain a query or fragment")
+	}
+	return nil
+}
+
+// OpenAIBase returns the validated base URL without a trailing slash, or the
+// default when the setting is empty or invalid. An invalid value never
+// redirects the API key to an unexpected place: it falls back to OpenAI.
+func (a AIConfig) OpenAIBase() string {
+	s := strings.TrimSpace(a.OpenAIBaseURL)
+	if s == "" || ValidateOpenAIBaseURL(s) != nil {
+		return DefaultOpenAIBaseURL
+	}
+	return strings.TrimRight(s, "/")
+}
+
+// EcosystemConfig is the [ecosystem] table. Everything here is optional and
+// off or inert by default: a TideMail with no TideCal behaves exactly as it
+// does without the table.
+type EcosystemConfig struct {
+	// Serve makes the interactive client also answer other Tide applications
+	// on a local Unix socket (tidemail ecosystem serve does the same without
+	// the interface). Off by default.
+	Serve bool `toml:"serve,omitempty"`
+	// Calendar enables the calendar features when a TideCal is already
+	// running. It never starts TideCal. Unset means on.
+	Calendar *bool `toml:"calendar,omitempty"`
+	// CalendarCommand is the tidecal executable used by "Calendar: open linked
+	// event". Empty means TideMail only shows the event reference.
+	CalendarCommand string `toml:"calendar_command,omitempty"`
+	// Attachments is "calendar" (the default: other Tide applications may fetch
+	// calendar invitation parts only) or "all".
+	Attachments string `toml:"attachments,omitempty"`
+}
+
+// CalendarEnabled reports whether the calendar client features are on.
+func (e EcosystemConfig) CalendarEnabled() bool { return e.Calendar == nil || *e.Calendar }
 
 // Auth method values for AccountConfig.AuthMethod.
 const (

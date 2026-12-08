@@ -125,6 +125,7 @@ func (m Model) mainCommandItems() []commandItem {
 	if _, ok := m.pgpPlugin(); ok {
 		items = append(items, commandItem{id: "pgp-decode", label: "Decrypt / verify (PGP)", enabled: hasMessage || hasContent})
 	}
+	items = append(items, m.ecoCommandItems(hasMessage || hasContent, false)...)
 	return append(items, m.pluginCommandItems(hasMessage)...)
 }
 
@@ -143,6 +144,7 @@ func (m Model) composeCommandItems() []commandItem {
 		{id: "compose-cycle-sender", label: "Change sender", enabled: canCycleSender},
 		{id: "compose-close", label: "Close compose", enabled: true},
 	}
+	items = append(items, m.ecoCommandItems(false, true)...)
 	if hasPGP {
 		items = append(items,
 			commandItem{id: "compose-pgp-sign", label: pgpToggleLabel("Sign message (PGP)", m.compose.pgpSign), enabled: true},
@@ -329,6 +331,8 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 			return m.startPGPDecode(*cur)
 		}
 		return m, nil
+	case "eco-today", "eco-respond", "eco-review", "eco-create", "eco-linked", "eco-slots":
+		return m.executeEcosystemCommand(id)
 	case "plugins", "plugin-run", "plugin-reclassify-view", "plugin-cancel", "plugin-annotations", "classification-correct", "classification-reset":
 		return m.executePluginCommand(id)
 	case "needs-you-why", "needs-you-dismiss", "needs-you-restore":

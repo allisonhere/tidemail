@@ -16,6 +16,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/bodytext"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/ecosystem"
 	"github.com/allisonhere/tidemail/internal/mailapp"
 )
 
@@ -56,8 +57,13 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 	scope := db.MessageScope{}
 	var since, before string
 	headers := false
+	messageID := ""
 	if command == "messages" && action == "read" {
 		fs.BoolVar(&headers, "headers", false, "Include cached raw headers (older messages may have none)")
+	}
+	if command == "messages" && (action == "read" || action == "thread") {
+		fs.StringVar(&messageID, "message-id", "", "Find the message by its RFC 5322 Message-ID (with or without <>) instead of cache:ID; needs --account")
+		fs.StringVar(&scope.AccountID, "account", "", "Stable account ID from accounts list, for --message-id")
 	}
 	if (command == "messages" && (action == "list" || action == "search")) || command == "mailboxes" {
 		fs.StringVar(&scope.AccountID, "account", "", "Stable account ID from accounts list")
@@ -91,7 +97,7 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 			_, _ = fmt.Fprintln(usageOut, `The last word or field value also matches as a prefix. Use "double quotes" for a phrase, a trailing * for a prefix on any word or field value, or --exact to match whole words and field values only (a trailing * still asks for a prefix; #tags always match by prefix). Pass the query as one argument.`)
 		}
 		if command == "messages" && action == "read" {
-			_, _ = fmt.Fprintln(usageOut, "Read returns original bodies plus text/text_source (plain, html, none; HTML fallback uses link labels only), reply headers and attachment metadata; --headers includes cached raw headers.")
+			_, _ = fmt.Fprintln(usageOut, "Read returns original bodies plus text/text_source (plain, html, none; HTML fallback uses link labels only), reply headers and attachment metadata; --headers includes cached raw headers.\nThe message is named by cache:ID from messages list, by a tide://mail/message/ACCOUNT~MESSAGE-ID reference, or by --account ACCOUNT_ID --message-id MESSAGE-ID.")
 		}
 		if command == "messages" && action == "thread" {
 			_, _ = fmt.Fprintln(usageOut, "Thread returns deduplicated metadata oldest first across all cached folders, using messages.metadata under --agent.")
@@ -140,6 +146,17 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 		return fail("invalid_arguments", message, 2)
 	}
 	needsArgument := action == "thread" || action == "read" || action == "status" || action == "search"
+	if messageID != "" {
+		if scope.AccountID == "" {
+			return fail("invalid_arguments", "--message-id needs --account with a stable account ID from accounts list.", 2)
+		}
+		if len(positionals) != 0 {
+			return fail("invalid_arguments", "Give either a message ID or --message-id, not both.", 2)
+		}
+		needsArgument = false
+	} else if scope.AccountID != "" && (action == "read" || action == "thread") {
+		return fail("invalid_arguments", "--account applies to --message-id.", 2)
+	}
 	if (needsArgument && len(positionals) != 1) || (!needsArgument && len(positionals) != 0) {
 		return fail("invalid_arguments", "Provide exactly one ID or quoted search query for read, status, or search; lists take no positional arguments.", 2)
 	}
@@ -246,9 +263,29 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 		return map[string]any{"id": fmt.Sprintf("cache:%d", m.ID), "cache_id": m.ID, "account_id": accountID, "account_name": accountName, "mailbox_id": m.MailboxID, "mailbox": mailboxName, "mailbox_display": display, "uid": m.UID, "message_id": m.MessageID, "subject": m.Subject, "from": m.From, "to": m.To, "cc": m.CC, "date": m.Date.Format(time.RFC3339), "read": m.Read, "starred": m.Starred, "has_attachment": m.HasAttachment}, err
 	}
 	if action == "read" || action == "thread" {
-		id, e := readID(positionals[0])
-		if e != nil {
-			return fail("invalid_arguments", "Invalid message ID; use an ID from messages list.", 2)
+		var id int64
+		if messageID != "" {
+			found, e := database.MessageByMessageID(scope.AccountID, messageID)
+			if errors.Is(e, sql.ErrNoRows) {
+				return fail("not_found", "Cached message not found.", 1)
+			}
+			if e != nil {
+				return fail("database_error", "Cannot read cached message.", 1)
+			}
+			id = found.ID
+		} else {
+			var e error
+			if strings.HasPrefix(positionals[0], "tide://") {
+				id, e = idFromRef(database, positionals[0])
+				if errors.Is(e, sql.ErrNoRows) {
+					return fail("not_found", "Cached message not found.", 1)
+				}
+			} else {
+				id, e = readID(positionals[0])
+			}
+			if e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return fail("invalid_arguments", "Invalid message ID; use an ID from messages list, a tide://mail/message reference, or --message-id.", 2)
+			}
 		}
 		m, e := database.GetMessage(id)
 		if errors.Is(e, sql.ErrNoRows) {
@@ -318,6 +355,19 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 		items = append(items, data)
 	}
 	return readSuccess(out, jsonMode, readBoundedPage(items, total, *limit, *offset))
+}
+
+// idFromRef resolves a tide://mail/message reference to the cache row ID.
+func idFromRef(database *db.DB, ref string) (int64, error) {
+	account, messageID, err := ecosystem.ParseMessageRef(ref, true)
+	if err != nil {
+		return 0, err
+	}
+	m, err := database.MessageByMessageID(account, messageID)
+	if err != nil {
+		return 0, err
+	}
+	return m.ID, nil
 }
 
 func readID(value string) (int64, error) {

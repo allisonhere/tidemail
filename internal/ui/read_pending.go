@@ -301,6 +301,7 @@ func (m *Model) finishReadChanges(msg readRemoteCompletedMsg) tea.Cmd {
 			for i := range m.messages {
 				if m.messages[i].ID == entry.MessageID {
 					m.messages[i].Read = entry.Read
+					m.ecoPublishRead(m.messages[i], entry.Read)
 					break
 				}
 			}

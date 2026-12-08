@@ -29,7 +29,10 @@ func New(cfg config.AIConfig) (Summarizer, error) {
 		if cfg.OpenAIKey == "" {
 			return nil, fmt.Errorf("OpenAI API key not set")
 		}
-		return &openAI{key: cfg.OpenAIKey, model: cfg.OpenAIModel}, nil
+		if err := config.ValidateOpenAIBaseURL(cfg.OpenAIBaseURL); err != nil {
+			return nil, err
+		}
+		return &openAI{key: cfg.OpenAIKey, model: cfg.OpenAIModel, chatURL: openAIEndpoint(cfg, "/v1/chat/completions", "")}, nil
 	case "claude":
 		if cfg.ClaudeKey == "" {
 			return nil, fmt.Errorf("no Claude API key set")

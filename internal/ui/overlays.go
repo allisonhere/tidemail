@@ -253,6 +253,9 @@ func (m Model) renderOverlay(base string) string {
 	case overlaySource:
 		box = m.renderSourceOverlay()
 
+	case overlayEcosystem:
+		box = m.renderEcosystemOverlay()
+
 	case overlayLogViewer:
 		winW := min(m.width-6, 90)
 		winH := min(m.height-4, 38)

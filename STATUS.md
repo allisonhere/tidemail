@@ -13,6 +13,32 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 
 ## Working
 
+- **Tide ecosystem (optional)**: `internal/ecosystem` links TideMail to TideCal
+  over TEP (`github.com/allisonhere/tidewire`, local Unix sockets, no daemon).
+  Client side, when `[ecosystem] calendar` is on (default) and a TideCal is
+  already running with the needed methods granted: an invitation card in the
+  reader for messages with a calendar part (preview with the authenticated
+  sender), `W` to answer after a confirmation (the reply becomes an unsent
+  compose draft with the calendar reply attached; duplicates make no second
+  draft), `E` for a calendar panel, and palette entries (today, insert available
+  times in compose, create event from message, open linked event, review
+  invitations) that are disabled with the reason when TideCal is missing.
+  Service side, opt-in (`tidemail ecosystem serve` or `[ecosystem] serve`):
+  read-only mail search/get/thread/attachment (calendar parts only by default,
+  256 KiB), `mail.draft.create` (idempotent, never sends), `mail.open`,
+  `mail.invitations.list`, `search.query`, `commands.*`; per-application scopes in
+  `~/.config/tide/grants.json`; events (`mail.message.received/read/deleted`,
+  `mail.invitation.detected`, references only, not durable) only from the
+  interactive client. `tidemail ecosystem describe|manifest|status`. Panels and
+  notifications are not served. `messages read|thread --message-id` resolves a
+  stable reference. Not verified against a live TideCal build in this change; the
+  protocol is exercised against in-process servers. Details:
+  [docs/ecosystem.md](docs/ecosystem.md).
+
+- **OpenAI base URL**: `[ai] openai_base_url` points the OpenAI provider at a
+  compatible server (validated http(s) URL; default `https://api.openai.com`).
+  Config-file only.
+
 - **SMTP User override**: an account can set `smtp_user` (**SMTP User** in the
   account form, under Advanced) to authenticate SMTP as a different login than
   IMAP, falling back to the account's login when blank — for shared mailboxes
