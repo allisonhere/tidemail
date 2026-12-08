@@ -546,8 +546,8 @@ func TestDeleteSyntheticThreadedPartialDeletion(t *testing.T) {
 	other := db.Message{ID: 1003, MailboxID: f.source.ID, MessageID: "<other@test>", Subject: "other conversation", Date: time.Unix(200, 0)}
 	m.messages = []db.Message{reply, other, root}
 	m.applyFilter()
-	if len(m.messageThreads) != 2 || m.currentRowMessage().ID != reply.ID {
-		t.Fatal("fixture did not form representative thread")
+	if len(m.messageThreads) != 2 || m.currentRowMessage().ID != root.ID {
+		t.Fatal("fixture did not form representative thread with the oldest message as parent")
 	}
 	m.scheduleDelete([]db.Message{reply})
 	replyAction := m.pendingDestructiveActions[0].ID

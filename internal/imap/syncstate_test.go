@@ -331,6 +331,9 @@ func TestSyncStateWithCondStore(t *testing.T) {
 	if err != nil || res.Full || !sameUIDs(res.Msgs, 1, uid4) || res.Count != 4 {
 		t.Fatalf("arrival sync = %+v, %v; want UIDs 1 and %d, count 4", res, err, uid4)
 	}
+	if log := srv.fetchLog(); len(log) != 1 || !strings.Contains(strings.ToUpper(log[0]), "CHANGEDSINCE") {
+		t.Fatalf("fetches = %v; want one CHANGEDSINCE fetch for arrivals and flag changes", log)
+	}
 	token = res.Token
 	srv.resetFetchLog()
 

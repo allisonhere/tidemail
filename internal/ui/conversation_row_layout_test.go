@@ -39,25 +39,25 @@ func TestConversationRowColumnsMatchOrdinaryMessages(t *testing.T) {
 						m.setStyles(BuildStyles(VT52, "compact", "square"))
 					}
 					m.cfg.Display.ShowSender = showSender
-					m.messages[5].Starred = starred
+					m.messages[3].Starred = starred
 					m.messages[4].From = "李明 💬"
 					m.messages = append(m.messages, db.Message{ID: 7, MessageID: "<single>", Date: time.Unix(0, 0), From: "SingleSender", Subject: "SingleSubject", Read: true})
 					m.applyFilter()
 					flat := m
 					flat.cfg.Display.ThreadedConversations = false
 					flat.applyFilter()
-					flat.messageCursor = flat.indexOfFilteredMessage(6)
-					baseline := rowLine(t, flat, "Subject6")
-					subjectColumn := rowTextColumn(t, baseline, "Subject6")
+					flat.messageCursor = flat.indexOfFilteredMessage(4)
+					baseline := rowLine(t, flat, "Subject4")
+					subjectColumn := rowTextColumn(t, baseline, "Subject4")
 					senderColumn := subjectColumn
 					if showSender {
-						senderColumn = rowTextColumn(t, baseline, "Sender6")
+						senderColumn = rowTextColumn(t, baseline, "Sender4")
 					}
 					for _, expanded := range []bool{false, true} {
 						if expanded {
 							m.toggleCurrentConversation()
 						}
-						parent := rowLine(t, m, "Subject6")
+						parent := rowLine(t, m, "Subject4")
 						chevron := "▸"
 						if expanded {
 							chevron = "▾"
@@ -65,10 +65,10 @@ func TestConversationRowColumnsMatchOrdinaryMessages(t *testing.T) {
 						if got := rowTextColumn(t, parent, chevron); got != senderColumn-1 {
 							t.Fatalf("chevron at %d, want existing spacer %d", got, senderColumn-1)
 						}
-						if got := rowTextColumn(t, parent, "Subject6"); got != subjectColumn {
+						if got := rowTextColumn(t, parent, "Subject4"); got != subjectColumn {
 							t.Fatalf("subject shifted: %d, want %d", got, subjectColumn)
 						}
-						if showSender && rowTextColumn(t, parent, "Sender6") != senderColumn {
+						if showSender && rowTextColumn(t, parent, "Sender4") != senderColumn {
 							t.Fatal("parent sender shifted")
 						}
 						// The status marker occupies exactly the same cells as in flat mode.
@@ -91,7 +91,7 @@ func TestConversationRowColumnsMatchOrdinaryMessages(t *testing.T) {
 						if !expanded {
 							continue
 						}
-						for _, child := range []struct{ subject, sender, tree string }{{"Subject5", "李明 💬", "├─ "}, {"Subject4", "Sender4", "└─ "}} {
+						for _, child := range []struct{ subject, sender, tree string }{{"Subject5", "李明 💬", "├─ "}, {"Subject6", "Sender6", "└─ "}} {
 							line := rowLine(t, m, child.subject)
 							treeColumn := subjectColumn
 							if showSender {
@@ -158,7 +158,7 @@ func TestConversationChildHighlightCoversEveryTerminalCell(t *testing.T) {
 					m.setStyles(BuildStyles(CatppuccinMocha, density, "square"))
 					if tagStyle != "none" {
 						m.cfg.Display.TagStyle = tagStyle
-						m.plugins.annotations = map[int64][]db.PluginAnnotation{5: {cacheAnn("test", "needs_reply", "true")}, 4: {cacheAnn("test", "needs_reply", "true")}}
+						m.plugins.annotations = map[int64][]db.PluginAnnotation{5: {cacheAnn("test", "needs_reply", "true")}, 6: {cacheAnn("test", "needs_reply", "true")}}
 					}
 					m.toggleCurrentConversation()
 					for _, key := range []tea.KeyMsg{{Type: tea.KeyDown}, {Type: tea.KeyDown}, {Type: tea.KeyUp}} {
@@ -169,7 +169,7 @@ func TestConversationChildHighlightCoversEveryTerminalCell(t *testing.T) {
 					y := 1 + m.paneHeaderHeight() + m.messageSearchRowHeight() + 2*m.styles.ListItemLineStride()
 					next, _ := m.Update(tea.MouseMsg{X: m.feedsPaneWidth() + 3, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 					m = next.(Model)
-					if m.currentRowMessage().ID != 4 {
+					if m.currentRowMessage().ID != 6 {
 						t.Fatal("mouse did not select last child")
 					}
 					assertConversationSelectedRowBackground(t, m)

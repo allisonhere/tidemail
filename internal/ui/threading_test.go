@@ -67,11 +67,50 @@ func TestCurrentRowMessagesReturnsOnlyParentWhenThreaded(t *testing.T) {
 
 	msgs := m.currentRowMessages()
 
-	if len(msgs) != 1 || msgs[0].ID != 2 {
+	if len(msgs) != 1 || msgs[0].ID != 1 {
 		t.Fatalf("expected selected parent only, got %+v", msgs)
 	}
-	if rep := m.currentRowMessage(); rep == nil || rep.ID != 2 {
-		t.Fatalf("expected newest representative, got %+v", rep)
+	if rep := m.currentRowMessage(); rep == nil || rep.ID != 1 {
+		t.Fatalf("expected oldest representative, got %+v", rep)
+	}
+}
+
+func TestConversationNewestParentSettingReversesParentAndChildren(t *testing.T) {
+	build := func(newest bool) *Model {
+		cfg := config.DefaultConfig()
+		cfg.Display.ThreadedConversations = true
+		cfg.Display.ConversationNewestParent = newest
+		m := NewModel(nil, cfg, "dev", false)
+		m.filteredMessages = []db.Message{
+			{ID: 3, MessageID: "<c@example.com>", InReplyTo: "<b@example.com>", Date: time.Unix(300, 0)},
+			{ID: 1, MessageID: "<a@example.com>", Date: time.Unix(100, 0)},
+			{ID: 2, MessageID: "<b@example.com>", InReplyTo: "<a@example.com>", Date: time.Unix(200, 0)},
+			{ID: 9, MessageID: "<other@example.com>", Date: time.Unix(250, 0)},
+		}
+		m.rebuildMessageThreads()
+		return &m
+	}
+	ids := func(m *Model) []int64 {
+		var out []int64
+		for _, msg := range m.messageThreads[0].Messages {
+			out = append(out, msg.ID)
+		}
+		return out
+	}
+
+	oldest := build(false)
+	if got := ids(oldest); len(got) != 3 || got[0] != 1 || got[1] != 2 || got[2] != 3 || oldest.messageThreads[0].Representative.ID != 1 {
+		t.Fatalf("default: members %v, parent %d; want 1,2,3 with parent 1", got, oldest.messageThreads[0].Representative.ID)
+	}
+	newest := build(true)
+	if got := ids(newest); len(got) != 3 || got[0] != 3 || got[1] != 2 || got[2] != 1 || newest.messageThreads[0].Representative.ID != 3 {
+		t.Fatalf("newest parent: members %v, parent %d; want 3,2,1 with parent 3", got, newest.messageThreads[0].Representative.ID)
+	}
+	// The setting reparents a conversation but never moves it in the list.
+	for i := range oldest.messageThreads {
+		if oldest.messageThreads[i].Key != newest.messageThreads[i].Key {
+			t.Fatalf("conversation %d moved: %q vs %q", i, oldest.messageThreads[i].Key, newest.messageThreads[i].Key)
+		}
 	}
 }
 
@@ -103,13 +142,13 @@ func TestThreadedMessageListAndIndividualPreview(t *testing.T) {
 	m.rebuildMessageThreads()
 
 	list := m.renderMessagesPane()
-	if !strings.Contains(list, "Re: Plan") || !strings.Contains(list, "▸") || strings.Contains(list, "(2)") {
+	if !strings.Contains(list, "Ada") || strings.Contains(list, "Re: Plan") || !strings.Contains(list, "▸") || strings.Contains(list, "(2)") {
 		t.Fatalf("expected collapsed parent without count, got %q", list)
 	}
 
 	m.setViewportForCurrentRow()
 	content := strings.Join(m.contentLines, "\n")
-	if !strings.Contains(content, "second") || strings.Contains(content, "first") {
+	if !strings.Contains(content, "first") || strings.Contains(content, "second") {
 		t.Fatalf("expected only parent email in preview, got %q", content)
 	}
 }

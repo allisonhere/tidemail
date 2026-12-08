@@ -18,8 +18,10 @@ func (m *Model) threadedMessagesEnabled() bool {
 	return m.cfg.Display.ThreadedConversations && !m.selectedDraftsMailbox()
 }
 
-// messageRow references one real message; index zero is the conversation parent.
-// The shared thread engine remains chronological; only its UI result is ranked.
+// messageRow references one real message; index zero is the conversation parent,
+// the conversation's oldest message, with children following oldest to newest.
+// The shared thread engine orders messages chronologically and the UI keeps that
+// order; only the ordering of whole conversations follows the list sort.
 type messageRow struct {
 	ThreadIndex  int
 	MessageIndex int
@@ -74,17 +76,39 @@ func (m *Model) rebuildMessageThreads() {
 		}
 		return a.ID > b.ID
 	}
-	for i := range threads {
-		t := &threads[i]
-		sort.SliceStable(t.Messages, func(i, j int) bool { return less(t.Messages[i], t.Messages[j]) })
-		t.Representative = t.Messages[0]
+	// A conversation's place in the list is decided by the message that ranks
+	// first under the list ordering. The parent is its oldest message (or its
+	// newest with conversation_newest_parent), whatever the ordering, so
+	// reordering the list never reparents a conversation.
+	type rankedThread struct {
+		thread messageThread
+		lead   db.Message
 	}
-	sort.SliceStable(threads, func(i, j int) bool {
-		if m.starredFirst && threadStarred(threads[i]) != threadStarred(threads[j]) {
-			return threadStarred(threads[i])
+	ranked := make([]rankedThread, len(threads))
+	for i, t := range threads {
+		lead := t.Messages[0]
+		for _, msg := range t.Messages[1:] {
+			if less(msg, lead) {
+				lead = msg
+			}
 		}
-		return less(threads[i].Representative, threads[j].Representative)
+		if m.cfg.Display.ConversationNewestParent {
+			for i, j := 0, len(t.Messages)-1; i < j; i, j = i+1, j-1 {
+				t.Messages[i], t.Messages[j] = t.Messages[j], t.Messages[i]
+			}
+		}
+		t.Representative = t.Messages[0]
+		ranked[i] = rankedThread{thread: t, lead: lead}
+	}
+	sort.SliceStable(ranked, func(i, j int) bool {
+		if m.starredFirst && threadStarred(ranked[i].thread) != threadStarred(ranked[j].thread) {
+			return threadStarred(ranked[i].thread)
+		}
+		return less(ranked[i].lead, ranked[j].lead)
 	})
+	for i := range ranked {
+		threads[i] = ranked[i].thread
+	}
 	m.messageThreads = threads
 	m.rebuildMessageRows()
 }

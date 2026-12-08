@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,10 +20,14 @@ import (
 func conversationReadModel(t *testing.T, reads []bool) (Model, chan struct{}, chan error, []int64) {
 	t.Helper()
 	m, entered, release := readPendingModel(t)
+	// ids run oldest to newest: the parent is the oldest message, followed by
+	// its children in date order, which is also the expanded row order.
 	ids := messageIDs(m.messages)
+	slices.Reverse(ids)
 	unread := int64(0)
-	for i := range m.messages {
-		msg := &m.messages[i]
+	for k := range m.messages {
+		msg := &m.messages[k]
+		i := slices.Index(ids, msg.ID)
 		msg.MessageID = fmt.Sprintf("<conversation-%d>", msg.ID)
 		msg.InReplyTo = "<conversation>"
 		msg.Subject = fmt.Sprintf("Conversation %d", i)
@@ -88,10 +93,10 @@ func TestConversationReadTargetsAndAdvancement(t *testing.T) {
 	}{
 		{"collapsed-mixed", []bool{true, false, true}, false, -1, false, false, []int{0, 1, 2}, -1, 0, []bool{true, true, true}},
 		{"collapsed-all-read", []bool{true, true, true}, false, -1, false, false, []int{0, 1, 2}, 0, 0, []bool{false, false, false}},
-		{"expanded-unread-parent", []bool{true, false, false}, true, -1, false, false, []int{1}, 2, 2, []bool{true, true, false}},
+		{"expanded-unread-parent", []bool{false, false, true}, true, -1, false, false, []int{0}, 1, 1, []bool{true, false, true}},
 		{"expanded-read-parent", []bool{true, false, true}, true, -1, true, false, []int{0}, 0, 0, []bool{false, false, true}},
-		{"expanded-read-child-becomes-parent", []bool{true, false, false}, true, 0, false, false, []int{0}, 0, 0, []bool{false, false, false}},
-		{"expanded-unread-child", []bool{false, true, false}, true, 2, false, false, []int{2}, 1, 1, []bool{false, true, true}},
+		{"expanded-read-parent-stays-parent", []bool{true, false, false}, true, 0, false, false, []int{0}, 0, 0, []bool{false, false, false}},
+		{"expanded-unread-child", []bool{true, false, true}, true, 1, false, false, []int{1}, 2, 2, []bool{true, true, true}},
 		{"expanded-last-child-fallback", []bool{false, false, false}, true, 2, false, true, []int{2}, 3, 3, []bool{false, false, true}},
 		{"expanded-last-visible-row", []bool{false, false, false}, true, 2, false, false, []int{2}, 2, 2, []bool{false, false, true}},
 		{"collapsed-read-advances", []bool{true, false, true}, false, -1, false, true, []int{0, 1, 2}, 3, 3, []bool{true, true, true}},
@@ -230,7 +235,7 @@ func TestConversationReadDuplicateFailureAndReload(t *testing.T) {
 	}
 	release <- errors.New("read rejected")
 	m = finishRead(t, m, done)
-	assertConversationReadSelection(t, &m, ids[1], false)
+	assertConversationReadSelection(t, &m, ids[0], false)
 	if len(m.pendingReads) != 0 || !strings.Contains(m.statusMsg, "read rejected") {
 		t.Fatal("failure did not clear pending or report error")
 	}
@@ -240,13 +245,13 @@ func TestConversationReadDuplicateFailureAndReload(t *testing.T) {
 			t.Fatal("failure changed flags")
 		}
 	}
-	// A passive reload still preserves the exact email, even if a new parent arrives.
+	// A passive reload preserves the exact email; a newer arrival is a child and the parent stays.
 	newMsg := db.Message{MailboxID: m.mailboxes[0].ID, UID: 4, MessageID: "<arrival>", InReplyTo: "<conversation>", Date: time.Unix(200, 0), Subject: "New arrival"}
 	if err := m.db.UpsertMessage(newMsg); err != nil {
 		t.Fatal(err)
 	}
 	m = settle(t, m, m.loadMailboxMessagesCmd(m.mailboxes[0].ID))
-	assertConversationReadSelection(t, &m, ids[1], true)
+	assertConversationReadSelection(t, &m, ids[0], false)
 }
 
 func TestConversationReadSingleMessageAdvancementUnchanged(t *testing.T) {
@@ -393,7 +398,7 @@ func TestConversationReadUnifiedMailboxBatchesAndPartialFailure(t *testing.T) {
 					t.Fatalf("wrong mailbox batch %+v", got)
 				}
 				seen[got.account] = true
-				wantUIDs := []uint32{1, 3}
+				wantUIDs := []uint32{3, 1}
 				if got.account == "other-test" {
 					wantUIDs = []uint32{1}
 				}
@@ -417,10 +422,8 @@ func TestConversationReadUnifiedMailboxBatchesAndPartialFailure(t *testing.T) {
 					}
 				}
 			}
+			// The parent is stable: partial failure does not reparent the conversation.
 			wantID := ids[0]
-			if partial {
-				wantID = ids[1]
-			}
 			assertConversationReadSelection(t, &m, wantID, false)
 			if len(m.pendingReads) != 0 {
 				t.Fatal("pending locks leaked")
@@ -479,7 +482,7 @@ func TestConversationReadAdvancesIntoIndependentlyExpandedConversation(t *testin
 	m.toggleCurrentConversation()
 	var otherID int64
 	for _, msg := range stored {
-		if msg.UID == 4 {
+		if msg.UID == 5 { // oldest member is the other conversation's parent
 			otherID = msg.ID
 		}
 	}
@@ -563,8 +566,8 @@ func TestConversationReadReloadPreservesAdvancedTargetOnArrival(t *testing.T) {
 		t.Fatal("inserted message missing")
 		return 0
 	}
-	b1 := insert(4, 50)
-	insert(5, 40)
+	insert(4, 50)
+	b1 := insert(5, 40) // the oldest member is the parent
 	m.messages, _ = m.db.ListMessages(mailboxID)
 	m.applyFilter()
 	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
@@ -579,8 +582,8 @@ func TestConversationReadReloadPreservesAdvancedTargetOnArrival(t *testing.T) {
 	// Arrive after completion schedules its SQL reload, before that reload runs.
 	b2 := insert(6, 500)
 	m = settle(t, m, reload)
-	assertConversationReadSelection(t, &m, b1, true)
-	if m.currentParentThread() != nil || m.contentMessageID != b1 {
-		t.Fatalf("arrival %d replaced the captured target %d or its preview", b2, b1)
+	assertConversationReadSelection(t, &m, b1, false)
+	if m.currentParentThread() == nil || m.contentMessageID != b1 {
+		t.Fatalf("newer arrival %d displaced the parent %d or its preview", b2, b1)
 	}
 }

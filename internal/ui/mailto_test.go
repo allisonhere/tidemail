@@ -242,8 +242,9 @@ func TestReaderMailtoFocusedAndOrdinaryInteractions(t *testing.T) {
 
 func TestReaderMailtoSelectedConversationMessage(t *testing.T) {
 	requests, apply := recordReaderActivations(t)
-	m := mailtoTestModel(t, 1)
+	m := mailtoTestModel(t, 0)
 	first := m.messages[0]
+	linked := first.BodyHTML
 	first.MessageID = "<first@example.com>"
 	first.Date = time.Unix(1, 0)
 	second := first
@@ -251,7 +252,8 @@ func TestReaderMailtoSelectedConversationMessage(t *testing.T) {
 	second.MessageID = "<second@example.com>"
 	second.InReplyTo = first.MessageID
 	second.Date = time.Unix(2, 0)
-	second.BodyHTML = "<p>Later reply without link.</p>"
+	first.BodyHTML = "<p>Original message without link.</p>"
+	second.BodyHTML = linked
 	for _, mb := range m.mailboxes {
 		if mb.ID != first.MailboxID {
 			second.MailboxID = mb.ID
@@ -263,13 +265,13 @@ func TestReaderMailtoSelectedConversationMessage(t *testing.T) {
 	m.filteredMessages = m.messages
 	m.rebuildMessageThreads()
 	m.setViewportForCurrentRow()
-	if m.contentMessageID != 2 {
-		t.Fatal("representative should be other account")
+	if m.contentMessageID != 1 {
+		t.Fatal("representative should be the oldest message")
 	}
 	if len(m.contentLinks) != 0 {
 		t.Fatal("parent inherited a child's links")
 	}
-	m.messageCursor = m.indexOfFilteredMessage(first.ID)
+	m.messageCursor = m.indexOfFilteredMessage(second.ID)
 	m.setViewportForCurrentRow()
 	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlN})
 	m = apply(m, readerOpenKey)

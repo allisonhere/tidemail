@@ -302,10 +302,16 @@ including a parent. Reader `Enter` still opens the selected or focused link;
 `Esc` clears text selection first, then returns to the list. Double-click has
 the same behavior as `Enter` on each row.
 
-Parents follow the active message ordering: with Unread First, unread messages
-precede read messages, newest first within each group. A message marked read
-when you open it keeps its place until you leave the reader (see Pending
-read/unread changes). Starred First retains
+A conversation's parent is always its oldest message, and its children follow
+oldest to newest, whatever the list ordering, Unread First, Starred First or
+read state. Turn on **Settings → Display → Newest message is the parent**
+(`conversation_newest_parent = true` in `[display]`) to reverse that: the parent
+is the newest message and the children run newest to oldest. Either way the
+setting never moves a conversation in the list. Those only decide where the whole conversation sits in the list:
+the conversation is placed by the message that ranks first (with Unread First,
+an unread message ranks before read ones, newest first within each group). A
+message marked read when you open it keeps its place until you leave the reader
+(see Pending read/unread changes). Starred First retains
 its priority; Needs You, Waiting on Them, and Snoozed retain their view ordering.
 Selection follows the email's database identity across sorting and refreshes.
 If a selected parent becomes a child, its conversation opens to keep it visible.
@@ -313,7 +319,7 @@ Expansion lasts through refreshes in the same view; changing folders, searches,
 or disabling grouping resets it.
 
 Delete, archive, move, star, tags, and `Space` selection affect only the selected
-email, including a parent. Removing a parent promotes the next-ranked surviving
+email, including a parent. Removing a parent promotes the next-oldest surviving
 email. Explicit multi-selection still acts on the selected emails.
 When collapsed, a conversation shows unread if any member is unread. Pressing
 `x` marks every member read if any is unread; if all are read, it marks every
@@ -327,7 +333,7 @@ follows. Marking a collapsed conversation read advances to the next visible
 conversation. At the end of the list, selection stays in place. The next target
 is chosen before read-state sorting changes, and confirmation or reloads do not
 undo the move. Marking read mail unread does not advance. Without advancement,
-a collapsed read action follows its conversation's new parent while keeping it
+a collapsed read action follows its conversation while keeping it
 closed; expanded selection follows the exact email ID. With explicit selection,
 `x` toggles each selected email individually without advancing.
 
@@ -2006,7 +2012,7 @@ open in the focused reader it keeps its unread position, and stays listed under
 Unread Only, so the list does not move out from under you. When focus leaves the
 reader or another message opens, it moves to its place among the read messages,
 and the cursor stays on the same row, which is now the next unread message.
-Dialogs opened over the reader, such as a reply, do not end the hold. A conversation's parent can change as its members change read state.
+Dialogs opened over the reader, such as a reply, do not end the hold. A conversation's place in the list can change as its members change read state; its parent does not.
 Read reconciliation keeps collapsed selections on their conversation without
 opening it; expanded selections retain their exact email ID. Intentional `x`
 advancement retains its next target through that reconciliation. Passive refreshes

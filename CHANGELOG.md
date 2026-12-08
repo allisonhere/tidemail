@@ -64,6 +64,23 @@ All notable changes to TideMail are documented in this file.
   server message-list step, with message counts and timings. A sync that never
   finishes used to leave nothing in the log, which made a hang on a very large
   mailbox hard to diagnose. ([#210](https://github.com/allisonhere/tidemail/issues/210))
+- Syncing a large mailbox no longer downloads every message's flags each time.
+  TideMail compares the mailbox's counters with the last sync and skips the flags
+  fetch when nothing changed; with CONDSTORE it fetches only the changed flags.
+  A removal, a manual sync (`s`), a UIDVALIDITY change or a periodic check (every
+  five minutes without CONDSTORE) still rechecks everything, so a flag changed in
+  another client can take up to five minutes to appear on a server without
+  CONDSTORE. ([#211](https://github.com/allisonhere/tidemail/issues/211))
+- With conversation grouping, a conversation's parent is now always its oldest
+  message and its children run oldest to newest, however the list is ordered.
+  It used to be the message that ranked first under Starred First, Unread First
+  or newest-first, so the last reply could become the parent and a read-state
+  change could reparent a conversation. The list still places each conversation
+  by that message. Replying to, deleting or starring a collapsed conversation now
+  acts on its oldest message. **Settings → Display → Newest message is the
+  parent** (`conversation_newest_parent = true`) reverses this: the newest
+  message is the parent and children run newest to oldest.
+  ([#204](https://github.com/allisonhere/tidemail/issues/204))
 
 ### Fixed
 

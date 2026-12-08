@@ -148,53 +148,33 @@ func (c *Client) SyncState(ctx context.Context, mailboxName string, prev db.Sync
 	return res, nil
 }
 
-// fetchStateDelta downloads the arrivals since prev and, when HIGHESTMODSEQ
-// moved, the messages whose flags changed. ok is false when the mailbox shrank
-// or the counts do not add up — a removal CONDSTORE cannot name — so the caller
-// must take a full snapshot instead.
+// fetchStateDelta downloads, in one FETCH ... (CHANGEDSINCE), every message
+// whose flags changed or that arrived since prev: a new message always carries a
+// modseq above the token's. ok is false when the mailbox shrank or the counts
+// do not add up — a removal CONDSTORE cannot name — so the caller must take a
+// full snapshot instead.
 func (c *Client) fetchStateDelta(prev, cur db.SyncToken) (msgs []ServerMessage, ok bool, err error) {
-	byUID := make(map[uint32]int)
-	add := func(sm ServerMessage) {
-		if i, seen := byUID[sm.UID]; seen {
-			msgs[i] = sm
-			return
-		}
-		byUID[sm.UID] = len(msgs)
-		msgs = append(msgs, sm)
+	if cur.HighestModSeq == prev.HighestModSeq {
+		// Counters moved but no modseq did, so the change is invisible to
+		// CHANGEDSINCE (an expunge on a server that does not bump it).
+		return nil, false, nil
 	}
-
+	seqSet := imap.SeqSetNum()
+	seqSet.AddRange(1, 0) // 1:* — 0 means "*"
+	changed, err := c.conn.Fetch(seqSet, &imap.FetchOptions{UID: true, Flags: true, ChangedSince: prev.HighestModSeq}).Collect()
+	if err != nil {
+		return nil, false, fmt.Errorf("fetch changes: %w", err)
+	}
+	msgs = make([]ServerMessage, 0, len(changed))
 	arrivals := uint32(0)
-	if cur.UIDNext > prev.UIDNext {
-		uids := imap.UIDSetNum()
-		uids.AddRange(imap.UID(prev.UIDNext), 0)
-		fetched, err := c.conn.Fetch(uids, &imap.FetchOptions{UID: true, Flags: true}).Collect()
-		if err != nil {
-			return nil, false, fmt.Errorf("fetch arrivals: %w", err)
-		}
-		for _, m := range fetched {
-			// A range ending in "*" always includes the last message, even
-			// when it is older than the range start.
-			if uint32(m.UID) < prev.UIDNext {
-				continue
-			}
+	for _, m := range changed {
+		if uint32(m.UID) >= prev.UIDNext {
 			arrivals++
-			add(serverMessage(uint32(m.UID), m.Flags))
 		}
+		msgs = append(msgs, serverMessage(uint32(m.UID), m.Flags))
 	}
 	if cur.Exists != prev.Exists+arrivals {
 		return nil, false, nil
-	}
-
-	if cur.HighestModSeq != prev.HighestModSeq {
-		seqSet := imap.SeqSetNum()
-		seqSet.AddRange(1, 0)
-		changed, err := c.conn.Fetch(seqSet, &imap.FetchOptions{UID: true, Flags: true, ChangedSince: prev.HighestModSeq}).Collect()
-		if err != nil {
-			return nil, false, fmt.Errorf("fetch changes: %w", err)
-		}
-		for _, m := range changed {
-			add(serverMessage(uint32(m.UID), m.Flags))
-		}
 	}
 	return msgs, true, nil
 }

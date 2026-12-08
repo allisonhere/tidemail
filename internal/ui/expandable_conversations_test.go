@@ -57,12 +57,12 @@ func conversationKey(m Model, key tea.KeyMsg) Model {
 
 func TestExpandableRowsAndNavigation(t *testing.T) {
 	m := expandableModel(t)
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 3}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 1}) {
 		t.Fatal(got)
 	}
 	before := m.contentMessageID
 	m = conversationKey(m, tea.KeyMsg{Type: tea.KeyEnter})
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 5, 4, 3}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 5, 6, 1}) {
 		t.Fatal(got)
 	}
 	if m.focused != paneMessages || m.contentMessageID != before {
@@ -86,11 +86,11 @@ func TestExpandableRowsAndNavigation(t *testing.T) {
 	}
 	m.messageCursor = 3
 	m = conversationKey(m, tea.KeyMsg{Type: tea.KeyEnter})
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 5, 4, 3, 2, 1}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 5, 6, 1, 2, 3}) {
 		t.Fatal(got)
 	}
 	m = conversationKey(m, tea.KeyMsg{Type: tea.KeyEnter})
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 5, 4, 3}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 5, 6, 1}) {
 		t.Fatal(got)
 	}
 	for _, key := range []tea.KeyMsg{{Type: tea.KeyRight}, {Type: tea.KeyTab}} {
@@ -105,47 +105,52 @@ func TestExpandableRowsAndNavigation(t *testing.T) {
 
 func TestExpandableOrderingAndIdentity(t *testing.T) {
 	m := expandableModel(t)
-	m.messageCursor = 1 // select parent 3
+	m.messageCursor = 1 // select parent 1 (oldest of its conversation)
 	m.setViewportForCurrentRow()
 	m.cfg.Display.UnreadFirst = true
 	m.applyFilter()
-	if m.currentRowMessage().ID != 3 {
+	if m.currentRowMessage().ID != 1 {
 		t.Fatal("sorting changed identity")
 	}
-	// Parent 6 was read, so unread 5 now represents its conversation.
-	if m.messageThreads[0].Representative.ID != 5 {
+	// Unread 5 ranks conversation B first, but the parent stays its oldest message.
+	if m.messageThreads[0].Representative.ID != 4 {
 		t.Fatal("unread first parent")
 	}
+	// Expand B and select child 5.
+	m.messageCursor = 0
+	m.toggleCurrentConversation()
 	m.messageCursor = m.indexOfFilteredMessage(5)
 	m.setViewportForCurrentRow()
-	// A new higher-ranked arrival displaces the selected parent. Reveal the old one.
+	// A newer arrival joins the selected conversation; selection and parent stay put.
 	m.messages = append(m.messages, db.Message{ID: 7, MessageID: "<7>", InReplyTo: "<b>", Date: time.Unix(7, 0), BodyText: "new arrival"})
 	next, _ := m.Update(MessagesLoadedMsg{MailboxID: 1, Messages: m.messages})
 	m = next.(Model)
 	if m.currentRowMessage().ID != 5 || m.contentMessageID != 5 {
 		t.Fatal("arrival changed identity")
 	}
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{7, 5, 6, 4, 3}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 5, 6, 7, 1}) {
 		t.Fatal(got)
 	}
-	// Confirming read changes also changes parents while retaining the selected email.
+	// Confirming read changes keeps the parent and the selected email.
 	for i := range m.messages {
 		if m.messages[i].ID == 7 {
 			m.messages[i].Read = true
 		}
 	}
 	m.applyFilter()
-	if m.currentRowMessage().ID != 5 || m.messageThreads[0].Representative.ID != 5 {
+	if m.currentRowMessage().ID != 5 || m.messageThreads[0].Representative.ID != 4 {
 		t.Fatal("read reordering")
 	}
-	// Tie-break by DB ID, and honor starred-first when selecting parents.
-	m.messages[3].Date = m.messages[5].Date
+	// Date ties break by lower DB ID; starred state never changes the parent.
+	m.messages[5].Date = time.Unix(1, 0)
+	m.messages[4].Date = time.Unix(1, 0)
+	m.messages[3].Date = time.Unix(2, 0)
 	m.messages[3].Read = false
 	m.messages[3].Starred = true
 	m.starredFirst = true
 	m.applyFilter()
-	if m.messageThreads[0].Representative.ID != 4 {
-		t.Fatal("starred parent ranking")
+	if m.messageThreads[0].Representative.ID != 5 {
+		t.Fatal("oldest parent tie-break")
 	}
 }
 
@@ -171,7 +176,7 @@ func TestExpandableMouseAndScroll(t *testing.T) {
 	}
 	next, _ = m.handleMouseWheel(tea.MouseMsg{X: m.feedsPaneWidth() + 3, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
 	m = next.(Model)
-	if m.currentRowMessage().ID != 3 || m.focused != paneContent {
+	if m.currentRowMessage().ID != 1 || m.focused != paneContent {
 		t.Fatal("wheel visible rows or focus")
 	}
 	m.listOffset = 2
@@ -240,7 +245,7 @@ func TestExpandableRendering(t *testing.T) {
 						}
 					}
 					if width == 160 {
-						for _, token := range []string{"▾", "▸", "Subject6", "Subject5", "Subject4"} {
+						for _, token := range []string{"▾", "▸", "Subject4", "Subject5", "Subject6"} {
 							if !strings.Contains(view, token) {
 								t.Fatalf("missing %q", token)
 							}
@@ -254,7 +259,7 @@ func TestExpandableRendering(t *testing.T) {
 						}
 						var subjectColumns []int
 						for _, line := range strings.Split(view, "\n") {
-							for _, subject := range []string{"Subject6", "├─ Subject5", "└─ Subject4", "Subject3"} {
+							for _, subject := range []string{"Subject4", "├─ Subject5", "└─ Subject6", "Subject1"} {
 								if at := strings.Index(line, subject); at >= 0 {
 									subjectColumns = append(subjectColumns, lipgloss.Width(line[:at]))
 								}
@@ -445,7 +450,7 @@ func TestExpandableSelectionRemainsOnSurvivingChild(t *testing.T) {
 func TestExpandableExpansionPreservesReaderAndPaneReuse(t *testing.T) {
 	m := expandableModel(t)
 	m.cfg.Display.ActionableLinks = true
-	m.messages[5].BodyText = "https://example.com/action\n\n" + strings.Repeat("Reader paragraph.\n\n", 80)
+	m.messages[3].BodyText = "https://example.com/action\n\n" + strings.Repeat("Reader paragraph.\n\n", 80)
 	m.applyFilter()
 	m.setViewportForCurrentRow()
 	m.stepContentLink(1)
@@ -483,7 +488,7 @@ func TestExpandableInputReorderAndVirtualOrdering(t *testing.T) {
 		m.messages[i], m.messages[j] = m.messages[j], m.messages[i]
 	}
 	m.applyFilter()
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 5, 4, 3}) || m.currentRowMessage().ID != id {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 5, 6, 1}) || m.currentRowMessage().ID != id {
 		t.Fatalf("input reorder: %v", got)
 	}
 	m.sidebarRows = []sidebarRow{{kind: rowKindNeedsYou}}
@@ -491,13 +496,13 @@ func TestExpandableInputReorderAndVirtualOrdering(t *testing.T) {
 	m.cfg.Display.UnreadFirst = true
 	m.applyFilter()
 	// Source order is the attention ranking; do not replace it with unread/date order.
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 3}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 1}) {
 		t.Fatalf("virtual ranking: %v", got)
 	}
-	m.messages[0], m.messages[1] = m.messages[1], m.messages[0]
+	m.messages[0], m.messages[5] = m.messages[5], m.messages[0]
 	m.applyFilter()
-	if m.messageThreads[0].Representative.ID != 5 {
-		t.Fatal("virtual parent did not follow source rank")
+	if m.messageThreads[0].Representative.ID != 1 {
+		t.Fatal("virtual conversation position did not follow source rank")
 	}
 }
 
@@ -508,8 +513,11 @@ func TestExpandableExplicitSelectionDoesNotIncludeSiblings(t *testing.T) {
 	if got := messageIDs(m.selectedActionMessages()); !reflect.DeepEqual(got, []int64{1, 6}) {
 		t.Fatal(got)
 	}
-	if m.messageRowSelected(*m.rowMessage(1), m.messageThreads[1]) {
+	if m.messageRowSelected(*m.rowMessage(0), m.messageThreads[0]) {
 		t.Fatal("hidden selected child marked parent selected")
+	}
+	if !m.messageRowSelected(*m.rowMessage(1), m.messageThreads[1]) {
+		t.Fatal("selected parent not marked selected")
 	}
 }
 
@@ -520,7 +528,7 @@ func TestExpandableDateTiesAndSingleton(t *testing.T) {
 	}
 	m.applyFilter()
 	m.toggleCurrentConversation()
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 5, 4, 3}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 5, 6, 1}) {
 		t.Fatal(got)
 	}
 	m.messages = append(m.messages, db.Message{ID: 7, MessageID: "<singleton>", Date: time.Unix(11, 0), BodyText: "Single email"})
@@ -557,27 +565,27 @@ func TestExpandableWideTextAndTaggedRowSizing(t *testing.T) {
 
 func TestExpandableCollapseClearsHiddenUnreadFilterMarkers(t *testing.T) {
 	m := expandableModel(t)
-	// Each conversation has an unread newest parent, unread child, read child.
+	// Each conversation has an unread oldest parent, a read middle child, and an unread newest child.
 	for i := range m.messages {
-		m.messages[i].Read = m.messages[i].ID%3 == 1
+		m.messages[i].Read = m.messages[i].ID%3 == 2
 	}
 	m.applyFilter()
 	m.toggleCurrentConversation() // B
-	m.messageCursor = m.indexOfMessageSelection(3, true)
+	m.messageCursor = m.indexOfMessageSelection(1, true)
 	m.toggleCurrentConversation() // A remains independently expanded
 	m.showUnreadOnly = true
 	m.applyFilter()
-	m.messageCursor = m.indexOfMessageSelection(6, true)
+	m.messageCursor = m.indexOfMessageSelection(4, true)
 	m.toggleCurrentConversation() // explicitly collapse B with its read child hidden
 	m.showUnreadOnly = false
 	m.applyFilter()
 	for _, thread := range m.messageThreads {
-		want := thread.Representative.ID == 3
+		want := thread.Representative.ID == 1
 		if m.threadExpanded(thread) != want {
 			t.Fatalf("conversation %d expanded=%v want %v", thread.Representative.ID, m.threadExpanded(thread), want)
 		}
 	}
-	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{6, 3, 2, 1}) {
+	if got := visibleMessageIDs(&m); !reflect.DeepEqual(got, []int64{4, 1, 2, 3}) {
 		t.Fatalf("visible rows after disabling Unread Only: %v", got)
 	}
 }

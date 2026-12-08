@@ -640,6 +640,9 @@ func TestThreadToggleGroupsMessageRows(t *testing.T) {
 	m.messages = msgs
 	m.filteredMessages = msgs
 	m.selectedMessages = make(map[int64]bool)
+	// Grouping keeps the selected message visible, so select the oldest message
+	// (the future parent); selecting the reply would expand the conversation.
+	m.messageCursor = 1
 
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
 	m = next.(Model)
@@ -653,8 +656,8 @@ func TestThreadToggleGroupsMessageRows(t *testing.T) {
 	if len(m.messageThreads) != 1 || m.messageThreads[0].Count != 2 {
 		t.Fatalf("expected grouped thread, got %+v", m.messageThreads)
 	}
-	if msg := m.currentRowMessage(); msg == nil || msg.ID != 2 {
-		t.Fatalf("expected newest reply representative, got %+v", msg)
+	if msg := m.currentRowMessage(); msg == nil || msg.ID != 1 {
+		t.Fatalf("expected oldest message representative, got %+v", msg)
 	}
 }
 

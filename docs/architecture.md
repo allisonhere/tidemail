@@ -55,8 +55,8 @@ the additive SINCE fetch cannot see. `imap.Client.SyncState` compares the
 mailbox's UIDNEXT, EXISTS and (with CONDSTORE) HIGHESTMODSEQ from SELECT with the
 token recorded after the last applied sync (`mailboxes.sync_*`,
 `db.SyncToken`). An unchanged mailbox costs one SELECT. With CONDSTORE, a changed
-one fetches only the arrivals (`UID FETCH UIDNEXT:*`) and the flag changes
-(`FETCH 1:* (UID FLAGS) (CHANGEDSINCE n)`). A removal cannot be named without
+one fetches only the arrivals and flag changes, in a single
+`FETCH 1:* (UID FLAGS) (CHANGEDSINCE n)`. A removal cannot be named without
 QRESYNC, so a message count that arrivals do not explain, a UIDVALIDITY change, a
 manual sync, or a due periodic check takes the full `FETCH 1:* (UID FLAGS)`
 snapshot and drops cached mail missing from it. The periodic check is every five
@@ -230,7 +230,9 @@ Rendering reads a cached status snapshot.
 ### Expandable conversation rows
 
 `conversation.BuildThreads` remains the shared header-based grouping engine.
-`ui.rebuildMessageThreads` ranks its UI copy using the active message ordering;
+`ui.rebuildMessageThreads` keeps each conversation's members oldest first, so the
+parent is always the oldest message (newest first with `conversation_newest_parent`), and ranks the conversations using the active
+message ordering (each by its first-ranked member);
 `messageRows` references each visible real email by thread/member index. Member
 zero is the parent; expanded children omit it. Session-local `expandedMessages`
 tracks member database IDs rather than unstable union-find root keys. Expansion

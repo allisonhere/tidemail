@@ -44,6 +44,7 @@ const (
 	sfSupportReminder
 	sfShowSender
 	sfThreadedConversations
+	sfConversationNewestParent
 	sfDefaultUnreadOnly
 	sfUnreadFirst
 	sfStarredFirst
@@ -342,56 +343,57 @@ type Settings struct {
 	pluginEditing    bool
 
 	// Display
-	icons                   bool
-	showPaneHeaders         bool
-	showMessageTagsInHeader bool
-	showNeedsYou            bool
-	showWaiting             bool
-	dateFormatIdx           int // 0=Relative, 1=Absolute, 2=None
-	markReadOnOpen          bool
-	markReadOnFocus         bool
-	focusLine               bool
-	supportReminder         bool
-	shadow                  bool
-	transparent             bool
-	showSender              bool
-	threadedConversations   bool
-	defaultUnreadOnly       bool
-	unreadFirst             bool
-	starredFirst            bool
-	actionableLinks         bool
-	imagesOff               bool
-	imagesSupported         bool
-	filterLinks             bool
-	confirmQuit             bool
-	showHeaders             bool
-	notifications           bool
-	mouseSupport            bool
-	composeVim              bool
-	composeSearchRegex      bool
-	composeWordWrap         bool
-	replyFocusBody          bool
-	syncDrafts              bool
-	composeSpell            bool
-	spellLangIdx            int
-	cliQuitAfterSend        bool
-	cliSkipReview           bool
-	cliSignature            bool
-	layoutDensityIdx        int // 0 = comfortable, 1 = compact
-	paneCornersIdx          int // 0 = square, 1 = round
-	tagStyleIdx             int // index into tagStyleValues
-	tagEndsIdx              int // index into tagEndsValues
-	tagPickerIdx            int // index into tagAppearanceOptions
-	readingWidthInput       textinput.Model
-	sendMaxAttemptsInput    textinput.Model
-	sendDelayInput          textinput.Model
-	browserInput            textinput.Model
-	downloadDirInput        textinput.Model
-	feedMaxBodyInput        textinput.Model
-	updateCheckOnStartup    bool
-	update                  settingsUpdateState
-	action                  settingsAction
-	supportLinkIndex        int
+	icons                    bool
+	showPaneHeaders          bool
+	showMessageTagsInHeader  bool
+	showNeedsYou             bool
+	showWaiting              bool
+	dateFormatIdx            int // 0=Relative, 1=Absolute, 2=None
+	markReadOnOpen           bool
+	markReadOnFocus          bool
+	focusLine                bool
+	supportReminder          bool
+	shadow                   bool
+	transparent              bool
+	showSender               bool
+	threadedConversations    bool
+	conversationNewestParent bool
+	defaultUnreadOnly        bool
+	unreadFirst              bool
+	starredFirst             bool
+	actionableLinks          bool
+	imagesOff                bool
+	imagesSupported          bool
+	filterLinks              bool
+	confirmQuit              bool
+	showHeaders              bool
+	notifications            bool
+	mouseSupport             bool
+	composeVim               bool
+	composeSearchRegex       bool
+	composeWordWrap          bool
+	replyFocusBody           bool
+	syncDrafts               bool
+	composeSpell             bool
+	spellLangIdx             int
+	cliQuitAfterSend         bool
+	cliSkipReview            bool
+	cliSignature             bool
+	layoutDensityIdx         int // 0 = comfortable, 1 = compact
+	paneCornersIdx           int // 0 = square, 1 = round
+	tagStyleIdx              int // index into tagStyleValues
+	tagEndsIdx               int // index into tagEndsValues
+	tagPickerIdx             int // index into tagAppearanceOptions
+	readingWidthInput        textinput.Model
+	sendMaxAttemptsInput     textinput.Model
+	sendDelayInput           textinput.Model
+	browserInput             textinput.Model
+	downloadDirInput         textinput.Model
+	feedMaxBodyInput         textinput.Model
+	updateCheckOnStartup     bool
+	update                   settingsUpdateState
+	action                   settingsAction
+	supportLinkIndex         int
 
 	// AI
 	providerIdx         int
@@ -478,79 +480,80 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 	}
 	_, themeIdx := ThemeByName(cfg.Theme)
 	s := Settings{
-		icons:                   cfg.Display.Icons,
-		showPaneHeaders:         cfg.Display.ShowPaneHeaders,
-		showMessageTagsInHeader: cfg.Display.ShowMessageTagsInHeader,
-		showNeedsYou:            cfg.Display.ShowNeedsYou,
-		showWaiting:             cfg.Display.ShowWaiting,
-		themeName:               cfg.Theme,
-		themeIdx:                themeIdx,
-		themeUnresolved:         !themeKnown(cfg.Theme),
-		themeLight:              cfg.ThemeLight,
-		themeDark:               cfg.ThemeDark,
-		retroBgInput:            mkInput(retroTweak.Bg, "optional #rrggbb", false),
-		retroFgInput:            mkInput(retroTweak.Fg, "optional #rrggbb", false),
-		retroAccentInput:        mkInput(retroTweak.Accent, "optional #rrggbb", false),
-		dateFormatIdx:           dateFormatIndex(cfg.Display.DateFormat),
-		markReadOnOpen:          cfg.Display.MarkReadOnOpen,
-		markReadOnFocus:         cfg.Display.MarkReadOnFocus,
-		focusLine:               cfg.Display.FocusLine,
-		supportReminder:         cfg.Display.SupportReminder,
-		shadow:                  cfg.Display.Shadow,
-		transparent:             cfg.Display.Transparent,
-		showSender:              cfg.Display.ShowSender,
-		threadedConversations:   cfg.Display.ThreadedConversations,
-		defaultUnreadOnly:       cfg.Display.DefaultUnreadOnly,
-		unreadFirst:             cfg.Display.UnreadFirst,
-		starredFirst:            cfg.Display.StarredFirst,
-		actionableLinks:         cfg.Display.ActionableLinks,
-		filterLinks:             cfg.Display.FilterLinks,
-		imagesOff:               strings.EqualFold(strings.TrimSpace(cfg.Display.Images), "off"),
-		imagesSupported:         termimage.DetectFromEnv().GraphicsEnabled(),
-		confirmQuit:             cfg.Display.ConfirmQuit,
-		showHeaders:             cfg.Display.ShowHeaders,
-		notifications:           cfg.Display.Notifications,
-		mouseSupport:            cfg.Display.MouseSupport,
-		composeVim:              cfg.Display.ComposeVim,
-		composeSearchRegex:      cfg.Display.ComposeSearchRegex,
-		composeWordWrap:         cfg.Display.ComposeWordWrap,
-		replyFocusBody:          cfg.Display.ReplyFocusBody,
-		syncDrafts:              cfg.Display.SyncDrafts,
-		composeSpell:            cfg.Display.ComposeSpell,
-		spellLangIdx:            spellLangIndex(cfg.Display.ComposeSpellLang),
-		cliQuitAfterSend:        cfg.Display.CLIQuitAfterSend,
-		cliSkipReview:           cfg.Display.CLISkipReview,
-		cliSignature:            cfg.Display.CLISignature,
-		layoutDensityIdx:        layoutIdx,
-		paneCornersIdx:          paneCornersIdx,
-		tagStyleIdx:             max(0, slices.Index(tagStyleValues, config.NormalizeTagStyle(cfg.Display.TagStyle))),
-		tagEndsIdx:              max(0, slices.Index(tagEndsValues, config.NormalizeTagEnds(cfg.Display.TagEnds))),
-		tagPickerIdx:            tagAppearanceIndex(cfg.Display.TagStyle, cfg.Display.TagEnds),
-		readingWidthInput:       mkInput(strconv.Itoa(cfg.Display.ReadingWidth), "0 (no limit)", false),
-		sendMaxAttemptsInput:    mkInput(strconv.Itoa(config.NormalizeSendMaxAttempts(cfg.Display.SendMaxAttempts)), "3 (1 = no retries)", false),
-		sendDelayInput:          mkInput(strconv.Itoa(cfg.Display.SendDelaySeconds), "5 (0 = immediate)", false),
-		browserInput:            mkInput(cfg.Display.Browser, "xdg-open", false),
-		downloadDirInput:        mkInput(cfg.DownloadDir, config.ResolveDownloadDir(""), false),
-		feedMaxBodyInput:        mkInput(strconv.Itoa(cfg.Feed.MaxBodyMiB), "10", false),
-		updateCheckOnStartup:    cfg.Updates.CheckOnStartup,
-		update:                  updateState,
-		providerIdx:             providerIndex(cfg.AI.Provider),
-		openaiModelIdx:          openaiModelIndex(cfg.AI.OpenAIModel),
-		claudeModelIdx:          claudeModelIndex(cfg.AI.ClaudeModel),
-		geminiModelIdx:          geminiModelIndex(cfg.AI.GeminiModel),
-		ollamaModelIdx:          ollamaModelIndex(cfg.AI.OllamaModel),
-		openaiInput:             mkInput(cfg.AI.OpenAIKey, "sk-...", true),
-		openaiModelInput:        mkInput(cfg.AI.OpenAIModel, "gpt-4o-mini", false),
-		claudeInput:             mkInput(cfg.AI.ClaudeKey, "sk-ant-...", true),
-		claudeModelInput:        mkInput(cfg.AI.ClaudeModel, "claude-haiku-5-5", false),
-		geminiInput:             mkInput(cfg.AI.GeminiKey, "AIza...", true),
-		geminiModelInput:        mkInput(cfg.AI.GeminiModel, "gemini-1.5-flash", false),
-		ollamaURLInput:          mkInput(cfg.AI.OllamaURL, "http://localhost:11434", false),
-		ollamaModelInput:        mkInput(cfg.AI.OllamaModel, "llama3.2", false),
-		savePathInput:           mkInput(cfg.AI.SavePath, "~/", false),
-		markReadOnSummarize:     cfg.AI.MarkReadOnSummarize,
-		activeSection:           ssDisplay,
-		focusedPane:             settingsPaneSidebar,
+		icons:                    cfg.Display.Icons,
+		showPaneHeaders:          cfg.Display.ShowPaneHeaders,
+		showMessageTagsInHeader:  cfg.Display.ShowMessageTagsInHeader,
+		showNeedsYou:             cfg.Display.ShowNeedsYou,
+		showWaiting:              cfg.Display.ShowWaiting,
+		themeName:                cfg.Theme,
+		themeIdx:                 themeIdx,
+		themeUnresolved:          !themeKnown(cfg.Theme),
+		themeLight:               cfg.ThemeLight,
+		themeDark:                cfg.ThemeDark,
+		retroBgInput:             mkInput(retroTweak.Bg, "optional #rrggbb", false),
+		retroFgInput:             mkInput(retroTweak.Fg, "optional #rrggbb", false),
+		retroAccentInput:         mkInput(retroTweak.Accent, "optional #rrggbb", false),
+		dateFormatIdx:            dateFormatIndex(cfg.Display.DateFormat),
+		markReadOnOpen:           cfg.Display.MarkReadOnOpen,
+		markReadOnFocus:          cfg.Display.MarkReadOnFocus,
+		focusLine:                cfg.Display.FocusLine,
+		supportReminder:          cfg.Display.SupportReminder,
+		shadow:                   cfg.Display.Shadow,
+		transparent:              cfg.Display.Transparent,
+		showSender:               cfg.Display.ShowSender,
+		threadedConversations:    cfg.Display.ThreadedConversations,
+		conversationNewestParent: cfg.Display.ConversationNewestParent,
+		defaultUnreadOnly:        cfg.Display.DefaultUnreadOnly,
+		unreadFirst:              cfg.Display.UnreadFirst,
+		starredFirst:             cfg.Display.StarredFirst,
+		actionableLinks:          cfg.Display.ActionableLinks,
+		filterLinks:              cfg.Display.FilterLinks,
+		imagesOff:                strings.EqualFold(strings.TrimSpace(cfg.Display.Images), "off"),
+		imagesSupported:          termimage.DetectFromEnv().GraphicsEnabled(),
+		confirmQuit:              cfg.Display.ConfirmQuit,
+		showHeaders:              cfg.Display.ShowHeaders,
+		notifications:            cfg.Display.Notifications,
+		mouseSupport:             cfg.Display.MouseSupport,
+		composeVim:               cfg.Display.ComposeVim,
+		composeSearchRegex:       cfg.Display.ComposeSearchRegex,
+		composeWordWrap:          cfg.Display.ComposeWordWrap,
+		replyFocusBody:           cfg.Display.ReplyFocusBody,
+		syncDrafts:               cfg.Display.SyncDrafts,
+		composeSpell:             cfg.Display.ComposeSpell,
+		spellLangIdx:             spellLangIndex(cfg.Display.ComposeSpellLang),
+		cliQuitAfterSend:         cfg.Display.CLIQuitAfterSend,
+		cliSkipReview:            cfg.Display.CLISkipReview,
+		cliSignature:             cfg.Display.CLISignature,
+		layoutDensityIdx:         layoutIdx,
+		paneCornersIdx:           paneCornersIdx,
+		tagStyleIdx:              max(0, slices.Index(tagStyleValues, config.NormalizeTagStyle(cfg.Display.TagStyle))),
+		tagEndsIdx:               max(0, slices.Index(tagEndsValues, config.NormalizeTagEnds(cfg.Display.TagEnds))),
+		tagPickerIdx:             tagAppearanceIndex(cfg.Display.TagStyle, cfg.Display.TagEnds),
+		readingWidthInput:        mkInput(strconv.Itoa(cfg.Display.ReadingWidth), "0 (no limit)", false),
+		sendMaxAttemptsInput:     mkInput(strconv.Itoa(config.NormalizeSendMaxAttempts(cfg.Display.SendMaxAttempts)), "3 (1 = no retries)", false),
+		sendDelayInput:           mkInput(strconv.Itoa(cfg.Display.SendDelaySeconds), "5 (0 = immediate)", false),
+		browserInput:             mkInput(cfg.Display.Browser, "xdg-open", false),
+		downloadDirInput:         mkInput(cfg.DownloadDir, config.ResolveDownloadDir(""), false),
+		feedMaxBodyInput:         mkInput(strconv.Itoa(cfg.Feed.MaxBodyMiB), "10", false),
+		updateCheckOnStartup:     cfg.Updates.CheckOnStartup,
+		update:                   updateState,
+		providerIdx:              providerIndex(cfg.AI.Provider),
+		openaiModelIdx:           openaiModelIndex(cfg.AI.OpenAIModel),
+		claudeModelIdx:           claudeModelIndex(cfg.AI.ClaudeModel),
+		geminiModelIdx:           geminiModelIndex(cfg.AI.GeminiModel),
+		ollamaModelIdx:           ollamaModelIndex(cfg.AI.OllamaModel),
+		openaiInput:              mkInput(cfg.AI.OpenAIKey, "sk-...", true),
+		openaiModelInput:         mkInput(cfg.AI.OpenAIModel, "gpt-4o-mini", false),
+		claudeInput:              mkInput(cfg.AI.ClaudeKey, "sk-ant-...", true),
+		claudeModelInput:         mkInput(cfg.AI.ClaudeModel, "claude-haiku-5-5", false),
+		geminiInput:              mkInput(cfg.AI.GeminiKey, "AIza...", true),
+		geminiModelInput:         mkInput(cfg.AI.GeminiModel, "gemini-1.5-flash", false),
+		ollamaURLInput:           mkInput(cfg.AI.OllamaURL, "http://localhost:11434", false),
+		ollamaModelInput:         mkInput(cfg.AI.OllamaModel, "llama3.2", false),
+		savePathInput:            mkInput(cfg.AI.SavePath, "~/", false),
+		markReadOnSummarize:      cfg.AI.MarkReadOnSummarize,
+		activeSection:            ssDisplay,
+		focusedPane:              settingsPaneSidebar,
 		sectionField: [settingsSectionCount]settingsField{
 			ssDisplay:   sfBackToSections,
 			ssGeneral:   sfBackToSections,
@@ -602,6 +605,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	cfg.Display.Transparent = s.transparent
 	cfg.Display.ShowSender = s.showSender
 	cfg.Display.ThreadedConversations = s.threadedConversations
+	cfg.Display.ConversationNewestParent = s.conversationNewestParent
 	cfg.Display.DefaultUnreadOnly = s.defaultUnreadOnly
 	cfg.Display.UnreadFirst = s.unreadFirst
 	cfg.Display.StarredFirst = s.starredFirst
@@ -879,7 +883,7 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		if config.IsRetroTerminalTheme(s.themeName) {
 			fields = append(fields, sfRetroBg, sfRetroFg, sfRetroAccent)
 		}
-		fields = append(fields, sfShowSender, sfThreadedConversations, sfDefaultUnreadOnly, sfUnreadFirst, sfStarredFirst)
+		fields = append(fields, sfShowSender, sfThreadedConversations, sfConversationNewestParent, sfDefaultUnreadOnly, sfUnreadFirst, sfStarredFirst)
 		fields = append(fields, sfReadingWidth, sfShowHeaders, sfMarkReadOnOpen, sfMarkReadOnFocus, sfActionableLinks, sfFilterLinks, sfImages)
 		return fields
 	case ssGeneral:
@@ -1614,6 +1618,15 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 			s.setFocusedField(s.prevField())
 		}
 
+	case sfConversationNewestParent:
+		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
+			s.conversationNewestParent = !s.conversationNewestParent
+		} else if keyMatches(key, keys.Down) {
+			s.setFocusedField(s.nextField())
+		} else if keyMatches(key, keys.Up) {
+			s.setFocusedField(s.prevField())
+		}
+
 	case sfDefaultUnreadOnly:
 		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
 			s.defaultUnreadOnly = !s.defaultUnreadOnly
@@ -2230,6 +2243,8 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		b.addGroup("Message list")
 		b.addToggle("Show sender", s.showSender, sfShowSender)
 		b.addToggle("Threaded conversations", s.threadedConversations, sfThreadedConversations)
+		b.addToggle("Newest message is the parent", s.conversationNewestParent, sfConversationNewestParent)
+		b.addFieldHint(sfConversationNewestParent, "With conversations grouped, the conversation row shows its newest message and children run newest to oldest. Off: the row shows the oldest message and children run oldest to newest. The list order of conversations does not change.")
 		b.addToggle("Default to unread only", s.defaultUnreadOnly, sfDefaultUnreadOnly)
 		b.addToggle("Unread first", s.unreadFirst, sfUnreadFirst)
 		b.addToggle("Starred first", s.starredFirst, sfStarredFirst)
