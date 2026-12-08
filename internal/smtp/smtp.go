@@ -207,7 +207,7 @@ func smtpAuth(ctx context.Context, cfg config.AccountConfig, host string) (smtp.
 	case cfg.UsesMicrosoftOAuth2():
 		tok, err = auth.MSAccessToken(ctx, cfg.ClientID, cfg.SessionKey(), cfg.RefreshToken)
 	default:
-		return smtp.PlainAuth("", cfg.SMTPLoginUser(), cfg.Password, host), nil
+		return smtp.PlainAuth("", cfg.SMTPLoginUser(), cfg.SMTPLoginPassword(), host), nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("oauth2: %w", err)

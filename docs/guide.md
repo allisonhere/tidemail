@@ -1290,6 +1290,16 @@ authenticate as the delegate's own account (`user = "shared@example.com"`,
 `smtp_user = "me@example.com"`), the same split Thunderbird and Outlook expose
 as a separate outgoing-server login.
 
+`smtp_password`, set from the **SMTP Password** row under Advanced, does the
+same for the password: it overrides `password` for SMTP authentication only,
+and a blank one reuses `password`. Use it when your provider issues a separate
+password for sending, such as one app password per protocol, or when the
+submission server authenticates against a different backend. TideMail keeps it
+in the system keychain under its own per-account entry (like `password`), only
+writing it to `config.toml` when no keychain is available. Emptying the row and
+saving removes it from the keychain, and deleting the account removes it too.
+It has no effect with OAuth sign-in.
+
 `from` is the **From** row in the account form. Give it an address —
 `alice@example.com` or `Alice <alice@example.com>` — or leave it blank to send
 as `user`, which works only when `user` is itself an address. A display name on

@@ -1441,6 +1441,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// restores an edited account's prior credentials when it had any.
 			config.DeleteOAuth2Secrets(msg.AccountCfg.ID, "")
 			config.DeleteAccountPassword(msg.AccountCfg.ID, "")
+			config.DeleteSMTPPassword(msg.AccountCfg.ID)
 			rollbackErr := m.persistConfig(msg.PreviousCfg)
 			detail := config.RedactSecrets(msg.Err.Error(), msg.NextCfg)
 			if rollbackErr != nil {
@@ -1453,6 +1454,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		account := msg.Account
 		mailboxes := msg.Mailboxes
 		m.cfg = msg.NextCfg
+		if config.SMTPPasswordCleared(msg.PreviousCfg, msg.AccountCfg) {
+			config.DeleteSMTPPassword(msg.AccountCfg.ID)
+		}
 		// Also update in-memory accounts so scheduleNextSync can find it.
 		foundAcct := false
 		for i, a := range m.accounts {
@@ -1714,6 +1718,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		config.DeleteOAuth2Secrets(msg.ConfigID, legacyName)
 		config.DeleteAccountPassword(msg.ConfigID, legacyName)
+		config.DeleteSMTPPassword(msg.ConfigID)
 		for i, a := range m.accounts {
 			if a.ID == msg.AccountID {
 				m.accounts = append(m.accounts[:i], m.accounts[i+1:]...)

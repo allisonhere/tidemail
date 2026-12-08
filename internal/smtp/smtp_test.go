@@ -302,6 +302,82 @@ func TestSendSTARTTLS_AuthUsesSMTPUserOverride(t *testing.T) {
 	}
 }
 
+// TestSendSTARTTLS_AuthUsesSMTPPasswordOverride guards issue #207: a provider
+// with a separate SMTP password must be authenticated with it, while IMAP keeps
+// using Password. An account without one still authenticates with Password.
+func TestSendSTARTTLS_AuthUsesSMTPPasswordOverride(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		cfg          config.AccountConfig
+		wantPass     string
+		unwantedPass string
+	}{
+		{"separate SMTP password", config.AccountConfig{User: "me@example.com", Password: "imap-pass", SMTPPassword: "smtp-pass"}, "smtp-pass", "imap-pass"},
+		{"falls back to the account password", config.AccountConfig{User: "me@example.com", Password: "imap-pass"}, "imap-pass", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server, clientConn := net.Pipe()
+
+			var authPayload string
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				server.Write([]byte("220 localhost ESMTP\r\n")) //nolint:errcheck
+				buf := make([]byte, 1024)
+
+				server.Read(buf)
+				server.Write([]byte("250-Hello\r\n250 AUTH PLAIN\r\n")) //nolint:errcheck
+
+				n, _ := server.Read(buf)
+				fields := strings.Fields(strings.TrimSpace(string(buf[:n])))
+				if len(fields) == 3 {
+					if decoded, err := base64.StdEncoding.DecodeString(fields[2]); err == nil {
+						authPayload = string(decoded)
+					}
+				}
+				server.Write([]byte("235 Authentication successful\r\n")) //nolint:errcheck
+
+				server.Read(buf)
+				server.Write([]byte("250 OK\r\n")) //nolint:errcheck
+				server.Read(buf)
+				server.Write([]byte("250 OK\r\n")) //nolint:errcheck
+				server.Read(buf)
+				server.Write([]byte("354 Start mail input\r\n")) //nolint:errcheck
+				server.Read(buf)
+				server.Write([]byte("250 OK\r\n")) //nolint:errcheck
+
+				server.Close()
+			}()
+
+			oldDial := smtpDial
+			oldClient := smtpNewClient
+			defer func() {
+				smtpDial = oldDial
+				smtpNewClient = oldClient
+			}()
+			smtpDial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return clientConn, nil
+			}
+			smtpNewClient = func(conn net.Conn, host string) (*smtp.Client, error) {
+				return smtp.NewClient(conn, host)
+			}
+
+			err := sendSTARTTLS(context.Background(), "localhost:587", tc.cfg, "me@example.com", []string{"bob@x"}, []byte("Subject: Hello\r\n\r\nBody"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-done
+
+			if !strings.HasSuffix(authPayload, "\x00"+tc.wantPass) {
+				t.Fatalf("AUTH PLAIN payload %q should end with the password %q", authPayload, tc.wantPass)
+			}
+			if tc.unwantedPass != "" && strings.Contains(authPayload, tc.unwantedPass) {
+				t.Fatalf("AUTH PLAIN payload %q must not carry the IMAP password", authPayload)
+			}
+		})
+	}
+}
+
 // TestSendSTARTTLS_StaleConnectionTimesOut guards against a regression where a
 // socket left stale (e.g. by a laptop suspend/resume) hangs the SMTP session
 // forever instead of erroring out once ctx's deadline passes. The fake server

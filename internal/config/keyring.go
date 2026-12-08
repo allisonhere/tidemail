@@ -357,6 +357,56 @@ func DeleteAccountPassword(id, legacyName string) {
 	}
 }
 
+func smtpPasswordKey(id string) string {
+	return "smtp:" + id
+}
+
+// StoreSMTPPassword saves an account's separate SMTP password to the keychain
+// under the account's stable ID. Returns true on success, false if the
+// keychain is unavailable.
+func StoreSMTPPassword(id, password string) bool {
+	if !keyringAvailable() || id == "" || password == "" {
+		return false
+	}
+	return storeSecret(smtpPasswordKey(id), password) == nil
+}
+
+// GetSMTPPassword retrieves an account's separate SMTP password from the
+// keychain. Returns empty string if there is none or the keychain is
+// unavailable.
+func GetSMTPPassword(id string) string {
+	if !keyringAvailable() || id == "" {
+		return ""
+	}
+	return lookupSecret(smtpPasswordKey(id))
+}
+
+// DeleteSMTPPassword removes an account's separate SMTP password from the
+// keychain.
+func DeleteSMTPPassword(id string) {
+	if !keyringAvailable() || id == "" {
+		return
+	}
+	_ = clearSecret(smtpPasswordKey(id))
+}
+
+// SMTPPasswordCleared reports whether saving next removes a separate SMTP
+// password that prev had. An empty SMTPPassword otherwise means "keep what the
+// keychain holds" and the next load would bring the old one back, so the
+// account form deletes the keychain item itself, and only for this case: a
+// save from a config whose keychain was unreadable at load must not delete it.
+func SMTPPasswordCleared(prev Config, next AccountConfig) bool {
+	if next.SMTPPassword != "" {
+		return false
+	}
+	for _, a := range prev.Accounts {
+		if a.ID == next.ID {
+			return a.SMTPPassword != ""
+		}
+	}
+	return false
+}
+
 // ── AI API keys ────────────────────────────────────────────────────────────────
 
 func aiKeyKey(providerField string) string {
@@ -524,6 +574,12 @@ func stripSecrets(cfg *Config) int {
 				stored++
 			}
 		}
+		if cfg.Accounts[i].SMTPPassword != "" {
+			if StoreSMTPPassword(cfg.Accounts[i].ID, cfg.Accounts[i].SMTPPassword) {
+				cfg.Accounts[i].SMTPPassword = ""
+				stored++
+			}
+		}
 		// OAuth2 refresh_token — per-user secret, store in keychain for OAuth
 		// accounts. A non-OAuth account's token (if any) is left untouched: it
 		// is already inert (fillSecrets and Uses*OAuth2 gate on AuthMethod), and
@@ -559,6 +615,9 @@ func fillSecrets(cfg *Config) {
 			if pw := GetAccountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Name); pw != "" {
 				cfg.Accounts[i].Password = pw
 			}
+		}
+		if cfg.Accounts[i].SMTPPassword == "" {
+			cfg.Accounts[i].SMTPPassword = GetSMTPPassword(cfg.Accounts[i].ID)
 		}
 		// OAuth secrets are restored only for accounts that explicitly opted in
 		// (AuthMethod == "oauth2"). This is set by the account form or by

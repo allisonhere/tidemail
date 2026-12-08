@@ -6,6 +6,15 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- A separate SMTP password. Set **SMTP Password** under Advanced in the account
+  form (or `smtp_password` in `config.toml`) when your provider issues one
+  password for IMAP and another for SMTP; it overrides `password` for SMTP only,
+  and a blank one reuses the account password. Like the account password it is
+  kept in the system keychain, and clearing the field removes it. It is not used
+  with OAuth sign-in. ([#207](https://github.com/allisonhere/tidemail/issues/207))
+
 ## v1.12.0
 
 ### Added

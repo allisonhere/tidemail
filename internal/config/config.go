@@ -472,7 +472,13 @@ type AccountConfig struct {
 	// delegation) accept the shared address for IMAP but require the SMTP
 	// login of the account the credentials actually belong to.
 	SMTPUser string `toml:"smtp_user,omitempty"`
-	From     string `toml:"from"`
+	// SMTPPassword overrides Password as the SMTP password only; IMAP always
+	// uses Password. Providers that issue a separate app password per protocol,
+	// or submission servers that authenticate against another backend, need
+	// it. Empty means SMTP reuses Password. Like Password it is kept in the
+	// system keychain rather than config.toml when one is available.
+	SMTPPassword string `toml:"smtp_password,omitempty"`
+	From         string `toml:"from"`
 	// Aliases are additional sending identities on this account's SMTP connection.
 	Aliases string `toml:"aliases,omitempty"`
 	// Identities are further sending addresses, each with optional signatures
@@ -516,6 +522,15 @@ func (a AccountConfig) SMTPLoginUser() string {
 		return a.SMTPUser
 	}
 	return a.User
+}
+
+// SMTPLoginPassword returns the password to authenticate SMTP with:
+// SMTPPassword when set, otherwise Password. IMAP always uses Password.
+func (a AccountConfig) SMTPLoginPassword() string {
+	if a.SMTPPassword != "" {
+		return a.SMTPPassword
+	}
+	return a.Password
 }
 
 // UsesGoogleOAuth2 reports whether the account authenticates with Gmail XOAUTH2.
@@ -970,6 +985,7 @@ func secretValues(cfg Config) []string {
 	add(cfg.OAuth.GoogleClientSecret)
 	for _, account := range cfg.Accounts {
 		add(account.Password)
+		add(account.SMTPPassword)
 		add(account.RefreshToken)
 		add(account.ClientSecret)
 	}

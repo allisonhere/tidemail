@@ -280,6 +280,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"Identity list", keys.Add.Help().Key + " add · " + keys.Edit.Help().Key + "/" + keys.Confirm.Help().Key + " edit · " + keys.Delete.Help().Key + " remove (asks first) · " + keys.MoveAccountDown.Help().Key + "/" + keys.MoveAccountUp.Help().Key + " reorder, the From picker's order · " + keys.Cancel.Help().Key + " back"},
 				{"Identity editor", "From, Signature and HTML Signature (" + keys.AttachFile.Help().Key + " browses); a blank signature uses the account's; " + keys.Save.Help().Key + " keeps, " + keys.Cancel.Help().Key + " drops the changes"},
 				{"SMTP User", "overrides the login for SMTP only (IMAP unaffected); blank falls back to Email / login — for a delegated/shared mailbox"},
+				{"SMTP Password", "overrides the password for SMTP only (IMAP unaffected); blank reuses the account password; emptying it removes it; not used with OAuth"},
 				{"Signature", "enter starts a new line in the account form; tab moves on"},
 				{"HTML Signature", "optional .html file for the HTML part; " + keys.AttachFile.Help().Key + " browses"},
 				{"Auth row", "when available, Gmail/Outlook: ‹ / › picks App password or OAuth sign-in"},

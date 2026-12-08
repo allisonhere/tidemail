@@ -638,6 +638,11 @@ for SMTP. Set **SMTP User** in the account form (or `smtp_user` in
 using the shared address. Leave it blank for ordinary accounts — it falls back
 to `user`.
 
+A provider that issues a separate password for sending (for example one app
+password per protocol) works the same way: set **SMTP Password** under
+Advanced (or `smtp_password`) and it is used for SMTP only. Blank reuses the
+account password. It is kept in the system keychain like the account password.
+
 ```toml
 theme = "lavender-fields-forever"
 # With theme = "match-system", follow the desktop light/dark setting using:

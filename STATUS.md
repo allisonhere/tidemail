@@ -18,6 +18,13 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   IMAP, falling back to the account's login when blank — for shared mailboxes
   accessed by delegation.
 
+- **SMTP Password override**: an account can set `smtp_password` (**SMTP
+  Password** in the account form, under Advanced) to authenticate SMTP with a
+  different password than IMAP, falling back to the account password when
+  blank. It is stored in the system keychain under its own per-account key,
+  removed when the field is cleared or the account is deleted, and not used with
+  OAuth.
+
 - **HTML signature file**: an account can point at an `.html` file used as the
   signature in the HTML part (text signature stays the plain part), with a
   file-browser key (`Alt+F`) in the account form. The file is vetted (HTML only,

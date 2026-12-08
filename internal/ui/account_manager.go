@@ -279,6 +279,7 @@ const (
 	amFieldSignatureHTML
 	amFieldSyncInterval
 	amFieldSMTPUser
+	amFieldSMTPPass
 	amFieldCount
 )
 
@@ -335,6 +336,7 @@ type AccountManager struct {
 	smtpTLS       bool
 	userInput     textinput.Model
 	smtpUserInput textinput.Model
+	smtpPassInput textinput.Model
 	passInput     textinput.Model
 	fromInput     textinput.Model
 	aliasesInput  textinput.Model
@@ -427,6 +429,7 @@ func NewAccountManager(database *db.DB) AccountManager {
 	am.smtpPortInput = newAMInput("587", false)
 	am.userInput = newAMInput("you@example.com", false)
 	am.smtpUserInput = newAMInput("same as email / login", false)
+	am.smtpPassInput = newAMInput("same as password", true)
 	am.passInput = newAMInput("password", true)
 	am.fromInput = newAMInput("Your Name <you@example.com>", false)
 	am.aliasesInput = newAMInput("Name <alias@example.com>,", false)
@@ -489,6 +492,7 @@ func (am *AccountManager) focusField(f amField) {
 	am.smtpPortInput.Blur()
 	am.userInput.Blur()
 	am.smtpUserInput.Blur()
+	am.smtpPassInput.Blur()
 	am.passInput.Blur()
 	am.fromInput.Blur()
 	am.syncInput.Blur()
@@ -513,6 +517,8 @@ func (am *AccountManager) focusField(f amField) {
 		am.userInput.Focus()
 	case amFieldSMTPUser:
 		am.smtpUserInput.Focus()
+	case amFieldSMTPPass:
+		am.smtpPassInput.Focus()
 	case amFieldPass:
 		am.passInput.Focus()
 	case amFieldOAuthCode:
@@ -547,6 +553,7 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.smtpTLS = acfg.SMTPTLS
 	am.userInput.SetValue(acfg.User)
 	am.smtpUserInput.SetValue(acfg.SMTPUser)
+	am.smtpPassInput.SetValue(acfg.SMTPPassword)
 	am.passInput.SetValue(acfg.Password)
 	am.fromInput.SetValue(acfg.From)
 	am.aliasesInput.SetValue(acfg.Aliases)
@@ -582,6 +589,7 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		SMTPTLS:           am.smtpTLS,
 		User:              strings.TrimSpace(am.userInput.Value()),
 		SMTPUser:          strings.TrimSpace(am.smtpUserInput.Value()),
+		SMTPPassword:      am.smtpPassInput.Value(),
 		Password:          am.passInput.Value(),
 		From:              strings.TrimSpace(am.fromInput.Value()),
 		Aliases:           strings.Join(config.SplitAddressList(am.aliasesInput.Value()), ", "),
@@ -870,6 +878,9 @@ func (am AccountManager) redactSensitiveWithAccounts(s string, extraAccounts []c
 	if pass := am.passInput.Value(); strings.TrimSpace(pass) != "" {
 		cfg.Accounts = append(cfg.Accounts, config.AccountConfig{Password: pass})
 	}
+	if pass := am.smtpPassInput.Value(); strings.TrimSpace(pass) != "" {
+		cfg.Accounts = append(cfg.Accounts, config.AccountConfig{SMTPPassword: pass})
+	}
 	if tok := strings.TrimSpace(am.oauthRefreshToken); tok != "" {
 		cfg.Accounts = append(cfg.Accounts, config.AccountConfig{RefreshToken: tok})
 	}
@@ -987,6 +998,8 @@ func (am *AccountManager) updateFocusedInput(msg tea.Msg) tea.Cmd {
 		}
 	case amFieldSMTPUser:
 		am.smtpUserInput, cmd = am.smtpUserInput.Update(msg)
+	case amFieldSMTPPass:
+		am.smtpPassInput, cmd = am.smtpPassInput.Update(msg)
 	case amFieldPass:
 		am.passInput, cmd = am.passInput.Update(msg)
 	case amFieldOAuthCode:
@@ -1175,8 +1188,8 @@ func (am AccountManager) updateForm(msg tea.Msg, keys KeyMap) (AccountManager, t
 			if am.focusedField == amFieldOAuthCode {
 				return am.submitOAuthCode()
 			}
-			if am.focusedField == amFieldSyncInterval || am.focusedField == amFieldSMTPUser {
-				// submit — SMTP User is the last row; Sync kept its own submit-on-enter too.
+			if am.focusedField == amFieldSyncInterval || am.focusedField == amFieldSMTPPass {
+				// submit — SMTP Password is the last row; Sync kept its own submit-on-enter too.
 				return am.submitForm()
 			}
 			am.advanceField(1)
@@ -2017,6 +2030,7 @@ func (am *AccountManager) resetForm() {
 	am.smtpTLS = true
 	am.userInput.Reset()
 	am.smtpUserInput.Reset()
+	am.smtpPassInput.Reset()
 	am.passInput.Reset()
 	am.fromInput.Reset()
 	am.aliasesInput.Reset()
@@ -2500,6 +2514,9 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	addControl(amFieldSMTPUser, row("SMTP User", am.smtpUserInput, amFieldSMTPUser))
 	addHint("Overrides the account's login for SMTP only; IMAP is unaffected", am.focusedField == amFieldSMTPUser)
 	addHint("e.g. a delegated/shared mailbox where IMAP and SMTP logins differ", am.focusedField == amFieldSMTPUser)
+	addControl(amFieldSMTPPass, row("SMTP Password", am.smtpPassInput, amFieldSMTPPass))
+	addHint("Overrides the account's password for SMTP only; empty reuses it", am.focusedField == amFieldSMTPPass)
+	addHint("A separate SMTP or app password · ignored with OAuth", am.focusedField == amFieldSMTPPass)
 
 	statusLine := am.renderStatusBar(width, chrome)
 	if am.busyMsg != "" {
