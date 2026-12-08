@@ -50,6 +50,20 @@ defined mostly in `internal/ui/msgs.go`. `Model.Update` wraps the main
 results to `internal/db`. `internal/ui/idle.go` and `internal/imap/idle.go`
 handle push via IMAP IDLE.
 
+Each sync also reconciles the cache with the server's flags and removals, which
+the additive SINCE fetch cannot see. `imap.Client.SyncState` compares the
+mailbox's UIDNEXT, EXISTS and (with CONDSTORE) HIGHESTMODSEQ from SELECT with the
+token recorded after the last applied sync (`mailboxes.sync_*`,
+`db.SyncToken`). An unchanged mailbox costs one SELECT. With CONDSTORE, a changed
+one fetches only the arrivals (`UID FETCH UIDNEXT:*`) and the flag changes
+(`FETCH 1:* (UID FLAGS) (CHANGEDSINCE n)`). A removal cannot be named without
+QRESYNC, so a message count that arrivals do not explain, a UIDVALIDITY change, a
+manual sync, or a due periodic check takes the full `FETCH 1:* (UID FLAGS)`
+snapshot and drops cached mail missing from it. The periodic check is every five
+minutes without CONDSTORE, where a flag change moves no counter, and every six
+hours with it. The token is recorded only after every step applying the state
+succeeded, and cleared with the cache.
+
 ### Sending
 
 Compose (`internal/ui/compose.go`) hands messages to the outbox
@@ -343,7 +357,7 @@ Thunderbird's default labels. Message membership remains in `messages.flags`;
 `mail_tags` stores account-specific display names and colors. A one-time backfill
 registers keywords already present in the cache without changing their membership.
 
-The existing full-mailbox state reconciliation updates keywords even on old mail
+The state reconciliation (full snapshot, or CONDSTORE changes) updates keywords even on old mail
 outside the incremental body fetch. `internal/imap.SetKeyword` checks UIDVALIDITY
 and permanent flags, changes one keyword with additive or removal STORE, and
 fetches the confirmed result. The UI holds the account session lock through the

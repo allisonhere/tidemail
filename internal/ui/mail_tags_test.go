@@ -329,6 +329,16 @@ func TestMailTagUIAndSyncRoundTrip(t *testing.T) {
 	if _, err := observer.SetKeyword(context.Background(), "INBOX", message.UID, validity, "$label2", false); err != nil {
 		t.Fatal(err)
 	}
+	// This server has no CONDSTORE, so an unchanged mailbox skips the flags
+	// snapshot until its periodic check falls due.
+	token, err := database.MailboxSyncToken(message.MailboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token.FullAt = time.Now().Add(-time.Hour)
+	if err := database.SetMailboxSyncToken(message.MailboxID, token); err != nil {
+		t.Fatal(err)
+	}
 	m.syncing[message.MailboxID] = false
 	resultSync = syncResultOf(t, m.syncMailboxCmd(message.MailboxID, false))
 	if resultSync.Err != nil {

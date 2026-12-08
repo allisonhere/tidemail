@@ -178,6 +178,11 @@ After you add an account, press `s` to sync the selected mailbox. Press `s` on
 the Unified Inbox to sync every account's inbox and every included folder, or `F` to sync all mailboxes.
 With more than 10 folders, `F` first asks for confirmation, since syncing them
 all can take a while.
+Routine syncs of a large mailbox download only what changed: when the server
+reports nothing new, no message flags are fetched, and with CONDSTORE only the
+changed flags are. A flag change made in another client reaches a server without
+CONDSTORE within five minutes of the next sync. Pressing `s` always rechecks every
+message's flags and removals.
 When you stop on a non-inbox folder, TideMail silently refreshes it if its cache
 is more than 15 minutes old. Scrolling past folders does not queue refreshes;
 press `Enter` on a folder row when you want to fetch it immediately. Manual-only

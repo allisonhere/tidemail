@@ -101,6 +101,11 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   a watcher that stops for good retries once its account's config changes.
   After a laptop suspend, a wall-clock check detects the gap and reconnects
   IDLE and re-arms sync timers immediately rather than waiting on a stale poll.
+- **Large-mailbox sync**: sync skips or narrows the per-message flags snapshot by
+  comparing UIDNEXT, EXISTS and HIGHESTMODSEQ with the last applied sync
+  (`internal/imap/syncstate.go`); a manual sync, a removal, a UIDVALIDITY change
+  or a periodic check (5 minutes without CONDSTORE, 6 hours with it) takes the
+  full snapshot. QRESYNC `VANISHED` is not used (go-imap lacks it).
 - **Cache correctness**: UIDVALIDITY is tracked per mailbox and invalidates the local
   cache when a server renumbers (`internal/db/reconcile.go`), enforced on reads
   (source view, PGP decode, older-mail backfill) as well as writes. Tombstones

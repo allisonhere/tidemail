@@ -344,7 +344,7 @@ off in Settings → Editor → Wrap at word boundaries.
 
 Read state, stars, archive, move, and delete sync through IMAP. TideMail keeps a
 local SQLite cache for speed and search, then reconciles it with the server on
-sync. By default an account uses IMAP IDLE, so mail lands as the server
+sync (downloading only what changed in a large mailbox). By default an account uses IMAP IDLE, so mail lands as the server
 announces it (`sync_minutes = 0`); interval polling stays available for servers
 that need it, and `-1` keeps an account manual-only.
 If a push account's server lacks IDLE, TideMail reports it and checks every five minutes.

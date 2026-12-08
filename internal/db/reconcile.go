@@ -161,6 +161,45 @@ func (db *DB) SetMailboxServerCount(mailboxID int64, count int, at time.Time) er
 	return err
 }
 
+// SyncToken is the server state a mailbox had when its flags and removals were
+// last fully applied to the cache. UIDNext == 0 means no token was recorded.
+type SyncToken struct {
+	UIDValidity   uint32
+	UIDNext       uint32
+	Exists        uint32
+	HighestModSeq uint64    // 0 when the server lacks CONDSTORE
+	FullAt        time.Time // when a full flags snapshot last ran; zero if never
+}
+
+// MailboxSyncToken returns the mailbox's recorded sync token; a mailbox that
+// never recorded one yields a token with UIDNext == 0.
+func (db *DB) MailboxSyncToken(mailboxID int64) (SyncToken, error) {
+	var t SyncToken
+	var modseq, fullAt int64
+	err := db.QueryRow(`SELECT uid_validity, sync_uid_next, sync_exists, sync_modseq, sync_full_at FROM mailboxes WHERE id = ?`, mailboxID).
+		Scan(&t.UIDValidity, &t.UIDNext, &t.Exists, &modseq, &fullAt)
+	if err != nil {
+		return SyncToken{}, err
+	}
+	t.HighestModSeq = uint64(modseq)
+	if fullAt > 0 {
+		t.FullAt = time.Unix(fullAt, 0)
+	}
+	return t, nil
+}
+
+// SetMailboxSyncToken records t after a state sync was applied in full. The
+// UIDVALIDITY is stored separately by SetMailboxUIDValidity.
+func (db *DB) SetMailboxSyncToken(mailboxID int64, t SyncToken) error {
+	var fullAt int64
+	if !t.FullAt.IsZero() {
+		fullAt = t.FullAt.Unix()
+	}
+	_, err := db.Exec(`UPDATE mailboxes SET sync_uid_next = ?, sync_exists = ?, sync_modseq = ?, sync_full_at = ? WHERE id = ?`,
+		t.UIDNext, t.Exists, int64(t.HighestModSeq), fullAt, mailboxID)
+	return err
+}
+
 // ResetMailboxCache clears all cached messages, their delete-tombstones, and the
 // last-synced cursor for a mailbox. Used when UIDVALIDITY changes: every stored
 // UID is meaningless, so the mailbox is refetched from scratch on the next sync.
@@ -181,7 +220,8 @@ func (db *DB) ResetMailboxCache(mailboxID int64) error {
 	if _, err := tx.Exec(`DELETE FROM deleted_messages WHERE mailbox_id = ?`, mailboxID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE mailboxes SET last_synced = 0, server_count = NULL, server_count_at = NULL WHERE id = ?`, mailboxID); err != nil {
+	if _, err := tx.Exec(`UPDATE mailboxes SET last_synced = 0, server_count = NULL, server_count_at = NULL,
+		sync_uid_next = 0, sync_exists = 0, sync_modseq = 0, sync_full_at = 0 WHERE id = ?`, mailboxID); err != nil {
 		return err
 	}
 	return tx.Commit()

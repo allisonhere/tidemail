@@ -287,45 +287,12 @@ type ServerMessage struct {
 }
 
 // ServerState returns the state of every message currently in the mailbox plus
-// the mailbox's UIDVALIDITY, via one FETCH 1:* (UID FLAGS). Sync uses it for two
-// things the additive SINCE fetch can't: reconciling away messages removed
-// server-side, and adopting read/unread and starred changes made in another
-// client. An empty (non-nil-error) result for a non-empty mailbox is impossible:
-// NumMessages==0 short-circuits, otherwise 1:* yields every message.
+// the mailbox's UIDVALIDITY, via one FETCH 1:* (UID FLAGS). It is the full
+// snapshot SyncState falls back to; routine syncs use SyncState so a large
+// mailbox is not re-downloaded each time.
 func (c *Client) ServerState(ctx context.Context, mailboxName string) (msgs []ServerMessage, uidValidity uint32, err error) {
-	if c.conn == nil {
-		return nil, 0, fmt.Errorf("not connected")
-	}
-	defer c.applyDeadline(ctx)()
-	selectData, err := c.conn.Select(mailboxName, &imap.SelectOptions{ReadOnly: true}).Wait()
-	if err != nil {
-		return nil, 0, fmt.Errorf("select %s: %w", mailboxName, err)
-	}
-	uidValidity = selectData.UIDValidity
-	if selectData.NumMessages == 0 {
-		return nil, uidValidity, nil
-	}
-	seqSet := imap.SeqSetNum()
-	seqSet.AddRange(1, 0) // 1:* — 0 means "*"
-	fetched, err := c.conn.Fetch(seqSet, &imap.FetchOptions{UID: true, Flags: true}).Collect()
-	if err != nil {
-		return nil, uidValidity, fmt.Errorf("fetch state: %w", err)
-	}
-	msgs = make([]ServerMessage, 0, len(fetched))
-	for _, m := range fetched {
-		sm := ServerMessage{UID: uint32(m.UID)}
-		for _, f := range m.Flags {
-			sm.Flags = append(sm.Flags, string(f))
-			if f == imap.FlagSeen {
-				sm.Seen = true
-			}
-			if f == imap.FlagFlagged {
-				sm.Flagged = true
-			}
-		}
-		msgs = append(msgs, sm)
-	}
-	return msgs, uidValidity, nil
+	res, err := c.SyncState(ctx, mailboxName, db.SyncToken{}, true)
+	return res.Msgs, res.UIDValidity, err
 }
 
 func (c *Client) ListMailboxes(ctx context.Context) ([]MailboxInfo, error) {

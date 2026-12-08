@@ -419,6 +419,15 @@ func (db *DB) migrate() error {
 	db.Exec(`ALTER TABLE mailboxes ADD COLUMN server_count INTEGER`)    //nolint:errcheck
 	db.Exec(`ALTER TABLE mailboxes ADD COLUMN server_count_at INTEGER`) //nolint:errcheck
 
+	// The server state recorded after the last applied state sync: UIDNEXT,
+	// EXISTS, HIGHESTMODSEQ (0 without CONDSTORE) and when a full snapshot was
+	// last taken (Unix seconds). Sync compares these with SELECT to skip or
+	// narrow the full flags snapshot.
+	db.Exec(`ALTER TABLE mailboxes ADD COLUMN sync_uid_next INTEGER NOT NULL DEFAULT 0`) //nolint:errcheck
+	db.Exec(`ALTER TABLE mailboxes ADD COLUMN sync_exists INTEGER NOT NULL DEFAULT 0`)   //nolint:errcheck
+	db.Exec(`ALTER TABLE mailboxes ADD COLUMN sync_modseq INTEGER NOT NULL DEFAULT 0`)   //nolint:errcheck
+	db.Exec(`ALTER TABLE mailboxes ADD COLUMN sync_full_at INTEGER NOT NULL DEFAULT 0`)  //nolint:errcheck
+
 	// Date-ordered pages across mailboxes (plugin queries) walk this index
 	// instead of sorting the whole table: ~140x faster at 50k messages.
 	db.Exec(`CREATE INDEX IF NOT EXISTS idx_messages_date ON messages(date, id)`) //nolint:errcheck

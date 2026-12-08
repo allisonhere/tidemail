@@ -1007,10 +1007,14 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 			connectDur := time.Since(connectStart)
 			since := mailbox.LastSynced
 
-			// Snapshot the server's full message state up front. It drives three
-			// things the additive SINCE fetch can't: detecting a UIDVALIDITY change
+			// Learn what changed on the server since the last applied sync. A
+			// full snapshot of every message's flags drives three things the
+			// additive SINCE fetch can't: detecting a UIDVALIDITY change
 			// (every stored UID is then meaningless), reconciling away messages
-			// removed server-side, and adopting read/unread changes made elsewhere.
+			// removed server-side, and adopting read/unread changes made
+			// elsewhere. It is only taken when the mailbox's counters show it
+			// is needed, or on a manual sync; otherwise the state is skipped or
+			// narrowed to what changed (see imap.Client.SyncState).
 			// A failure here is non-fatal — sync proceeds without it rather than
 			// aborting.
 			// A sync that never finishes writes nothing when it ends, so a
@@ -1020,7 +1024,12 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 				logSyncPhase(acc.Name, mailbox.Name, "start", 0, 0, nil)
 			}
 			snapshotAt := time.Now()
-			serverMsgs, uidValidity, uidErr := client.ServerState(ctx, mailbox.Name)
+			prevToken, tokenErr := database.MailboxSyncToken(mailboxID)
+			if tokenErr != nil {
+				prevToken = db.SyncToken{}
+			}
+			state, uidErr := client.SyncState(ctx, mailbox.Name, prevToken, manual)
+			serverMsgs, uidValidity := state.Msgs, state.UIDValidity
 			if stateDur := time.Since(snapshotAt); coldSync || stateDur > slowSyncPhase {
 				logSyncPhase(acc.Name, mailbox.Name, "state", len(serverMsgs), stateDur, uidErr)
 			}
@@ -1076,26 +1085,37 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 				result = MailboxSyncedMsg{MailboxID: mailboxID, Err: err, Manual: manual, Passive: passive, Total: time.Since(t0)}
 				return nil
 			}
+			// tokenOK holds while every step that applies the server state has
+			// succeeded; only then is the new sync token recorded.
+			tokenOK := keepCount
 			if uidErr == nil {
-				// Reconcile: drop locally-cached messages no longer on the server.
-				// Include the just-fetched UIDs so a message that arrived between
-				// the snapshot and the fetch isn't mistaken for a removal.
-				reconcileSet := make([]uint32, 0, len(serverMsgs)+len(msgs))
 				seenByUID := make(map[uint32]bool, len(serverMsgs))
 				flaggedByUID := make(map[uint32]bool, len(serverMsgs))
-				flagsByUID := make(map[uint32][]string, len(serverMsgs))
+				flagsByUID := make(map[uint32][]string, len(serverMsgs)+len(msgs))
 				for _, sm := range serverMsgs {
-					reconcileSet = append(reconcileSet, sm.UID)
 					seenByUID[sm.UID] = sm.Seen
 					flaggedByUID[sm.UID] = sm.Flagged
 					flagsByUID[sm.UID] = sm.Flags
 				}
 				for _, fm := range msgs {
-					reconcileSet = append(reconcileSet, fm.UID)
 					flagsByUID[fm.UID] = fm.Flags
 				}
-				if _, err := database.ReconcileMailboxUIDs(mailboxID, reconcileSet); err != nil {
-					keepCount = false
+				if state.Full {
+					// Reconcile: drop locally-cached messages no longer on the
+					// server. Include the just-fetched UIDs so a message that
+					// arrived between the snapshot and the fetch isn't mistaken
+					// for a removal.
+					reconcileSet := make([]uint32, 0, len(serverMsgs)+len(msgs))
+					for _, sm := range serverMsgs {
+						reconcileSet = append(reconcileSet, sm.UID)
+					}
+					for _, fm := range msgs {
+						reconcileSet = append(reconcileSet, fm.UID)
+					}
+					if _, err := database.ReconcileMailboxUIDs(mailboxID, reconcileSet); err != nil {
+						keepCount = false
+						tokenOK = false
+					}
 				}
 				if err := database.ApplyServerFlags(mailboxID, flagsByUID); err != nil {
 					result = MailboxSyncedMsg{MailboxID: mailboxID, Err: err, Manual: manual, Passive: passive}
@@ -1103,10 +1123,14 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 				}
 				// Adopt server read/unread state for messages we still hold, before
 				// the unread count is recomputed below.
-				_, _ = database.ApplyServerReadStates(mailboxID, seenByUID) //nolint:errcheck
-				// Adopt stars added or removed in another client. The full state
+				if _, err := database.ApplyServerReadStates(mailboxID, seenByUID); err != nil {
+					tokenOK = false
+				}
+				// Adopt stars added or removed in another client. The state
 				// snapshot is needed because SINCE does not revisit older mail.
-				_, _ = database.ApplyServerStarredStates(mailboxID, flaggedByUID) //nolint:errcheck
+				if _, err := database.ApplyServerStarredStates(mailboxID, flaggedByUID); err != nil {
+					tokenOK = false
+				}
 			}
 			// Auto-apply saved filter rules to newly-arrived mail while the connection
 			// is live. Filter failures must not abort the sync, so they are not fatal.
@@ -1133,13 +1157,19 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 			if e := database.SetMailboxUnreadCount(mailboxID, unread); e != nil {
 				writeErr = e
 			}
-			// `mailboxes list` reports the snapshot's size beside the cached
-			// count. It is skipped when the sync is reported as failed, and
+			// Record the server state just applied, so the next sync can skip or
+			// narrow the state fetch. A failed write only costs a full snapshot
+			// next time.
+			if uidErr == nil && tokenOK {
+				_ = database.SetMailboxSyncToken(mailboxID, state.Token) //nolint:errcheck
+			}
+			// `mailboxes list` reports the server's message count beside the
+			// cached count. It is skipped when the sync is reported as failed, and
 			// since it is informational, its own failed write is logged
 			// without failing the sync.
 			logErr := writeErr
 			if keepCount && writeErr == nil {
-				if e := database.SetMailboxServerCount(mailboxID, len(serverMsgs), snapshotAt); e != nil {
+				if e := database.SetMailboxServerCount(mailboxID, state.Count, snapshotAt); e != nil {
 					logErr = fmt.Errorf("server count: %w", e)
 				}
 			}
