@@ -5,6 +5,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/clipboard"
 	"github.com/allisonhere/tidespell"
 	"github.com/allisonhere/tidespell/lang/es"
+	"github.com/allisonhere/tidespell/lang/fr"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -66,6 +67,7 @@ var spellLangs = []struct {
 }{
 	{"en", "English", tidespell.English},
 	{"es", "Español", es.Language},
+	{"fr", "Français", fr.Language},
 }
 
 // setEditorSpell enables or disables spell checking and seeds the personal

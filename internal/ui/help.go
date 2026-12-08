@@ -178,7 +178,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.PasteText.Help().Key, "paste clipboard into focused field"},
 				{keys.GrammarCheck.Help().Key, "AI grammar & spell check (preview scrolls with arrows/pgup/pgdn; y accepts, n cancels)"},
 				{keys.Templates.Help().Key, "templates: insert a canned reply at the cursor (see the Templates section)"},
-				{keys.SpellCheck.Help().Key, "offline spell check: step through misspelled words (Settings → Editor → Spell check; pick English or Español under Spell check language)"},
+				{keys.SpellCheck.Help().Key, "offline spell check: step through misspelled words (Settings → Editor → Spell check; pick English, Español or Français under Spell check language)"},
 				{keys.PGPSign.Help().Key, "sign this message with PGP (needs a PGP plugin; nothing is sent if signing fails)"},
 				{keys.PGPEncrypt.Help().Key, "encrypt this message with PGP (needs a PGP plugin; nothing is sent if encryption fails)"},
 				{keys.LookupContacts.Help().Key, "in To/Cc/Bcc: look up the text you typed with your contacts provider plugin ([contacts] provider in config.toml); results join the suggestions and are never saved"},

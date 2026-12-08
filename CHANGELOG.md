@@ -14,6 +14,12 @@ All notable changes to TideMail are documented in this file.
   and a blank one reuses the account password. Like the account password it is
   kept in the system keychain, and clearing the field removes it. It is not used
   with OAuth sign-in. ([#207](https://github.com/allisonhere/tidemail/issues/207))
+- French spell check. Pick **Français** under **Settings → Editor → Spell check
+  language** (or `compose_spell_lang = "fr"`). It uses the Dicollecte `fr_FR`
+  dictionary, accepts elided words such as `l'ami`, `qu'il` and `jusqu'à` when
+  the word after the apostrophe is right, and corrects a typo after the prefix
+  while keeping it (`l'ordinatuer` becomes `l'ordinateur`). It works offline,
+  like English and Español. ([#208](https://github.com/allisonhere/tidemail/issues/208))
 
 ## v1.12.0
 

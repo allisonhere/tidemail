@@ -94,7 +94,7 @@ One inbox, 54 built-in themes in 24 families — Catppuccin, Tokyo Night, Rosé 
   **Settings → Editor → Advanced regex search**, off by default. You can switch on Vim motions
   and commands instead. Optional AI tools can summarize mail, proofread a
   draft, and build local filters from plain English. An optional offline spell
-  check (**Settings → Editor**, off by default, in English or Español) underlines
+  check (**Settings → Editor**, off by default, in English, Español or Français) underlines
   misspelled words and steps through fixes with `F7`, with no AI provider needed.
   `F6` opens canned replies (six built-ins, plus any `.md` or `.txt` files in
   `~/.config/tidemail/templates`) with the recipient's name filled in; see
