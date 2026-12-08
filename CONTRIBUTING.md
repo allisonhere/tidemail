@@ -21,6 +21,17 @@ Thanks for helping out! A few quick notes:
 - **UI preview flags**: see [`docs/flags.md`](docs/flags.md), including the
   App Password-only Gmail preview.
 - **Commits/releases**: releases are cut from `v*` tags via `deploy.sh`.
+- **Packaged builds**: If you package TideMail for a package manager, set
+  `UpdatesManagedExternally` to the update command users should run to perform
+  updates. A non-empty value disables the GitHub update checker and is shown
+  verbatim in **Settings > Updates**. Make sure to properly quote/escape the
+  command for `-ldflags` because it likely contains spaces and shell operators:
+  ```bash
+  go build \
+    -ldflags "-X 'github.com/allisonhere/tidemail/internal/update.UpdatesManagedExternally=sudo apt update && sudo apt install --only-upgrade tidemail'" \
+    -o tidemail .
+  ```
+  Leave it unset for normal release builds.
 - **Nix flake**: no Nix knowledge is needed day to day. After a `go.mod` or
   `go.sum` change lands on `main`, the Nix workflow
   (`.github/workflows/nix.yml`) opens a `build(nix): update vendorHash` PR, and
