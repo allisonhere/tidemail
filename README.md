@@ -42,6 +42,9 @@ touching your IMAP/SMTP credentials directly. Agent capabilities and an
 invocation-approval step separate reading, drafting, and sending, so a script
 or agent only gets as much access as you grant it. Setting `TIDEMAIL_AGENT=1`
 in an agent's session enforces those checks even if a command omits `--agent`.
+For a typed contract instead of shell commands, `tidemail mcp` runs an MCP
+stdio server with the same capability checks; see the
+[MCP reference](docs/mcp.md).
 
 For guided CLI workflows, run `tidemail cli` for the command menu or
 `tidemail send` for the step-by-step composer and attachment browser, with

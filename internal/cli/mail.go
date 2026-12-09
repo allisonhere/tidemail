@@ -13,6 +13,7 @@ import (
 	imapClient "github.com/allisonhere/tidemail/internal/imap"
 	"github.com/allisonhere/tidemail/internal/mailapp"
 	"github.com/allisonhere/tidemail/internal/mailtemplate"
+	mcpserver "github.com/allisonhere/tidemail/internal/mcp"
 	"github.com/allisonhere/tidemail/internal/smtp"
 	"golang.org/x/term"
 	"io"
@@ -28,10 +29,23 @@ var ManPage string
 
 func IsMailCommand(s string) bool {
 	switch s {
-	case "cli", "send", "draft", "messages", "mailboxes", "accounts", "outbox", "templates", "man", "skill", "install-skill", "--help", "-h", "help":
+	case "cli", "send", "draft", "messages", "mailboxes", "accounts", "outbox", "templates", "man", "skill", "install-skill", "mcp", "--help", "-h", "help":
 		return true
 	}
 	return false
+}
+
+// InstallPersistRefreshToken installs the OAuth refresh-token hook that the
+// headless entry point installs for itself. Embedders that call the headless
+// handlers directly (the MCP server) must install it too or token rotation
+// silently fails.
+func InstallPersistRefreshToken() {
+	auth.PersistRefreshToken = func(accountKey, refreshToken string) error {
+		if !config.StoreOAuth2RefreshToken(accountKey, refreshToken) {
+			return fmt.Errorf("credential storage unavailable")
+		}
+		return nil
+	}
 }
 
 func RunHeadless(args []string, in io.Reader, out, errOut io.Writer) int {
@@ -40,18 +54,13 @@ func RunHeadless(args []string, in io.Reader, out, errOut io.Writer) int {
 	}
 	// Install before dispatch, including interactive routes: SMTP and IMAP may
 	// rotate OAuth tokens without ever constructing a TUI model.
-	auth.PersistRefreshToken = func(accountKey, refreshToken string) error {
-		if !config.StoreOAuth2RefreshToken(accountKey, refreshToken) {
-			return fmt.Errorf("credential storage unavailable")
-		}
-		return nil
-	}
+	InstallPersistRefreshToken()
 	if handled, code := interactiveRoute(args, in, out, errOut); handled {
 		return code
 	}
 	switch args[0] {
 	case "help", "--help", "-h":
-		_, _ = fmt.Fprintln(out, paint(out, "TideMail", 124, 58, 237)+" — terminal email\n\nUsage: tidemail [command]\n\nNo arguments opens the three-pane client.\nCommands: cli (interactive menu), send, draft create, messages list|search|read|thread|attachments, mailboxes list, accounts list,\n          outbox list|status|process|retry|cancel, templates list, man, skill, install-skill, plugin\nRun tidemail COMMAND --help for options.\nExit codes: 0 success, 1 operation failed, 2 invalid usage, 3 permission denied.")
+		_, _ = fmt.Fprintln(out, paint(out, "TideMail", 124, 58, 237)+" — terminal email\n\nUsage: tidemail [command]\n\nNo arguments opens the three-pane client.\nCommands: cli (interactive menu), send, draft create, messages list|search|read|thread|attachments, mailboxes list, accounts list,\n          outbox list|status|process|retry|cancel, templates list, man, skill, install-skill, mcp, plugin\nRun tidemail COMMAND --help for options.\nExit codes: 0 success, 1 operation failed, 2 invalid usage, 3 permission denied.")
 		return 0
 	case "skill":
 		return RunSkill(args[1:], out, errOut)
@@ -81,6 +90,28 @@ func RunHeadless(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 0
 	case "send":
 		return runComposeCLI(false, args[1:], in, out, errOut)
+	case "mcp":
+		if hasHelpFlag(args[1:]) {
+			_, _ = fmt.Fprintln(out, "Usage: tidemail mcp\nRun the MCP stdio server for AI agents over stdin/stdout.\nAll diagnostics go to stderr; stdout carries only MCP protocol data.\nThe process runs until the client closes the pipe.")
+			return 0
+		}
+		if len(args) > 1 {
+			_, _ = fmt.Fprintln(errOut, "mcp takes no arguments; use tidemail mcp --help")
+			return 2
+		}
+		InstallPersistRefreshToken()
+		err := mcpserver.Run(context.Background(), os.Stdin, os.Stdout, errOut, mcpserver.Handlers{
+			RunMailRead:  RunMailRead,
+			RunTemplates: runTemplates,
+			RunComposeDraft: func(args []string, in io.Reader, out, errOut io.Writer) int {
+				return runComposeCLI(true, args, in, out, errOut)
+			},
+		})
+		if err != nil {
+			_, _ = fmt.Fprintln(errOut, "mcp:", err)
+			return 1
+		}
+		return 0
 	case "draft":
 		if len(args) > 1 && args[1] == "create" {
 			return runComposeCLI(true, args[2:], in, out, errOut)
@@ -475,4 +506,21 @@ func runOutboxAction(args []string, out, errOut io.Writer) int {
 		return fail(1, "processing_failed", fmt.Sprintf("processed %d queue entries; %d failed; inspect outbox list", processed, failed))
 	}
 	return mailResult(out, errOut, *j, map[string]any{"processed": processed}, 0, "", "")
+}
+
+// RunMailReadExported exposes mail-command reads for the MCP bridge.
+func RunMailReadExported(command string, args []string, out, errOut io.Writer) int {
+	return RunMailRead(command, args, out, errOut)
+}
+
+// RunTemplatesExported exposes the templates handler for the MCP bridge.
+func RunTemplatesExported(args []string, out, errOut io.Writer) int {
+	return runTemplates(args, out, errOut)
+}
+
+// RunComposeDraftExported exposes the draft half of the compose handler for
+// the MCP bridge. draftOnly is always true: the MCP server never invokes the
+// authorized send path through this wrapper.
+func RunComposeDraftExported(args []string, in io.Reader, out, errOut io.Writer) int {
+	return runComposeCLI(true, args, in, out, errOut)
 }

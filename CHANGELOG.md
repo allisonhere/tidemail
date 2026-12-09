@@ -8,6 +8,14 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- An MCP stdio server: `tidemail mcp` runs a Model Context Protocol server
+  over stdin/stdout for AI agents, exposing the read and draft surface of the
+  headless CLI as typed tools (accounts, mailboxes, message list/search/
+  read/thread, templates, outbox status, and draft creation). Tool arguments
+  are validated against strict schemas, results are structured, and every
+  call is capability-checked because the server sets `TIDEMAIL_AGENT=1` for
+  its lifetime. Nothing a tool can call delivers mail. See
+  `docs/mcp.md` for the tool list and client configuration.
 - A separate SMTP password. Set **SMTP Password** under Advanced in the account
   form (or `smtp_password` in `config.toml`) when your provider issues one
   password for IMAP and another for SMTP; it overrides `password` for SMTP only,

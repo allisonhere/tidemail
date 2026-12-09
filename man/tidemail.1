@@ -61,6 +61,16 @@ List canned replies: the built-ins and the files in the templates folder.
 .B install-skill
 Print or install portable agent guidance for Codex, Claude, Pi, or Hermes.
 .TP
+.B mcp
+Run the MCP stdio server for AI agents over stdin/stdout.
+Protocol data flows on stdout; diagnostics go to stderr.
+The process runs until the client closes the pipe.
+Every tool call is capability-checked: the server sets
+.B TIDEMAIL_AGENT
+to 1 for its lifetime.
+See
+.BR MCP .
+.TP
 .B plugin validate | test | scaffold
 Developer tools for TideMail plugins.
 .TP
@@ -294,6 +304,18 @@ Search the cache as JSON:
 tidemail messages search invoice \-\-limit 25 \-\-json
 .fi
 .RE
+.SH MCP
+.B tidemail mcp
+runs a Model Context Protocol server over stdin/stdout for AI agents,
+offering the read and draft surface of the headless CLI as typed tools:
+list_accounts, list_mailboxes, list_messages, search_messages, read_message,
+read_thread, list_templates, outbox_status, and create_draft. Results are
+cached data only; reads never synchronize with the server. Every call is
+capability-checked under the agent permissions described above, because the
+server sets TIDEMAIL_AGENT=1 for its lifetime. Tool arguments are validated
+against strict schemas before any handler runs; a capability denial is
+reported as a tool error carrying the denial reason. Stdout carries only MCP
+protocol data; all diagnostics go to stderr.
 .SH SEE ALSO
 .IR docs/cli.md ,
 .UR https://github.com/allisonhere/tidemail

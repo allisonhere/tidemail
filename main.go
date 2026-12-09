@@ -14,6 +14,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/cli"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/mcp"
 	"github.com/allisonhere/tidemail/internal/termimage"
 	"github.com/allisonhere/tidemail/internal/ui"
 )
@@ -89,6 +90,7 @@ func run() (code int, restartExec string) {
 	}
 	startupArgs := os.Args[1:]
 	cli.ManPage = manPage
+	mcp.ServerVersion = resolvedVersion()
 	if len(startupArgs) > 0 && cli.IsMailCommand(startupArgs[0]) {
 		code := cli.RunHeadless(startupArgs, os.Stdin, os.Stdout, os.Stderr)
 		if code != cli.OpenInbox {

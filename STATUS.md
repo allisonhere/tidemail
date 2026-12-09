@@ -63,7 +63,10 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   explicit queue processing, and portable agent skills for Codex, Claude, Pi,
   and Hermes. Agent capabilities and invocation approval separate reading,
   drafting, and sending; `TIDEMAIL_AGENT=1` forces those checks for a whole
-  session, even with `--agent=false`. See the [CLI reference](docs/cli.md) for queue scheduling,
+  session, even with `--agent=false`. `tidemail mcp` runs an MCP stdio server
+  exposing the same read and draft surface as typed tools with the same
+  capability checks. See the [CLI reference](docs/cli.md) and the
+  [MCP reference](docs/mcp.md) for queue scheduling,
   JSON output, installation, and current limits.
 
 - **Standard folders**: Gmail's Sent Mail, Drafts, All Mail, Trash, Spam,

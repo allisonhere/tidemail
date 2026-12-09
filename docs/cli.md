@@ -450,6 +450,13 @@ both. Hermes uses `HERMES_HOME` when set, including a selected profile's home.
 overwrite an existing skill. After reviewing an existing TideMail skill, use
 `--force` to consent to replacement. Restart or reload the agent after installation.
 
+## MCP server
+
+`tidemail mcp` runs an MCP stdio server for AI agents, exposing the read and
+draft surface as typed tools instead of shell commands. It enforces the same
+capability checks and reads the same cache as the CLI; the
+[MCP reference](mcp.md) lists the tools and the client configuration.
+
 ## JSON and exit codes
 
 Mail commands with `--json` return a versioned envelope:
