@@ -140,6 +140,14 @@ applied before qualification and ranking. Reclassifying updates Needs You
 live: a new signal may bring a message in, a removed one may take it out.
 Snoozed and dismissed messages stay out until the user brings them back.
 
+### Filter rules
+
+A user's filter rules can test the tags these annotations produce (`reply`,
+`urgent`, `important`, a category). Annotations arrive after the mail does, so a
+rule that tests a tag runs again on a message in the inbox when an automatic
+event stores annotations for it, and a rule that asks for a *missing* tag waits
+for that result instead of acting on arrival. Corrections count, as in search.
+
 ## Presentation belongs to TideMail
 
 > **Plugins provide semantics. TideMail controls presentation.**

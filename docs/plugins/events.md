@@ -53,6 +53,10 @@ unread. These never produce events:
 
 Mail that arrived while TideMail was closed counts as new on the next sync.
 
+A user's filter rules that test a tag run again for a message when an event
+stores annotations for it, so a plugin can lead to mail being filtered after it
+has arrived ([annotations](annotations.md#filter-rules)).
+
 ## Current runtime limits
 
 These are how this version of TideMail schedules events. They protect the
