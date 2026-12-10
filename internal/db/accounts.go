@@ -384,21 +384,31 @@ func (db *DB) SetMailboxLastSynced(mailboxID int64, t time.Time) error {
 	return err
 }
 
+// FindArchiveMailbox locates where archived mail goes: the \Archive special-use
+// folder, else the \All folder (Gmail's "All Mail", whatever language its name
+// is in), else a folder with a conventional name. The flags come from the
+// server, so they work where names do not.
 func (db *DB) FindArchiveMailbox(accountID int64) (Mailbox, error) {
 	mailboxes, err := db.ListMailboxes(accountID)
 	if err != nil {
 		return Mailbox{}, err
 	}
-	var nameMatch *Mailbox
+	var allMail, nameMatch *Mailbox
 	for i, mb := range mailboxes {
 		for _, flag := range mb.Flags {
 			if strings.EqualFold(flag, `\Archive`) {
 				return mb, nil
 			}
+			if allMail == nil && strings.EqualFold(flag, `\All`) {
+				allMail = &mailboxes[i]
+			}
 		}
 		if nameMatch == nil && (isCommonArchiveMailboxName(mb.Name) || isCommonArchiveMailboxName(mb.DisplayName)) {
 			nameMatch = &mailboxes[i]
 		}
+	}
+	if allMail != nil {
+		return *allMail, nil
 	}
 	if nameMatch != nil {
 		return *nameMatch, nil

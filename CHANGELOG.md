@@ -65,6 +65,13 @@ All notable changes to TideMail are documented in this file.
   while keeping it (`l'ordinatuer` becomes `l'ordinateur`). It works offline,
   like English and Español. ([#208](https://github.com/allisonhere/tidemail/issues/208))
 
+### Fixed
+
+- Archive (`a`) works on Gmail accounts in any language. It looked for English
+  folder names, so "Tutti i messaggi" and other localized "All Mail" folders were
+  not found. It now uses the server's own `\Archive` or `\All` marking first.
+  ([#218](https://github.com/allisonhere/tidemail/issues/218))
+
 ## v1.12.0
 
 ### Added

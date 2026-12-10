@@ -832,6 +832,39 @@ func TestDBFindArchiveMailboxPrefersSpecialUseThenCommonNames(t *testing.T) {
 	}
 }
 
+// A Gmail account in another language names its archive in that language
+// ("Tutti i messaggi"), so only the \All special-use flag identifies it.
+func TestDBFindArchiveMailboxUsesAllFlagForLocalizedGmail(t *testing.T) {
+	database, err := openSQLite(filepath.Join(t.TempDir(), "mail.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if err := database.init(); err != nil {
+		t.Fatal(err)
+	}
+	accountID, _ := database.AddAccount("", "Gmail IT", "")
+	database.UpsertMailbox(Mailbox{AccountID: accountID, Name: "INBOX", Delimiter: "/"})                                      //nolint:errcheck
+	database.UpsertMailbox(Mailbox{AccountID: accountID, Name: "[Gmail]/Cestino", Delimiter: "/", Flags: []string{`\Trash`}}) //nolint:errcheck
+	allID, _ := database.UpsertMailbox(Mailbox{AccountID: accountID, Name: "[Gmail]/Tutti i messaggi", Delimiter: "/", Flags: []string{`\All`, `\HasNoChildren`}})
+
+	got, err := database.FindArchiveMailbox(accountID)
+	if err != nil || got.ID != allID {
+		t.Fatalf("FindArchiveMailbox = %+v, %v; want the \\All folder %d", got, err, allID)
+	}
+
+	// \Archive still wins over \All, and \All wins over a folder that is merely
+	// called Archive.
+	namedID, _ := database.UpsertMailbox(Mailbox{AccountID: accountID, Name: "Archive", Delimiter: "/"})
+	if got, _ := database.FindArchiveMailbox(accountID); got.ID != allID {
+		t.Fatalf("\\All should beat a folder only named Archive (%d), got %+v", namedID, got)
+	}
+	flaggedID, _ := database.UpsertMailbox(Mailbox{AccountID: accountID, Name: "Old", Delimiter: "/", Flags: []string{`\Archive`}})
+	if got, _ := database.FindArchiveMailbox(accountID); got.ID != flaggedID {
+		t.Fatalf("\\Archive should win, got %+v", got)
+	}
+}
+
 func TestDBFindArchiveMailboxErrorsWhenUnavailable(t *testing.T) {
 	tmp := t.TempDir()
 	database, err := openSQLite(filepath.Join(tmp, "mail.db"))
