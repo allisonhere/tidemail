@@ -296,7 +296,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   drop shadow, transparent background (solid by default), AI provider config, editor, update checks, a dedicated Plugins
   section with inline administration and configuration, a read-only Changelog
   view (the embedded CHANGELOG.md, scrollable, works offline), and an optional
-  Support page with open/copy actions for the GitHub Sponsors link. About is an
+  Support page with open/copy actions for the GitHub Sponsors link and a Star on
+  GitHub button; its buttons, and About's, are clickable. About is an
   animated "Ocean night" scene and Support an animated "Café" scene whose
   Pac-Man catches the coffee on the first pass and plays once per visit; plain
   (VT52) themes keep the original static pages.

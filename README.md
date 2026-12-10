@@ -145,7 +145,8 @@ One inbox, 54 built-in themes in 24 families — Catppuccin, Tokyo Night, Rosé 
   wheel, and click fields in Settings, Accounts, Contacts, and Compose. Action
   hints on the bottom status bar are clickable too.
 - **Optional support, kept out of your way.** Open **Settings → Support** to
-  visit or copy Tidemail's GitHub Sponsors link; **About** and **Support** are small
+  visit or copy Tidemail's GitHub Sponsors link, or give the repository a free
+  star if you are not able to sponsor; **About** and **Support** are small
   animated scenes. No donation prompts appear during normal email use.
 
 ## Install
