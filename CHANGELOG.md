@@ -81,6 +81,8 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Clicking **About** or **Support** in the Settings section list now starts the page's
+  animation; it used to sit on its first frame until you pressed an arrow key.
 - Archive (`a`) works on Gmail accounts in any language. It looked for English
   folder names, so "Tutti i messaggi" and other localized "All Mail" folders were
   not found. It now uses the server's own `\Archive` or `\All` marking first.

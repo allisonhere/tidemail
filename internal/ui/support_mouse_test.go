@@ -85,3 +85,25 @@ func TestPlainSupportButtonsAreMarked(t *testing.T) {
 		}
 	}
 }
+
+// About and Support animate on a tick chain started by switching to them.
+// Clicking the section in the list must start it, as the arrow keys do, or the
+// page sits frozen on its first frame.
+func TestSectionClickStartsAnimation(t *testing.T) {
+	for _, section := range []settingsSection{ssAbout, ssSupport} {
+		m := settingsMouseModel(t)
+		next, cmd := m.Update(clickOverlayHit(t, m, settingsHitSection+strconv.Itoa(int(section))))
+		if next.(Model).settings.activeSection != section {
+			t.Fatalf("click did not open section %v", section)
+		}
+		if cmd == nil {
+			t.Fatalf("clicking section %v started no animation", section)
+		}
+		// Clicking the page that is already open must not start a second chain,
+		// which would double the animation speed.
+		m = next.(Model)
+		if _, again := m.Update(clickOverlayHit(t, m, settingsHitSection+strconv.Itoa(int(section)))); again != nil {
+			t.Fatalf("re-clicking section %v started another tick chain", section)
+		}
+	}
+}

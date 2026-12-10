@@ -368,10 +368,13 @@ func (m Model) clickSettings(id string) (tea.Model, tea.Cmd, bool) {
 			return m, nil, true
 		}
 		m.settings.setFocusedPane(settingsPaneSidebar)
-		if settingsSection(i) != m.settings.activeSection {
-			m.settings.setActiveSection(settingsSection(i))
+		if settingsSection(i) == m.settings.activeSection {
+			return m, nil, true
 		}
-		return m, nil, true
+		m.settings.setActiveSection(settingsSection(i))
+		// About and Support animate on a tick chain that only a section change
+		// starts, exactly as the arrow keys do.
+		return m, m.settings.decorativePulseCmd(), true
 	}
 	if d, ok := strings.CutPrefix(id, settingsHitButton); ok {
 		n, err := strconv.Atoi(d)
