@@ -135,3 +135,21 @@ func TestPausedFiltersDoNotRerunOnAnnotations(t *testing.T) {
 func filterCondition(tag string) filter.Condition {
 	return filter.Condition{Field: filter.FieldTag, Op: filter.OpHas, Value: tag}
 }
+
+// The hint on an action row must not touch its ENTER badge.
+func TestActionRowHasASpaceAfterTheBadge(t *testing.T) {
+	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
+	chrome := newManagerChrome(80, CatppuccinMocha, false)
+	row := s.renderActionRow("Manage filters", "edit, turn on or off", false, 80, chrome)
+	badge := s.renderBadge("ENTER", false, chrome)
+	plain := ansiEscapes.ReplaceAllString(row, "")
+	plainBadge := ansiEscapes.ReplaceAllString(badge, "")
+	i := strings.Index(plain, plainBadge)
+	if i < 0 {
+		t.Fatalf("badge not found in %q", plain)
+	}
+	after := plain[i+len(plainBadge):]
+	if !strings.HasPrefix(after, " edit") {
+		t.Fatalf("hint should follow the badge after one space, got %q", after)
+	}
+}

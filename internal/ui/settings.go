@@ -3331,12 +3331,14 @@ func (s Settings) prependBackLink(body settingsSectionBody, width int, chrome ma
 func (s Settings) renderActionRow(label, hint string, focused bool, width int, chrome managerChrome) string {
 	labelW := formLabelWidth(width)
 	badge := s.renderBadge("ENTER", focused, chrome)
-	hintText := ""
+	// The gap is its own cell: renderFormInlineStatus trims its text, so a space
+	// put in front of the hint would be lost and the hint would touch the badge.
+	gap := ""
 	if hint != "" {
-		hintText = "  " + hint
+		gap = lipgloss.NewStyle().Background(chrome.baseBg).Render(" ")
 	}
 	controlW := max(1, width-2-labelW)
-	control := badge + renderFormInlineStatus(hintText, max(1, controlW-lipgloss.Width(badge)), chrome)
+	control := badge + gap + renderFormInlineStatus(hint, max(1, controlW-lipgloss.Width(badge)-lipgloss.Width(gap)), chrome)
 	return renderSoftRow(label, focused, control, width, labelW, chrome)
 }
 
