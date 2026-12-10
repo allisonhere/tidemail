@@ -32,7 +32,7 @@ var supportLinks = []SupportLink{
 		URL:         tideRepoURL,
 		Icon:        "★",
 		Button:      "Star on GitHub",
-		Pitch:       "Not able to sponsor? A star on GitHub is free and helps other people find Tidemail.",
+		Pitch:       "Not able to sponsor? A free GitHub star helps too.",
 		NoCopy:      true,
 	},
 }

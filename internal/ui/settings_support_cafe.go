@@ -66,20 +66,29 @@ type cafeLayout struct {
 	lights, counter, mug                      bool
 	cx, y0                                    int
 	linkY, openY, copyY, urlY, thanksY, heart int
-	// pitchY and starY place the second link, which has a two-line pitch above
-	// a lone button.
+	// starY is the row of the second link's button: beside the sponsor buttons
+	// when there is width for all three, else under them. pitchY is its one-line
+	// introduction, under the sponsor URL.
 	pitchY, starY int
 }
 
 func cafeLayoutFor(w, h int) (cafeLayout, int) {
 	var l cafeLayout
-	l.stack = w < len(cafeBuyLabel)+len(cafeCopyLabel)+12
+	star := len(supportLinks) > 1
+	need := len(cafeBuyLabel) + len(cafeCopyLabel) + 12
+	if star {
+		need += len(supportLinks[1].Button) + 6 // its button and the gap before it
+	}
+	l.stack = w < need
 	contentH := 16
 	if l.stack {
 		contentH += 4
 	}
-	if len(supportLinks) > 1 {
-		contentH += 7
+	if star {
+		contentH += 2 // the pitch line and a gap
+		if l.stack {
+			contentH += 5 // the star button under the others, and a pitch of two short lines
+		}
 	}
 	l.lights = h >= contentH+8
 	l.counter = h >= contentH+4
@@ -91,7 +100,11 @@ func cafeLayoutFor(w, h int) (cafeLayout, int) {
 	if l.counter {
 		bottom = h - 2
 	}
-	l.mug = w >= 84 && bottom-top >= 18
+	mugW := 84
+	if star {
+		mugW += 8 // three buttons in a row are wider than the two they joined
+	}
+	l.mug = w >= mugW && bottom-top >= 18
 	l.cx = w / 2
 	if l.mug {
 		l.cx = w/2 + 10
@@ -104,11 +117,18 @@ func cafeLayoutFor(w, h int) (cafeLayout, int) {
 		l.copyY = l.y0 + 12
 		l.urlY = l.y0 + 16
 	}
+	l.starY = l.openY
+	if star && l.stack {
+		l.starY = l.copyY + 4
+		l.urlY = l.starY + 4
+	}
 	next := l.urlY + 2
-	if len(supportLinks) > 1 {
+	if star {
 		l.pitchY = next
-		l.starY = next + 3
-		next = l.starY + 4
+		next += 2
+		if l.stack {
+			next++ // the pitch is two short lines in a narrow pane
+		}
 	}
 	l.thanksY = next
 	l.heart = l.thanksY + 1
@@ -169,21 +189,40 @@ func (s Settings) renderSupportCafeSection(width int) settingsSectionBody {
 	cafeSteamWisps(c, f, kx, l.linkY-1, 1, fade)
 
 	open, copyF := supportOpenField(0), supportCopyField(0)
+	hasStar := len(supportLinks) > 1
+	var starLabel string
+	if hasStar {
+		starLabel = supportLinks[1].Button
+	}
 	if l.stack {
 		cafeButton(c, l.cx, l.openY, cafeBuyLabel, s.focusedField == open, fade)
 		cafeButton(c, l.cx, l.copyY, cafeCopyLabel, s.focusedField == copyF, fade)
+		if hasStar {
+			cafeButton(c, l.cx, l.starY, starLabel, s.focusedField == supportOpenField(1), fade)
+		}
 	} else {
 		bw1, bw2 := len(cafeBuyLabel)+4, len(cafeCopyLabel)+4
-		x := l.cx - (bw1+2+bw2)/2
+		total := bw1 + 2 + bw2
+		bw3 := 0
+		if hasStar {
+			bw3 = len(starLabel) + 4
+			total += 2 + bw3
+		}
+		x := l.cx - total/2
 		cafeButton(c, x+bw1/2, l.openY, cafeBuyLabel, s.focusedField == open, fade)
 		cafeButton(c, x+bw1+2+bw2/2, l.copyY, cafeCopyLabel, s.focusedField == copyF, fade)
+		if hasStar {
+			cafeButton(c, x+bw1+2+bw2+2+bw3/2, l.starY, starLabel, s.focusedField == supportOpenField(1), fade)
+		}
 	}
 	text(l.urlY, link.URL, cafeMuted, false)
-	if len(supportLinks) > 1 {
-		star := supportLinks[1]
-		text(l.pitchY, "Not able to sponsor? A star on GitHub", cafeMuted, false)
-		text(l.pitchY+1, "is free and helps people find Tidemail.", cafeMuted, false)
-		cafeButton(c, l.cx, l.starY, star.Button, s.focusedField == supportOpenField(1), fade)
+	if hasStar {
+		if l.stack {
+			text(l.pitchY, "Not able to sponsor?", cafeMuted, false)
+			text(l.pitchY+1, "A free GitHub star helps too.", cafeMuted, false)
+		} else {
+			text(l.pitchY, "Not able to sponsor? A free GitHub star helps too.", cafeMuted, false)
+		}
 	}
 	text(l.thanksY, "Thank you for supporting Tidemail -allie", cafeMuted, false)
 	pulse := 0.5 + 0.5*math.Sin(f*0.22)
@@ -193,12 +232,16 @@ func (s Settings) renderSupportCafeSection(width int) settingsSectionBody {
 		cafeChase(c, s.supportPulseFrame, h-2)
 	}
 
+	anchors := map[settingsField]int{
+		open:  l.openY,
+		copyF: l.copyY,
+	}
+	if hasStar {
+		anchors[supportOpenField(1)] = l.starY
+	}
 	return settingsSectionBody{
-		lines: c.lines(),
-		anchors: map[settingsField]int{
-			open:  l.openY,
-			copyF: l.copyY,
-		},
+		lines:   c.lines(),
+		anchors: anchors,
 	}
 }
 
