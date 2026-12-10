@@ -17,7 +17,9 @@ const (
 	fmList        filterMode = iota
 	fmPickAccount            // choosing which account (or All) the new rule applies to
 	fmInput                  // typing an English description
-	fmReview                 // reviewing an AI-generated rule before saving
+	fmReview                 // reviewing a drafted rule before saving
+	fmForm                   // building or editing a rule by hand
+	fmChoose                 // choosing how to write a new rule
 )
 
 type filterSaveIntent int
@@ -44,6 +46,13 @@ type filterManager struct {
 	// editID is the rule being edited (0 when writing a new one): saving then
 	// updates it in place, keeping its position and on/off state.
 	editID int64
+	// form is the manual rule form; draftFromForm says the draft under review
+	// came from it, so editing goes back there rather than to a description.
+	form          ruleForm
+	draftFromForm bool
+	choiceCursor  int // fmChoose: 0 = build by hand, 1 = describe in English
+	// origin is the overlay the manager was opened from; Esc returns there.
+	origin overlayMode
 	// deleteArmed is the rule the first press of delete is waiting to confirm.
 	deleteArmed int64
 }
@@ -78,6 +87,10 @@ func (m Model) handleFilterManager(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleFilterInput(key)
 	case fmReview:
 		return m.handleFilterReview(key)
+	case fmForm:
+		return m.handleFilterForm(key)
+	case fmChoose:
+		return m.handleFilterChoose(key)
 	default:
 		return m.handleFilterList(key)
 	}
@@ -93,6 +106,10 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case keyMatches(key, m.keys.Cancel):
 		m.overlay = overlayNone
+		if m.filterManager.origin == overlaySettings {
+			m.overlay = overlaySettings
+			m.loadSettingsFilters() // the rules may have changed
+		}
 		return m, nil
 	case keyMatches(key, m.keys.Up):
 		if m.filterManager.cursor > 0 {
@@ -107,14 +124,21 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.String() == "n":
 		// First choose which account (or All) the rule applies to; the chosen
 		// account's folders validate any move target.
-		m.filterManager.mode = fmPickAccount
-		m.filterManager.acctCursor = m.defaultAcctCursor()
-		m.filterManager.status = ""
-		m.filterManager.editID = 0
-		return m, nil
+		return m.startFilterNew(), nil
 	case key.String() == "e":
-		// Edit the rule's description; Enter regenerates the rule from it, and
-		// saving replaces the rule in place.
+		// Edit the rule in the form; saving replaces it in place.
+		r := m.selectedRule()
+		if r == nil {
+			return m, nil
+		}
+		m = m.editFilterForm(*r)
+		if m.filterManager.mode != fmForm {
+			return m, nil // the rule could not be read; the status says why
+		}
+		return m, m.scheduleFormCount()
+	case key.String() == "E":
+		// Reword the rule: its description reopens, Enter has the AI rebuild the
+		// rule from it, and saving replaces the rule in place.
 		r := m.selectedRule()
 		if r == nil {
 			return m, nil
@@ -174,6 +198,64 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.applyRulesCmd(m.allMailboxIDs(), false, 0)
 	}
 	return m, nil
+}
+
+// startFilterNew begins a new rule. With an AI provider set up it asks how to
+// write it; without one there is only the form.
+func (m Model) startFilterNew() Model {
+	m.filterManager.editID = 0
+	m.filterManager.status = ""
+	if strings.TrimSpace(m.cfg.AI.Provider) == "" {
+		return m.startFilterForm()
+	}
+	m.filterManager.choiceCursor = 0
+	m.filterManager.mode = fmChoose
+	return m
+}
+
+func (m Model) handleFilterChoose(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case keyMatches(key, m.keys.Cancel):
+		m.filterManager.mode = fmList
+	case keyMatches(key, m.keys.Up), keyMatches(key, m.keys.Down):
+		m.filterManager.choiceCursor = 1 - m.filterManager.choiceCursor
+	case key.String() == "b":
+		return m.startFilterForm(), nil
+	case key.String() == "d":
+		return m.startFilterDescribe(), nil
+	case keyMatches(key, m.keys.Confirm):
+		if m.filterManager.choiceCursor == 0 {
+			return m.startFilterForm(), nil
+		}
+		return m.startFilterDescribe(), nil
+	}
+	return m, nil
+}
+
+func (m Model) filterChooseRows(width int, chrome managerChrome) []string {
+	options := [][2]string{
+		{"Build by hand", "choose fields, tags and folders from lists"},
+		{"Describe in English", "the AI drafts the rule for you to review"},
+	}
+	labelW := max(1, width-2)
+	rows := make([]string, 0, len(options))
+	for i, o := range options {
+		selected := i == m.filterManager.choiceCursor
+		text := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.text).Render(" " + o[0])
+		hint := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Render("  " + o[1])
+		rows = append(rows, listRowHit(i, m.filterManager.choiceCursor, softRail(chrome, selected, chrome.baseBg)+padStyled(truncateStyled(text+hint, labelW, chrome.baseBg), labelW, chrome.baseBg)))
+	}
+	return rows
+}
+
+// startFilterDescribe begins a new rule written in English: the account is
+// chosen first, since its folders and tags are what the description may name.
+func (m Model) startFilterDescribe() Model {
+	m.filterManager.mode = fmPickAccount
+	m.filterManager.acctCursor = m.defaultAcctCursor()
+	m.filterManager.status = ""
+	m.filterManager.editID = 0
+	return m
 }
 
 // acctOptionCount is the number of rows in the account picker: "All" + accounts.
@@ -315,11 +397,19 @@ func (m Model) handleFilterReview(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterManager.status = "discarded"
 		return m, nil
 	case key.String() == "e":
+		if m.filterManager.draftFromForm {
+			m.filterManager.mode = fmForm
+			m.filterManager.form.syncFocus()
+			return m, nil
+		}
 		m.filterManager.input.Focus()
 		m.filterManager.mode = fmInput
 		m.openFilterCompletion()
 		m.filterManager.refreshCompletion()
 		return m, nil
+	case key.String() == "f":
+		m = m.loadRuleForm(m.filterManager.draft, m.filterManager.draftAcct, m.filterManager.draftEn)
+		return m, m.scheduleFormCount()
 	// ctrl+s saves here as it does in settings and the account manager; enter
 	// stays as the plain confirm.
 	case keyMatches(key, m.keys.Confirm), keyMatches(key, m.keys.Save):
@@ -562,19 +652,36 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		} else {
 			actions = renderSoftHints(width, chrome, "enter", "generate", "esc", "back")
 		}
+	case fmChoose:
+		actions = renderSoftHints(width, chrome, "enter", "choose", "b", "by hand", "d", "describe", "esc", "back")
+	case fmForm:
+		if m.filterManager.form.picker.visible() {
+			actions = renderSoftHints(width, chrome, "↑↓", "choose", "tab/enter", "insert", "esc", "close list")
+		} else {
+			actions = lipgloss.JoinVertical(lipgloss.Left,
+				renderSoftHints(width, chrome, "tab", "next", "↑↓", "row", "←→", "change", "enter", "select"),
+				renderSoftHints(width, chrome, "^d", "remove condition", "^s", "review", "esc", "back"))
+		}
 	case fmReview:
+		more := renderSoftHints(width, chrome, "a", "run all", "e", "edit text", "f", "edit in form")
+		if m.filterManager.draftFromForm {
+			more = renderSoftHints(width, chrome, "a", "run all", "e", "edit")
+		}
 		actions = lipgloss.JoinVertical(lipgloss.Left,
 			renderSoftHints(width, chrome, "^s/enter", "save", "r", "run", "esc", "discard"),
-			renderSoftHints(width, chrome, "a", "run all", "e", "edit text"))
+			more)
 	default:
 		actions = lipgloss.JoinVertical(lipgloss.Left,
 			renderSoftHints(width, chrome, "n", "new", "e", "edit", "space", "on/off", "t", "test", "esc", "close"),
-			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d d", "delete"))
+			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d d", "delete", "E", "reword"))
 	}
 
 	// Reserve exactly one status line (blank when empty) so the modal never
 	// changes height as status text appears/clears.
 	statusText := m.filterManager.status
+	if statusText == "" && !m.cfg.Display.FiltersEnabled {
+		statusText = "Filters are paused: new mail is not filtered (Settings → Filters)."
+	}
 	status := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Width(width).Padding(0, 2).
 		Render(clampView(statusText, max(1, width-4), 1, chrome.baseBg))
 
@@ -614,6 +721,10 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 				bodyLines = append(bodyLines, gap+row+gap)
 			}
 		}
+	case fmForm:
+		bodyLines = m.filterFormLines(width, bodyH, chrome)
+	case fmChoose:
+		bodyLines = m.filterChooseRows(width, chrome)
 	case fmReview:
 		heading := "Generated rule:"
 		if m.filterManager.editID != 0 {
@@ -626,7 +737,11 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		if m.filterManager.draft.WaitsForPluginTags() {
 			review += "\n\nThis rule tests for a missing plugin tag, so on new mail it waits for plugins to run first when they run automatically."
 		}
-		review += "\n\nFrom: " + m.filterManager.draftEn
+		if m.filterManager.draftFromForm {
+			review += "\n\nName: " + m.filterManager.draftEn
+		} else {
+			review += "\n\nFrom: " + m.filterManager.draftEn
+		}
 		bodyLines = wrapBodyBlock(review, width, chrome)
 	default:
 		bodyLines = m.filterListRows(width, chrome)
@@ -668,7 +783,7 @@ func padBlock(lines []string, h, width int, bg lipgloss.Color) string {
 func (m Model) filterListRows(width int, chrome managerChrome) []string {
 	if len(m.filterManager.rules) == 0 {
 		return []string{lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Width(width).Padding(0, 2).
-			Render(clampView("No filters yet. Press n to create one from plain English.", max(1, width-4), 1, chrome.baseBg))}
+			Render(clampView("No filters yet. Press n to build one by hand or describe it in English.", max(1, width-4), 1, chrome.baseBg))}
 	}
 	labelW := max(1, width-2) // minus the 2-cell rail
 	rows := make([]string, 0, len(m.filterManager.rules))

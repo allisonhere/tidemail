@@ -35,8 +35,8 @@ Return ONLY a JSON object (no prose, no code fences) with this exact shape:
   "action": { "type": <action>, "target": <folder name, only for "move"> }
 }
 
-Allowed field: from, to, cc, subject, body, has_attachment, tag
-Allowed op: contains, not_contains, equals, starts_with, ends_with, is_true, has, not_has
+Allowed field: %s
+Allowed op: %s
 "has_attachment" is a boolean field: op must be "is_true" or "equals", and
 value must be "true" or "false" ("is_true" with no value also means "true").
 No other op works on "has_attachment" — e.g. for "no attachment", use
@@ -47,7 +47,7 @@ value must be exactly one of the existing tags. A word starting with # in the
 description (#billing, or #"To Do" when the name has spaces) names a tag when it
 matches an existing tag; otherwise read it as ordinary text. Never invent a tag.
 Existing tags: %s%s
-Allowed action.type: move, mark_read, archive, delete, spam
+Allowed action.type: %s
 Existing folders: %s%s
 A word starting with ! in the description (!Receipts, or !"My Folder" when the
 name has spaces) names a folder. If it matches an existing folder, use that
@@ -60,5 +60,5 @@ Use "all" when every condition must hold, "any" when one is enough.
 Keep values minimal (e.g. a domain like "substack.com", not a full address).
 
 English description:
-%s`, tagList, namedTags, folderList, namedFolders, english)
+%s`, strings.Join(fieldNames(), ", "), strings.Join(operatorNames(), ", "), tagList, namedTags, strings.Join(actionNames(), ", "), folderList, namedFolders, english)
 }

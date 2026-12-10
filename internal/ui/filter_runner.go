@@ -406,7 +406,7 @@ func (m Model) pluginEventsActive() bool {
 // message is in an inbox, as with a rule-triggered run.
 func (m *Model) applyTagRulesToMessageCmd(messageID int64) tea.Cmd {
 	database := m.db
-	if database == nil {
+	if database == nil || !m.cfg.Display.FiltersEnabled {
 		return nil
 	}
 	records, err := database.ListRules()

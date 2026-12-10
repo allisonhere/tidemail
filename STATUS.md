@@ -213,9 +213,11 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   `Ctrl+D` forgets one). Typing `#` opens a colored tag list (`↑`/`↓`,
   `Tab`/`Enter` insert, `Esc` closes). Filter rules can test tags, with the same
   list in the filter description box, where `!` also lists folders for the move
-  target; tag rules re-run when a plugin stores its result. In the filter list,
-  `e` edits a rule (rebuilt from its description, replaced in place) and `d`
-  deletes only on a second press. Unread-only filtering, command palette, desktop
+  target; tag rules re-run when a plugin stores its result. Filters live under
+  **Settings → Filters** (with a switch to pause them on arriving mail) and in the
+  command palette. A rule can be built by hand in a form, with a live match count
+  and no AI, or described in English; `e` edits a rule in the form (replaced in
+  place), `E` rewords it with the AI, and `d` deletes only on a second press. Unread-only filtering, command palette, desktop
   notifications; on Linux, a new-mail notification offers Mark Read,
   Delete (with the normal undo window), and Read actions. Mark Read and Delete
   cover every message in a batch; dismissing ignores it. Read or clicking the notification

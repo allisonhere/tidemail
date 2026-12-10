@@ -258,27 +258,30 @@ type DisplayConfig struct {
 	ThreadedConversations   bool   `toml:"threaded_conversations"`
 	// ConversationNewestParent makes a conversation's newest message its
 	// parent, with children newest to oldest; by default the oldest is the parent.
-	ConversationNewestParent bool   `toml:"conversation_newest_parent"`
-	ReadingWidth             int    `toml:"reading_width"`
-	AccountsWidthPercent     int    `toml:"accounts_width_percent"`
-	MessagesHeightPercent    int    `toml:"messages_height_percent"`
-	ConfirmQuit              bool   `toml:"confirm_quit"`
-	ShowHeaders              bool   `toml:"show_headers"`
-	UnreadFirst              bool   `toml:"unread_first"`
-	StarredFirst             bool   `toml:"starred_first"`
-	Notifications            bool   `toml:"notifications"`
-	Browser                  string `toml:"browser"`
-	Density                  string `toml:"density"`
-	PaneCorners              string `toml:"pane_corners"` // "square" or "round"
-	Shadow                   bool   `toml:"shadow"`       // drop shadow behind modal overlays
-	Transparent              bool   `toml:"transparent"`  // let the terminal's background opacity show through
-	ComposeVim               bool   `toml:"compose_vim"`
-	ComposeSearchRegex       bool   `toml:"compose_search_regex"` // expose the advanced Regex search toggle
-	ComposeWordWrap          bool   `toml:"compose_word_wrap"`    // wrap compose text at word boundaries (on by default)
-	ReplyFocusBody           bool   `toml:"reply_focus_body"`     // Reply and Reply All open with the caret in the body (off by default)
-	ComposeSpell             bool   `toml:"compose_spell"`        // offline spell check in compose (off by default)
-	SyncDrafts               bool   `toml:"sync_drafts"`          // upload drafts to the account's Drafts folder (on by default)
-	ComposeSpellLang         string `toml:"compose_spell_lang"`   // spell check language code; empty means English
+	ConversationNewestParent bool `toml:"conversation_newest_parent"`
+	ReadingWidth             int  `toml:"reading_width"`
+	AccountsWidthPercent     int  `toml:"accounts_width_percent"`
+	MessagesHeightPercent    int  `toml:"messages_height_percent"`
+	ConfirmQuit              bool `toml:"confirm_quit"`
+	// FiltersEnabled runs the saved filters on arriving mail. Off pauses them;
+	// testing and running a filter by hand still work.
+	FiltersEnabled     bool   `toml:"filters_enabled"`
+	ShowHeaders        bool   `toml:"show_headers"`
+	UnreadFirst        bool   `toml:"unread_first"`
+	StarredFirst       bool   `toml:"starred_first"`
+	Notifications      bool   `toml:"notifications"`
+	Browser            string `toml:"browser"`
+	Density            string `toml:"density"`
+	PaneCorners        string `toml:"pane_corners"` // "square" or "round"
+	Shadow             bool   `toml:"shadow"`       // drop shadow behind modal overlays
+	Transparent        bool   `toml:"transparent"`  // let the terminal's background opacity show through
+	ComposeVim         bool   `toml:"compose_vim"`
+	ComposeSearchRegex bool   `toml:"compose_search_regex"` // expose the advanced Regex search toggle
+	ComposeWordWrap    bool   `toml:"compose_word_wrap"`    // wrap compose text at word boundaries (on by default)
+	ReplyFocusBody     bool   `toml:"reply_focus_body"`     // Reply and Reply All open with the caret in the body (off by default)
+	ComposeSpell       bool   `toml:"compose_spell"`        // offline spell check in compose (off by default)
+	SyncDrafts         bool   `toml:"sync_drafts"`          // upload drafts to the account's Drafts folder (on by default)
+	ComposeSpellLang   string `toml:"compose_spell_lang"`   // spell check language code; empty means English
 	// Interactive CLI only; scripted commands ignore these.
 	CLIQuitAfterSend bool   `toml:"cli_quit_after_send"` // leave `tidemail cli` after a successful send or draft
 	CLISkipReview    bool   `toml:"cli_skip_review"`     // skip the wizard's review step when undo or a draft makes it safe
@@ -774,6 +777,7 @@ func DefaultConfig() Config {
 			Shadow:                  true,
 			Images:                  "auto",
 			ConfirmQuit:             true,
+			FiltersEnabled:          true,
 			ShowHeaders:             true,
 			Notifications:           true,
 			SendDelaySeconds:        5,

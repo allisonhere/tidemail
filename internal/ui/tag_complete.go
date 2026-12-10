@@ -88,7 +88,7 @@ func (m *Model) tagChoices(accountID int64) []tagChoice {
 // tagComplete is the state of the suggestion list for one kind of token in one
 // text box: #tags, or !folders.
 type tagComplete struct {
-	sigil      byte // '#' or '!'
+	sigil      byte // '#' or '!'; 0 completes the whole text box
 	choices    []tagChoice
 	matches    []tagChoice
 	cursor     int
@@ -100,6 +100,12 @@ type tagComplete struct {
 
 func newTagComplete(choices []tagChoice) tagComplete {
 	return tagComplete{sigil: '#', choices: choices}
+}
+
+// newBareComplete completes a whole text box, not a marked token inside it: the
+// tag or folder cell of the rule form.
+func newBareComplete(choices []tagChoice) tagComplete {
+	return tagComplete{choices: choices}
 }
 
 func newFolderComplete(choices []tagChoice) tagComplete {
@@ -141,6 +147,10 @@ func (t *tagComplete) move(delta int) {
 // accept replaces the #token with the highlighted tag and returns the new text
 // and the rune index the cursor belongs at, after the tag and a space.
 func (t tagComplete) accept(value string) (string, int) {
+	if t.sigil == 0 {
+		name := t.matches[t.cursor].tag.Name
+		return name, utf8.RuneCountInString(name)
+	}
 	insert := tokenInsertion(t.sigil, t.matches[t.cursor].tag.Name)
 	tail := value[t.end:]
 	cursor := utf8.RuneCountInString(value[:t.start]+insert) + 1 // past the space
@@ -160,6 +170,9 @@ var folderTokenPattern = regexp.MustCompile(`!"(?:[^"\\\n]|\\.)*(?:"|$)|\S+`)
 // of the name. A token whose closing quote is already typed is complete, so
 // nothing is offered.
 func activeToken(value string, cursor int, sigil byte) (start, end int, prefix string, ok bool) {
+	if sigil == 0 { // a bare box: the whole text is the name being typed
+		return 0, len(value), value[:min(cursor, len(value))], true
+	}
 	spans := folderTokenPattern.FindAllStringIndex(value, -1)
 	if sigil == '#' {
 		spans = db.SearchTokenSpans(value)

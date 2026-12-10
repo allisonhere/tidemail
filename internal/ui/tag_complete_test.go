@@ -166,7 +166,8 @@ func TestFilterInputTagDropdown(t *testing.T) {
 	}
 	m.filterManager = m.newFilterManager()
 	m.overlay = overlayFilterManager
-	m = typeRunes(t, m, "n")
+	m.cfg.AI.Provider = "ollama" // with a provider, n asks how to write the rule
+	m = typeRunes(t, m, "nd")
 	m.filterManager.acctCursor = 1 // account A
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = next.(Model)
@@ -341,7 +342,8 @@ func TestFilterInputFolderDropdownAndBlurb(t *testing.T) {
 	m, _, _, _ := taggedInboxModel(t)
 	m.filterManager = m.newFilterManager()
 	m.overlay = overlayFilterManager
-	m = typeRunes(t, m, "n")
+	m.cfg.AI.Provider = "ollama"
+	m = typeRunes(t, m, "nd")
 	m.filterManager.acctCursor = 1
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = next.(Model)

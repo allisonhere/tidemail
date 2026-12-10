@@ -78,7 +78,7 @@ func TestEditRuleReplacesItInPlace(t *testing.T) {
 	target := m.filterManager.rules[1]
 
 	m = pressFilterKey(t, m, 'j')
-	m = pressFilterKey(t, m, 'e')
+	m = pressFilterKey(t, m, 'E') // E rewords from the description; e opens the form
 	fm := m.filterManager
 	if fm.mode != fmInput || fm.input.Value() != "move substack everywhere" || fm.draftAcct != target.AccountID || fm.editID != target.ID {
 		t.Fatalf("edit did not open the rule's description: mode %v, input %q, account %d, editID %d", fm.mode, fm.input.Value(), fm.draftAcct, fm.editID)

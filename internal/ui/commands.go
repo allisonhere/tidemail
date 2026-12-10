@@ -303,12 +303,14 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
 		m.settings.pluginsAvailable = m.pluginsVisible()
+		m.loadSettingsFilters()
 		m.overlay = overlaySettings
 		return m, cmd
 	case "support":
 		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
 		m.settings.pluginsAvailable = m.pluginsVisible()
+		m.loadSettingsFilters()
 		m.settings.setActiveSection(ssSupport)
 		m.settings.setFocusedPane(settingsPaneDetail)
 		if len(supportLinks) > 0 {

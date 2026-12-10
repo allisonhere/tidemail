@@ -39,6 +39,8 @@ SearchHistoryDown,down,↓,next history entry; on a typed query opens history fi
 SearchComplete,tab,tab,complete the search from history (while typing in search),search
 SearchHistoryDelete,ctrl+d,ctrl+d,forget the highlighted history entry (while typing in search),search
 SearchTagList,#,#,open the tag list; up/down choose and tab or enter insert the tag; esc closes the list (while typing in search or in the filter description box),search
+FilterEdit,e,e,edit the selected filter in the form (Manage filters),filters
+FilterReword,E,E,reword the selected filter: its description reopens and the AI rebuilds the rule (Manage filters),filters
 FilterFolderList,!,!,open the folder list in the filter description box; up/down choose and tab or enter insert the folder; esc closes the list,filters
 UnreadOnly,u,u,toggle unread only,main
 Compose,c,c,compose (one account starts in To; multiple accounts start in From); in Drafts with a draft selected it opens that draft,main

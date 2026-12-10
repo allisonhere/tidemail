@@ -495,8 +495,9 @@ Connect OpenAI, Claude, Gemini, or a local Ollama server if you want message
 summaries and a compose proofread. TideMail can also turn a plain-language mail
 rule into a local filter that runs without an AI call for each message. Rules
 can test tags (`move #billing mail to !Receipts`); type `#` for a colored list of
-the tags you can use and `!` for a list of folders. Press `e` in the filter list
-to edit a rule; deleting one takes two presses of `d`.
+the tags you can use and `!` for a list of folders. You can also build a filter
+by hand in a form, with no AI. Find them under **Settings → Filters**; press `e`
+in the filter list to edit a rule, and deleting one takes two presses of `d`.
 
 AI stays off until you configure a provider.
 

@@ -1903,6 +1903,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.filterManager.draft = msg.Rule
+			m.filterManager.draftFromForm = false
 			m.filterManager.mode = fmReview
 			m.filterManager.status = ""
 		}
@@ -1923,6 +1924,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.finishSaveDraftRule(msg.Intent)
+
+	case filterFormTickMsg:
+		return m.handleFilterFormTick(msg)
+
+	case filterFormCountMsg:
+		return m.handleFilterFormCount(msg)
 
 	case FilterRunMsg:
 		if msg.Err != nil {
@@ -2966,6 +2973,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
 		m.settings.pluginsAvailable = m.pluginsVisible()
+		m.loadSettingsFilters()
 		m.overlay = overlaySettings
 		return m, cmd
 
@@ -3943,6 +3951,8 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case settingsActionMailTags:
 		return m.openMailTagSettings()
+	case settingsActionOpenFilters, settingsActionBuildFilter, settingsActionDescribeFilter:
+		return m.openFiltersFromSettings(action)
 	case settingsActionTagColors:
 		return m.openTagColors(overlaySettings)
 	case settingsActionCopyManualInstall:

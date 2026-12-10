@@ -3,23 +3,18 @@ package filter
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
-var validFields = map[string]bool{
-	FieldFrom: true, FieldTo: true, FieldCC: true,
-	FieldSubject: true, FieldBody: true, FieldHasAttachment: true, FieldTag: true,
+// validAction reports whether t is an action a rule can have.
+func validAction(t string) bool {
+	return slices.Contains(actionNames(), t)
 }
 
-var validOps = map[string]bool{
-	OpContains: true, OpNotContains: true, OpEquals: true,
-	OpStartsWith: true, OpEndsWith: true, OpIsTrue: true,
-	OpHas: true, OpNotHas: true,
-}
-
-var validActions = map[string]bool{
-	ActionMove: true, ActionMarkRead: true, ActionArchive: true,
-	ActionDelete: true, ActionSpam: true,
+// validOp reports whether op is an operator any field uses.
+func validOp(op string) bool {
+	return slices.Contains(operatorNames(), op) || tagOp(op)
 }
 
 // Parse decodes a rule from JSON. It tolerates surrounding prose or Markdown code
@@ -69,31 +64,34 @@ func Validate(r Rule, _ []string) error {
 		return fmt.Errorf("rule has no conditions")
 	}
 	for _, c := range r.Conditions {
-		if !validFields[c.Field] {
+		spec, ok := SpecFor(c.Field)
+		if !ok {
 			return fmt.Errorf("unknown field %q", c.Field)
 		}
-		if !validOps[c.Op] {
+		if !validOp(c.Op) {
 			return fmt.Errorf("unknown operator %q", c.Op)
 		}
-		if c.Field == FieldHasAttachment {
+		switch spec.Kind {
+		case ValueBool:
 			if _, ok := attachmentWant(c.Op, c.Value); !ok {
 				return fmt.Errorf("has_attachment only accepts op %q or %q, with value %q, %q, or empty (meaning %q)",
 					OpIsTrue, OpEquals, "true", "false", "true")
 			}
 			continue
-		}
-		if c.Field == FieldTag {
-			if !tagOp(c.Op) {
+		case ValueTag:
+			if !spec.Accepts(c.Op) {
 				return fmt.Errorf("tag only accepts op %q or %q", OpHas, OpNotHas)
 			}
-		} else if c.Op == OpHas || c.Op == OpNotHas {
-			return fmt.Errorf("op %q only works on the tag field", c.Op)
+		default:
+			if !spec.Accepts(c.Op) {
+				return fmt.Errorf("op %q does not work on the %s field", c.Op, c.Field)
+			}
 		}
 		if strings.TrimSpace(c.Value) == "" {
 			return fmt.Errorf("condition on %q has an empty value", c.Field)
 		}
 	}
-	if !validActions[r.Action.Type] {
+	if !validAction(r.Action.Type) {
 		return fmt.Errorf("unknown action %q", r.Action.Type)
 	}
 	if r.Action.Type == ActionMove {

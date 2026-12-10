@@ -310,9 +310,11 @@ func helpSections(keys KeyMap) []helpSection {
 		{
 			name: "Filters Modal",
 			entries: []helpEntry{
-				{"n", "new rule: choose account, then describe rule in plain English; type # to pick a tag or ! to pick a folder (↑/↓ choose, tab/enter insert, esc closes the list); rules can test tags such as #billing or #\"To Do\""},
+				{"n", "new rule: build it by hand in a form (no AI), or with an AI provider set up, describe it in plain English; in a description type # to pick a tag or ! to pick a folder (↑/↓ choose, tab/enter insert, esc closes the list)"},
+				{"Form", "tab/shift+tab next/previous cell, ↑/↓ row, ←/→ or enter change a choice, ctrl+d remove condition, ctrl+s review, esc back; tag and folder cells list matches; the rule's match count shows under the form"},
 				{keys.Space.Help().Key, "enable or disable selected rule"},
-				{"e", "edit selected rule: change its description, enter rebuilds the rule, saving replaces it in place (same position and on/off state)"},
+				{"e", "edit selected rule in the form; saving replaces it in place (same position and on/off state)"},
+				{"E", "reword selected rule: its description reopens and the AI rebuilds the rule"},
 				{keys.Delete.Help().Key, "delete selected rule (press twice; any other key cancels)"},
 				{"t", "test selected rule on its accounts' inboxes without changing mail"},
 				{"r", "run selected rule on its accounts' inboxes"},
@@ -320,7 +322,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"move", "new destination folders are created when the rule is saved"},
 				{"J/K", "move selected rule down/up in priority"},
 				{"Review: ctrl+s/enter", "save generated rule"},
-				{"Review: r/a/e", "save+run, save+run all, or edit text"},
+				{"Review: r/a/e/f", "save+run, save+run all, edit text (or the form for a hand-built rule), edit in form"},
 			},
 		},
 		{

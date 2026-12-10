@@ -235,6 +235,7 @@ func (m Model) handleCatalogChanged(msg CatalogChangedMsg) (tea.Model, tea.Cmd) 
 	m.bodyCache.clear()
 	m.viewportCache.clear()
 	m.settings.pluginsAvailable = m.pluginsVisible()
+	m.loadSettingsFilters()
 	m.settings.pluginPaneLoaded = false
 	switch msg.Action {
 	case catalogRemove:

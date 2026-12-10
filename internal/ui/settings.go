@@ -107,6 +107,10 @@ const (
 	sfCLIQuitAfterSend
 	sfCLISkipReview
 	sfCLISignature
+	sfFiltersEnabled
+	sfFiltersManage
+	sfFiltersBuild
+	sfFiltersDescribe
 	// sfBackToSections is the first focusable target in the detail pane.
 	// Activating it restores focus to the sidebar so users never auto-land on a text input.
 	sfBackToSections
@@ -124,6 +128,7 @@ const (
 	ssUpdates
 	ssChangelog
 	ssAI
+	ssFilters
 	ssPlugins
 	ssAdvanced
 	ssSupport
@@ -153,6 +158,9 @@ const (
 	settingsActionCopyManualInstall
 	settingsActionTagColors
 	settingsActionMailTags
+	settingsActionOpenFilters
+	settingsActionBuildFilter
+	settingsActionDescribeFilter
 	settingsActionOpenSupport
 	settingsActionCopySupport
 )
@@ -217,6 +225,7 @@ var (
 		"UPDATES",
 		"CHANGELOG",
 		"AI",
+		"FILTERS",
 		"PLUGINS",
 		"ADVANCED",
 		"SUPPORT",
@@ -341,6 +350,10 @@ type Settings struct {
 	pluginsAvailable bool
 	pluginPaneLoaded bool
 	pluginEditing    bool
+
+	// Filters
+	filtersEnabled bool
+	filterRules    []settingsFilterRule // read-only summary, loaded when Settings opens
 
 	// Display
 	icons                    bool
@@ -511,6 +524,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		imagesOff:                strings.EqualFold(strings.TrimSpace(cfg.Display.Images), "off"),
 		imagesSupported:          termimage.DetectFromEnv().GraphicsEnabled(),
 		confirmQuit:              cfg.Display.ConfirmQuit,
+		filtersEnabled:           cfg.Display.FiltersEnabled,
 		showHeaders:              cfg.Display.ShowHeaders,
 		notifications:            cfg.Display.Notifications,
 		mouseSupport:             cfg.Display.MouseSupport,
@@ -562,6 +576,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 			ssUpdates:   sfBackToSections,
 			ssChangelog: sfBackToSections,
 			ssAI:        sfBackToSections,
+			ssFilters:   sfBackToSections,
 			ssPlugins:   sfBackToSections,
 			ssAdvanced:  sfBackToSections,
 			ssSupport:   supportOpenField(0),
@@ -616,6 +631,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	}
 	cfg.Display.FilterLinks = s.filterLinks
 	cfg.Display.ConfirmQuit = s.confirmQuit
+	cfg.Display.FiltersEnabled = s.filtersEnabled
 	cfg.Display.ShowHeaders = s.showHeaders
 	cfg.Display.Notifications = s.notifications
 	cfg.Display.MouseSupport = s.mouseSupport
@@ -929,6 +945,8 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		}
 		fields = append(fields, sfTestAIConnection, sfSavePath, sfMarkReadOnSummarize)
 		return fields
+	case ssFilters:
+		return []settingsField{sfBackToSections, sfFiltersEnabled, sfFiltersManage, sfFiltersBuild, sfFiltersDescribe}
 	case ssChangelog, ssPlugins:
 		return []settingsField{sfBackToSections}
 	case ssAdvanced:
@@ -1472,6 +1490,29 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 			s.tagPickerIdx = (s.tagPickerIdx + 1) % len(tagAppearanceOptions)
 			s.applyTagAppearanceSelection()
 			s.setFocusedField(sfTagStyle)
+		case keyMatches(key, keys.Down):
+			s.setFocusedField(s.nextField())
+		case keyMatches(key, keys.Up):
+			s.setFocusedField(s.prevField())
+		}
+
+	case sfFiltersEnabled:
+		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
+			s.filtersEnabled = !s.filtersEnabled
+		} else if keyMatches(key, keys.Down) {
+			s.setFocusedField(s.nextField())
+		} else if keyMatches(key, keys.Up) {
+			s.setFocusedField(s.prevField())
+		}
+
+	case sfFiltersManage, sfFiltersBuild, sfFiltersDescribe:
+		switch {
+		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter):
+			s.action = map[settingsField]settingsAction{
+				sfFiltersManage:   settingsActionOpenFilters,
+				sfFiltersBuild:    settingsActionBuildFilter,
+				sfFiltersDescribe: settingsActionDescribeFilter,
+			}[s.focusedField]
 		case keyMatches(key, keys.Down):
 			s.setFocusedField(s.nextField())
 		case keyMatches(key, keys.Up):
@@ -2369,6 +2410,9 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 
 	case ssAI:
 		b.addAISection()
+
+	case ssFilters:
+		b.addFiltersSection()
 
 	case ssPlugins:
 		if !s.pluginsAvailable {

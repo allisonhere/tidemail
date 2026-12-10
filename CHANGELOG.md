@@ -24,9 +24,20 @@ All notable changes to TideMail are documented in this file.
 - Typing `#` in the filter description box or the search box opens a list of tags,
   each in its own color. `↑`/`↓` choose, `Tab` or `Enter` insert the tag, and
   `Esc` closes the list.
-- Edit an existing filter. Press `e` on a rule in **Manage filters** to change
-  its description, `Enter` to rebuild the rule, and save to replace it in place,
-  keeping its position, account, and on/off state.
+- Build a filter by hand, with no AI. **Manage filters → n** (or **Settings → Filters →
+  Build by hand**) opens a form: pick the account, whether all or any conditions
+  must hold, and each condition's field, operator and value, then the action and
+  folder. Tag and folder cells list what exists as you type, and under the form
+  the rule is shown in words with how many cached messages in the inbox it would
+  match. It ends on the same review screen as an AI-written rule.
+- **Settings → Filters**, after AI, shows your filters at a glance and starts a
+  new one, so they are easy to find. **Run filters on new mail** pauses every
+  filter on arriving mail without deleting any (`filters_enabled` in
+  `config.toml`); testing and running a filter by hand still work.
+- Edit an existing filter: `e` in **Manage filters** opens it in the form, and
+  saving replaces it in place, keeping its position, account, and on/off state.
+  `E` rewords it instead, reopening its description for the AI to rebuild. On
+  the AI review screen, `f` opens the rule in the form to adjust it by hand.
 - Typing `!` in the filter description box opens a list of folders, for the move
   target (`move #billing mail to !Receipts`). A `!name` that is not an existing
   folder is still a new folder to create. A line at the bottom of the box reminds

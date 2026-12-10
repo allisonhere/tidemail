@@ -93,16 +93,20 @@ func (r Rule) Matches(m db.Message) bool {
 }
 
 func (c Condition) matches(m db.Message) bool {
-	if c.Field == FieldTag {
-		return c.matchesTag(m)
+	spec, ok := SpecFor(c.Field)
+	if !ok {
+		return false
 	}
-	if c.Field == FieldHasAttachment {
+	switch spec.Kind {
+	case ValueTag:
+		return c.matchesTag(m)
+	case ValueBool:
 		want, ok := attachmentWant(c.Op, c.Value)
 		// Validate rejects any rule reaching this, so ok=false here is inert
 		// rather than a silent inversion of what the rule's author meant.
 		return ok && m.HasAttachment == want
 	}
-	hay := strings.ToLower(fieldValue(m, c.Field))
+	hay := strings.ToLower(spec.text(m))
 	needle := strings.ToLower(strings.TrimSpace(c.Value))
 	switch c.Op {
 	case OpContains:
@@ -142,22 +146,5 @@ func attachmentWant(op, value string) (want bool, ok bool) {
 		return false, true
 	default:
 		return false, false
-	}
-}
-
-func fieldValue(m db.Message, field string) string {
-	switch field {
-	case FieldFrom:
-		return m.From
-	case FieldTo:
-		return m.To
-	case FieldCC:
-		return m.CC
-	case FieldSubject:
-		return m.Subject
-	case FieldBody:
-		return m.BodyText
-	default:
-		return ""
 	}
 }

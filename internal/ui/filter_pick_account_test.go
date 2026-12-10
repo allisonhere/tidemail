@@ -38,8 +38,10 @@ func TestPickAccountSetsDraftScope(t *testing.T) {
 	m.filterManager = m.newFilterManager()
 	m.overlay = overlayFilterManager
 
-	// n -> account picker
+	// n -> how to write it (with an AI provider) -> d: describe it -> account picker
+	m.cfg.AI.Provider = "ollama"
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	next, _ = next.(Model).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	m = next.(Model)
 	if m.filterManager.mode != fmPickAccount {
 		t.Fatalf("expected account picker, got mode %v", m.filterManager.mode)
