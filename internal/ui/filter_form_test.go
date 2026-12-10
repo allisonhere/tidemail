@@ -16,14 +16,6 @@ func sendFormKey(t *testing.T, m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	return next.(Model), cmd
 }
 
-func sendFormKeys(t *testing.T, m Model, types ...tea.KeyType) Model {
-	t.Helper()
-	for _, k := range types {
-		m, _ = sendFormKey(t, m, tea.KeyMsg{Type: k})
-	}
-	return m
-}
-
 // newFormTestModel opens the manual form on account A's inbox, which holds one message
 // from substack.com and a Thunderbird "To Do" tag.
 func newFormTestModel(t *testing.T) (Model, *db.DB, int64) {

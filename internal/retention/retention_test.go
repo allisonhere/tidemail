@@ -196,12 +196,11 @@ func TestRunStopsAtTheCap(t *testing.T) {
 	if mail.moves[0][0] != 1 {
 		t.Fatalf("first batch starts at %d, want the oldest (1)", mail.moves[0][0])
 	}
-	policies := []db.RetentionPolicy{}
 	p := f.policy(14)
 	id, _ := f.db.UpsertRetentionPolicy(p)
 	p.ID = id
 	Run(context.Background(), f.db, mail, p, time.Now(), ScheduledCap) //nolint:errcheck
-	policies, _ = f.db.ListRetentionPolicies()
+	policies, _ := f.db.ListRetentionPolicies()
 	if !policies[0].LastMore || policies[0].LastRun.IsZero() {
 		t.Fatalf("policy not stamped: %+v", policies[0])
 	}

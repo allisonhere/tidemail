@@ -186,7 +186,7 @@ func TestEncryptedMailIsNeverOpened(t *testing.T) {
 
 	// PGP/MIME: the encrypted part is itself an attachment.
 	m, opened = attachModel(t, "", att, db.Attachment{Filename: "encrypted.asc", ContentType: "application/pgp-encrypted", Data: []byte("Version: 1")})
-	next, cmd = m.startOpenAttachment()
+	next, _ = m.startOpenAttachment()
 	m = next.(Model)
 	m.overlay = overlayNone
 	next, cmd = m.beginOpenAttachment(m.contentAttachments[0])
