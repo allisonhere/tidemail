@@ -76,8 +76,33 @@ func markHit(id, s string) string {
 	if !hitMarking || s == "" {
 		return s
 	}
+	open, closing := hitSequences(id)
+	return open + s + closing
+}
+
+// hitSequences returns the markers that open and close a hit for id, or empty
+// strings when hits are not being marked. markHit wraps text in them; a canvas
+// that builds its rows cell by cell emits them itself.
+func hitSequences(id string) (open, closing string) {
+	if !hitMarking {
+		return "", ""
+	}
 	n := strconv.Itoa(hitNumber(id))
-	return "\x1b[" + hitOpenParam + ";" + n + "z" + s + "\x1b[" + hitCloseParam + ";" + n + "z"
+	return "\x1b[" + hitOpenParam + ";" + n + "z", "\x1b[" + hitCloseParam + ";" + n + "z"
+}
+
+// markHitLines marks each line of a multi-line piece on its own. A piece left
+// open across a newline would record a full-width hit on every later line, so a
+// bordered button needs one mark per row.
+func markHitLines(id, s string) string {
+	if !hitMarking {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	for i := range lines {
+		lines[i] = markHit(id, lines[i])
+	}
+	return strings.Join(lines, "\n")
 }
 
 // parseHitMarker reports whether s starts with a hit marker, returning

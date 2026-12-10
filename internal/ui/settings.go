@@ -2655,10 +2655,12 @@ func (s Settings) renderSupportButtons(link SupportLink, index, width int, chrom
 		label = cafeBuyLabel
 	}
 	openBtn := renderSettingsLinkButton(label, openW, s.focusedField == supportOpenField(index), chrome.baseBg, chrome)
+	openBtn = markHitLines(settingsHitButton+strconv.Itoa(int(supportOpenField(index))), openBtn)
 	if link.NoCopy {
 		return lipgloss.NewStyle().Background(chrome.baseBg).Width(width).Align(lipgloss.Center).Render(openBtn), 0
 	}
 	copyBtn := renderSettingsLinkButton("Copy link", copyW, s.focusedField == supportCopyField(index), chrome.baseBg, chrome)
+	copyBtn = markHitLines(settingsHitButton+strconv.Itoa(int(supportCopyField(index))), copyBtn)
 	gap := lipgloss.NewStyle().Background(chrome.baseBg).Width(2).Height(lipgloss.Height(openBtn)).Render("")
 	line := lipgloss.JoinHorizontal(lipgloss.Center, openBtn, gap, copyBtn)
 	if lipgloss.Width(line) <= width {
@@ -4019,6 +4021,9 @@ func (s Settings) renderAboutLinks(width int, chrome managerChrome) string {
 	supportBtn := renderSettingsLinkButton("Support Tidemail", 16, s.focusedField == sfAboutSupport, aboutBg, chrome)
 	repoBtn := renderSettingsLinkButton("Repository", 14, s.focusedField == sfAboutRepo, aboutBg, chrome)
 	issuesBtn := renderSettingsLinkButton("Issues", 14, s.focusedField == sfAboutIssues, aboutBg, chrome)
+	supportBtn = markHitLines(settingsHitButton+strconv.Itoa(int(sfAboutSupport)), supportBtn)
+	repoBtn = markHitLines(settingsHitButton+strconv.Itoa(int(sfAboutRepo)), repoBtn)
+	issuesBtn = markHitLines(settingsHitButton+strconv.Itoa(int(sfAboutIssues)), issuesBtn)
 	gap := lipgloss.NewStyle().
 		Background(aboutBg).
 		Width(2).

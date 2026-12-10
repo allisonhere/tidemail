@@ -71,6 +71,24 @@ type sceneCell struct {
 type sceneCanvas struct {
 	w, h  int
 	cells []sceneCell
+	hits  []sceneHit
+}
+
+// sceneHit is a rectangle of cells, [x0,x1) by [y0,y1), that a mouse click
+// resolves to id.
+type sceneHit struct {
+	x0, y0, x1, y1 int
+	id             string
+}
+
+// addHit makes the w by h cells at (x, y) clickable. The rectangle is clipped
+// to the canvas.
+func (c *sceneCanvas) addHit(x, y, w, h int, id string) {
+	x0, y0 := max(0, x), max(0, y)
+	x1, y1 := min(c.w, x+w), min(c.h, y+h)
+	if x1 > x0 && y1 > y0 {
+		c.hits = append(c.hits, sceneHit{x0, y0, x1, y1, id})
+	}
 }
 
 func newSceneCanvas(w, h int) *sceneCanvas {
@@ -150,10 +168,26 @@ func (c *sceneCanvas) lines() []string {
 	for y := range c.h {
 		var b strings.Builder
 		row := c.cells[y*c.w : (y+1)*c.w]
+		var rowHits []sceneHit
+		for _, h := range c.hits {
+			if y >= h.y0 && y < h.y1 {
+				rowHits = append(rowHits, h)
+			}
+		}
 		start := 0
 		for x := 1; x <= c.w; x++ {
-			if x < c.w && row[x].fg == row[start].fg && row[x].bg == row[start].bg && row[x].bold == row[start].bold {
+			edge := false // a hit opens or closes here, so the run must split
+			for _, h := range rowHits {
+				edge = edge || x == h.x0 || x == h.x1
+			}
+			if x < c.w && !edge && row[x].fg == row[start].fg && row[x].bg == row[start].bg && row[x].bold == row[start].bold {
 				continue
+			}
+			for _, h := range rowHits {
+				if h.x0 == start {
+					open, _ := hitSequences(h.id)
+					b.WriteString(open)
+				}
 			}
 			run.Reset()
 			for _, cl := range row[start:x] {
@@ -171,6 +205,12 @@ func (c *sceneCanvas) lines() []string {
 				Background(first.bg.color()).
 				Bold(first.bold).
 				Render(run.String()))
+			for _, h := range rowHits {
+				if h.x1 == x {
+					_, closing := hitSequences(h.id)
+					b.WriteString(closing)
+				}
+			}
 			start = x
 		}
 		out[y] = b.String()

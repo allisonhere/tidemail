@@ -13,6 +13,8 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- The buttons on the Settings Support and About pages are clickable with mouse
+  support on: one click presses them.
 - **Settings → Support** has a **Star on GitHub** button beside the sponsor
   buttons, for people who are not able to sponsor: a star is free and helps other
   people find TideMail. It opens the repository.

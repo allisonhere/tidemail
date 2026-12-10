@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"strconv"
 	"time"
 )
 
@@ -189,16 +190,22 @@ func (s Settings) renderSupportCafeSection(width int) settingsSectionBody {
 	cafeSteamWisps(c, f, kx, l.linkY-1, 1, fade)
 
 	open, copyF := supportOpenField(0), supportCopyField(0)
+	// button draws one button and makes it clickable.
+	button := func(cx, y int, label string, field settingsField) {
+		cafeButton(c, cx, y, label, s.focusedField == field, fade)
+		bw := len([]rune(label)) + 4
+		c.addHit(cx-bw/2, y, bw, 3, settingsHitButton+strconv.Itoa(int(field)))
+	}
 	hasStar := len(supportLinks) > 1
 	var starLabel string
 	if hasStar {
 		starLabel = supportLinks[1].Button
 	}
 	if l.stack {
-		cafeButton(c, l.cx, l.openY, cafeBuyLabel, s.focusedField == open, fade)
-		cafeButton(c, l.cx, l.copyY, cafeCopyLabel, s.focusedField == copyF, fade)
+		button(l.cx, l.openY, cafeBuyLabel, open)
+		button(l.cx, l.copyY, cafeCopyLabel, copyF)
 		if hasStar {
-			cafeButton(c, l.cx, l.starY, starLabel, s.focusedField == supportOpenField(1), fade)
+			button(l.cx, l.starY, starLabel, supportOpenField(1))
 		}
 	} else {
 		bw1, bw2 := len(cafeBuyLabel)+4, len(cafeCopyLabel)+4
@@ -209,10 +216,10 @@ func (s Settings) renderSupportCafeSection(width int) settingsSectionBody {
 			total += 2 + bw3
 		}
 		x := l.cx - total/2
-		cafeButton(c, x+bw1/2, l.openY, cafeBuyLabel, s.focusedField == open, fade)
-		cafeButton(c, x+bw1+2+bw2/2, l.copyY, cafeCopyLabel, s.focusedField == copyF, fade)
+		button(x+bw1/2, l.openY, cafeBuyLabel, open)
+		button(x+bw1+2+bw2/2, l.copyY, cafeCopyLabel, copyF)
 		if hasStar {
-			cafeButton(c, x+bw1+2+bw2+2+bw3/2, l.starY, starLabel, s.focusedField == supportOpenField(1), fade)
+			button(x+bw1+2+bw2+2+bw3/2, l.starY, starLabel, supportOpenField(1))
 		}
 	}
 	text(l.urlY, link.URL, cafeMuted, false)

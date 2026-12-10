@@ -353,6 +353,8 @@ const (
 	settingsHitSection = "ssection:"
 	settingsHitField   = "sfield:"
 	settingsHitToggle  = "stoggle:"
+	// settingsHitButton is a button: one click focuses it and presses it.
+	settingsHitButton = "sbutton:"
 )
 
 // clickSettings handles clicks in Settings. A section click opens it with the
@@ -370,6 +372,16 @@ func (m Model) clickSettings(id string) (tea.Model, tea.Cmd, bool) {
 			m.settings.setActiveSection(settingsSection(i))
 		}
 		return m, nil, true
+	}
+	if d, ok := strings.CutPrefix(id, settingsHitButton); ok {
+		n, err := strconv.Atoi(d)
+		if err != nil {
+			return m, nil, true
+		}
+		m.settings.setFocusedPane(settingsPaneDetail)
+		m.settings.setFocusedField(settingsField(n))
+		next, cmd := m.update(tea.KeyMsg{Type: tea.KeyEnter})
+		return next, cmd, true
 	}
 	toggle := false
 	d, ok := strings.CutPrefix(id, settingsHitField)

@@ -2093,7 +2093,9 @@ Dialogs take mouse input too:
   plugin lists, and TideContacts. Help categories are clickable, and the wheel
   scrolls whichever Help pane is under the pointer.
 - In Settings, click a section or field to focus it. Toggles flip on the first
-  click. Pickers cycle and actions run on a further click. Account and contact
+  click. Pickers cycle and actions run on a further click. The buttons on the
+  Support and About pages (Buy me a coffee, Copy link, Star on GitHub, Support
+  Tidemail, Repository, Issues) press on the first click. Account and contact
   form fields, classification fields and choices, and Compose header fields can
   also be selected by clicking. A second click on a schedule calendar day
   chooses it. The Compose body still supports caret placement and drag selection.

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -380,6 +381,7 @@ func oceanButtons(c *sceneCanvas, y int, focused settingsField, fade float64) {
 		x := (c.w - len(row)) / 2
 		for _, b := range oceanLinkButtons {
 			label := "[" + b.short + "]"
+			c.addHit(x, y+1, len(label), 1, settingsHitButton+strconv.Itoa(int(b.field)))
 			for i, r := range label {
 				p := c.at(x+i, y+1)
 				if p == nil {
@@ -400,6 +402,7 @@ func oceanButtons(c *sceneCanvas, y int, focused settingsField, fade float64) {
 	for _, b := range oceanLinkButtons {
 		bw := b.inner + 2
 		on := b.field == focused
+		c.addHit(x, y, bw, 3, settingsHitButton+strconv.Itoa(int(b.field)))
 		for dy := 0; dy < 3; dy++ {
 			for dx := 0; dx < bw; dx++ {
 				p := c.at(x+dx, y+dy)
