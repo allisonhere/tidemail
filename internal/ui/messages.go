@@ -189,6 +189,11 @@ func (m *Model) renderMessagesPane() string {
 		}
 	}
 
+	if m.searchTagsVisible() {
+		tagRows := m.renderTagComplete(m.searchTags, w, msgRead, msgSelected)
+		rows = append(tagRows, rows[min(len(tagRows), len(rows)):]...)
+	}
+
 	focused := m.focused == paneMessages
 	contentRows := []string{}
 	if m.cfg.Display.ShowPaneHeaders {

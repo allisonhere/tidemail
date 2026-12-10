@@ -231,3 +231,34 @@ func tagsWhere(tags []string) (string, []any) {
 	}
 	return strings.Join(parts, " AND "), args
 }
+
+// TagCategories lists the category names in use, lowercase and sorted: those
+// plugins have annotated and those the user chose, excluding "plugin" and "none",
+// which are choices rather than categories.
+func (db *DB) TagCategories() ([]string, error) {
+	rows, err := db.Query(`SELECT v FROM (
+		SELECT lower(trim(value)) AS v FROM plugin_annotations WHERE key = 'category'
+		UNION
+		SELECT lower(trim(value)) FROM classification_overrides WHERE key = 'category')
+		WHERE v != '' AND v NOT IN ('plugin', 'none') ORDER BY v`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// SearchTokenSpans returns the byte range [start, end) of every token of an
+// interactive search, in the grammar ParseSearch reads: a #tag (quoted or not),
+// a field operator with a quoted value, or any other run of non-space text.
+func SearchTokenSpans(query string) [][]int {
+	return searchTokenPattern.FindAllStringIndex(query, -1)
+}

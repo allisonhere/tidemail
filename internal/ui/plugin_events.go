@@ -137,8 +137,13 @@ func (m Model) handlePluginAnnotationsRefreshed(msg pluginAnnotationsRefreshedMs
 	} else {
 		m.plugins.annotations[msg.MessageID] = msg.Annotations
 	}
-	// A new automatic result can add or remove a message from Needs You.
-	return m, m.needsYouRefreshCmd()
+	// A new automatic result can add or remove a message from Needs You and,
+	// since rules ran at arrival before any plugin tagged it, can make a tag rule
+	// apply.
+	if len(msg.Annotations) == 0 {
+		return m, m.needsYouRefreshCmd()
+	}
+	return m, tea.Batch(m.needsYouRefreshCmd(), m.applyTagRulesToMessageCmd(msg.MessageID))
 }
 
 // setAutoEvents persists the switch for a plugin and applies it.

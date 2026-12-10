@@ -36,6 +36,7 @@ type Message struct {
 	HasAttachment   bool
 	Headers         string       // auth-related headers parsed from MIME
 	RawHeaders      string       // cached header block, when available
+	Tags            []string     // transient: tag identities for filter matching, set by filter.LoadTags
 	AttachmentData  []Attachment // transient, not stored in messages table
 	AccountName     string       // transient, populated for cross-mailbox search results
 	AccountConfigID string

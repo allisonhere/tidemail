@@ -24,6 +24,7 @@ const (
 	FieldSubject       = "subject"
 	FieldBody          = "body"
 	FieldHasAttachment = "has_attachment"
+	FieldTag           = "tag"
 )
 
 // Condition operators.
@@ -34,6 +35,8 @@ const (
 	OpStartsWith  = "starts_with"
 	OpEndsWith    = "ends_with"
 	OpIsTrue      = "is_true"
+	OpHas         = "has"     // tag only: the message carries the tag
+	OpNotHas      = "not_has" // tag only: the message does not carry the tag
 )
 
 // Action types.
@@ -52,11 +55,14 @@ type Rule struct {
 	Action     Action      `json:"action"`
 }
 
-// Condition is a single field/operator/value test.
+// Condition is a single field/operator/value test. A "tag" condition names the
+// tag in Value; Key additionally pins an IMAP keyword tag to its keyword, which
+// stays the same when the user renames the tag.
 type Condition struct {
 	Field string `json:"field"`
 	Op    string `json:"op"`
 	Value string `json:"value"`
+	Key   string `json:"key,omitempty"`
 }
 
 // Action is performed on messages the rule matches. Target is the destination
@@ -87,6 +93,9 @@ func (r Rule) Matches(m db.Message) bool {
 }
 
 func (c Condition) matches(m db.Message) bool {
+	if c.Field == FieldTag {
+		return c.matchesTag(m)
+	}
 	if c.Field == FieldHasAttachment {
 		want, ok := attachmentWant(c.Op, c.Value)
 		// Validate rejects any rule reaching this, so ok=false here is inert

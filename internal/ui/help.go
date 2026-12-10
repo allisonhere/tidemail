@@ -310,9 +310,10 @@ func helpSections(keys KeyMap) []helpSection {
 		{
 			name: "Filters Modal",
 			entries: []helpEntry{
-				{"n", "new rule: choose account, then describe rule in plain English"},
+				{"n", "new rule: choose account, then describe rule in plain English; type # to pick a tag or ! to pick a folder (↑/↓ choose, tab/enter insert, esc closes the list); rules can test tags such as #billing or #\"To Do\""},
 				{keys.Space.Help().Key, "enable or disable selected rule"},
-				{keys.Delete.Help().Key, "delete selected rule"},
+				{"e", "edit selected rule: change its description, enter rebuilds the rule, saving replaces it in place (same position and on/off state)"},
+				{keys.Delete.Help().Key, "delete selected rule (press twice; any other key cancels)"},
 				{"t", "test selected rule on its accounts' inboxes without changing mail"},
 				{"r", "run selected rule on its accounts' inboxes"},
 				{"a", "run all rules on all mail"},
@@ -355,7 +356,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"Attach file", "enter opens dir/attaches file; h/left parent; . toggles hidden files; letters jump"},
 				{"Save attachments", "enter opens/selects folder; h/left parent; . toggles hidden files; letters jump"},
 				{"Summary overlay", "C copies; M saves .md; z toggles quoted text; esc closes"},
-				{"Search", "/ opens a dedicated row above message subjects; type to search cached mail across all accounts, #tag matches classification or mail-tag names/keywords, from:/to:/cc:/subject: limit a word to a header (to: also covers Cc); quote names with spaces, enter keeps results (and remembers the search), / edits again, esc exits; ctrl+f finds in content"},
+				{"Search", "/ opens a dedicated row above message subjects; type to search cached mail across all accounts, #tag matches classification or mail-tag names/keywords (typing # lists them: ↑/↓ choose, tab/enter insert, esc closes the list), from:/to:/cc:/subject: limit a word to a header (to: also covers Cc); quote names with spaces, enter keeps results (and remembers the search), / edits again, esc exits; ctrl+f finds in content"},
 				{keys.ServerSearch.Help().Key, "in message search (/), search mail servers for the current text; checks known folders except Drafts and downloads up to 25 matches per folder; Esc cancels"},
 				{"Search history", "empty box lists recent searches; ↑/↓ choose, enter runs one, tab completes from the typed prefix, ctrl+d forgets one; palette: Clear search history"},
 				{"Confirm dialogs", "enter/y confirms; esc/n cancels"},

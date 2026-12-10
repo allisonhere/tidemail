@@ -38,7 +38,14 @@ type filterManager struct {
 	draftAcct  int64       // account the draft was generated/validated against (0 = all)
 	acctCursor int         // cursor within the account picker (0 = All accounts)
 	status     string
-	saving     bool // waiting for move-target folders to be prepared
+	saving     bool        // waiting for move-target folders to be prepared
+	tags       tagComplete // # suggestions in the description box
+	folders    tagComplete // ! suggestions in the description box
+	// editID is the rule being edited (0 when writing a new one): saving then
+	// updates it in place, keeping its position and on/off state.
+	editID int64
+	// deleteArmed is the rule the first press of delete is waiting to confirm.
+	deleteArmed int64
 }
 
 func (m *Model) newFilterManager() filterManager {
@@ -77,6 +84,12 @@ func (m Model) handleFilterManager(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// Delete needs a second press on the same rule; any other key withdraws it.
+	armed := m.filterManager.deleteArmed
+	m.filterManager.deleteArmed = 0
+	if armed != 0 && !keyMatches(key, m.keys.Delete) {
+		m.filterManager.status = ""
+	}
 	switch {
 	case keyMatches(key, m.keys.Cancel):
 		m.overlay = overlayNone
@@ -97,6 +110,25 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterManager.mode = fmPickAccount
 		m.filterManager.acctCursor = m.defaultAcctCursor()
 		m.filterManager.status = ""
+		m.filterManager.editID = 0
+		return m, nil
+	case key.String() == "e":
+		// Edit the rule's description; Enter regenerates the rule from it, and
+		// saving replaces the rule in place.
+		r := m.selectedRule()
+		if r == nil {
+			return m, nil
+		}
+		in := newFilterInput()
+		in.SetValue(r.Name)
+		in.CursorEnd()
+		m.filterManager.input = in
+		m.filterManager.editID = r.ID
+		m.filterManager.draftAcct = r.AccountID
+		m.filterManager.status = ""
+		m.filterManager.mode = fmInput
+		m.openFilterCompletion()
+		m.filterManager.refreshCompletion()
 		return m, nil
 	case keyMatches(key, m.keys.Space):
 		if r := m.selectedRule(); r != nil {
@@ -113,6 +145,11 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case keyMatches(key, m.keys.Delete):
 		if r := m.selectedRule(); r != nil {
+			if armed != r.ID {
+				m.filterManager.deleteArmed = r.ID
+				m.filterManager.status = "press d again to delete this rule; any other key cancels"
+				return m, nil
+			}
 			if err := m.db.DeleteRule(r.ID); err != nil {
 				m.filterManager.status = "delete failed: " + err.Error()
 				return m, nil
@@ -162,6 +199,16 @@ func (m Model) acctCursorToID(cursor int) int64 {
 	return m.accounts[cursor-1].ID
 }
 
+// newFilterInput is the focused description box.
+func newFilterInput() textinput.Model {
+	in := textinput.New()
+	in.Placeholder = "e.g. move newsletters from substack to Reading"
+	in.Focus()
+	// No fixed Width: it would pad the field with unstyled spaces that show the
+	// terminal background through. lipgloss fills the row instead.
+	return in
+}
+
 func (m Model) handleFilterPickAccount(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case keyMatches(key, m.keys.Cancel):
@@ -179,38 +226,81 @@ func (m Model) handleFilterPickAccount(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case keyMatches(key, m.keys.Confirm):
 		m.filterManager.draftAcct = m.acctCursorToID(m.filterManager.acctCursor)
-		in := textinput.New()
-		in.Placeholder = "e.g. move newsletters from substack to Reading"
-		in.Focus()
-		// No fixed Width: it would pad the field with unstyled spaces that show
-		// the terminal background through. lipgloss fills the row instead.
-		m.filterManager.input = in
+		m.filterManager.input = newFilterInput()
 		m.filterManager.mode = fmInput
+		m.openFilterCompletion()
 		return m, nil
 	}
 	return m, nil
 }
 
+// openFilterCompletion loads the tags and folders the description box can offer
+// for the rule's account.
+func (m *Model) openFilterCompletion() {
+	m.filterManager.tags = newTagComplete(m.tagChoices(m.filterManager.draftAcct))
+	m.filterManager.folders = newFolderComplete(m.folderChoices(m.filterManager.draftAcct))
+}
+
+// activeCompletion is the list showing under the description box, if any. A
+// cursor is in one token, so at most one of the lists has matches.
+func (f *filterManager) activeCompletion() *tagComplete {
+	switch {
+	case f.tags.visible():
+		return &f.tags
+	case f.folders.visible():
+		return &f.folders
+	}
+	return nil
+}
+
+// refreshCompletion recomputes both lists for the box's text and cursor.
+func (f *filterManager) refreshCompletion() {
+	f.tags.refresh(f.input.Value(), f.input.Position())
+	f.folders.refresh(f.input.Value(), f.input.Position())
+}
+
 func (m Model) handleFilterInput(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	fm := &m.filterManager
+	input := &fm.input
+	list := fm.activeCompletion()
 	switch {
 	case keyMatches(key, m.keys.Cancel):
-		m.filterManager.mode = fmList
-		m.filterManager.input.Blur()
+		if list != nil {
+			list.dismissed = true
+			return m, nil
+		}
+		fm.mode = fmList
+		input.Blur()
+		return m, nil
+	// With a list open, only the raw arrow keys move in it: the Up/Down
+	// bindings also include j and k, which are ordinary text here.
+	case list != nil && (key.String() == "down" || key.String() == "ctrl+n"):
+		list.move(1)
+		return m, nil
+	case list != nil && (key.String() == "up" || key.String() == "ctrl+p"):
+		list.move(-1)
+		return m, nil
+	case list != nil && (key.Type == tea.KeyTab || keyMatches(key, m.keys.Confirm)):
+		text, cursor := list.accept(input.Value())
+		input.SetValue(text)
+		input.SetCursor(cursor)
+		fm.refreshCompletion()
 		return m, nil
 	case keyMatches(key, m.keys.Confirm):
-		text := m.filterManager.input.Value()
+		text := input.Value()
 		if text == "" {
 			return m, nil
 		}
-		m.filterManager.draftEn = text
+		fm.draftEn = text
 		// draftAcct was chosen in the pick-account step; its folders validate the
 		// move target and scope the saved rule (0 = all accounts).
-		m.filterManager.status = "generating…"
-		m.filterManager.input.Blur()
-		return m, m.generateFilterCmd(text, m.filterManager.draftAcct)
+		fm.status = "generating…"
+		input.Blur()
+		return m, m.generateFilterCmd(text, fm.draftAcct)
 	default:
 		var cmd tea.Cmd
-		m.filterManager.input, cmd = m.filterManager.input.Update(key)
+		*input, cmd = input.Update(key)
+		fm.refreshCompletion()
 		return m, cmd
 	}
 }
@@ -227,6 +317,8 @@ func (m Model) handleFilterReview(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.String() == "e":
 		m.filterManager.input.Focus()
 		m.filterManager.mode = fmInput
+		m.openFilterCompletion()
+		m.filterManager.refreshCompletion()
 		return m, nil
 	// ctrl+s saves here as it does in settings and the account manager; enter
 	// stays as the plain confirm.
@@ -286,18 +378,22 @@ func (m *Model) saveDraftRule() (int64, error) {
 		m.filterManager.status = "save failed: " + err.Error()
 		return 0, err
 	}
-	priority := len(m.filterManager.rules)
-	id, err := m.db.UpsertRule(db.RuleRecord{
+	rec := db.RuleRecord{
 		AccountID: m.filterManager.draftAcct,
-		Priority:  priority,
+		Priority:  len(m.filterManager.rules),
 		Enabled:   true,
 		Name:      m.filterManager.draftEn,
 		JSON:      string(blob),
-	})
+	}
+	if old := m.ruleByID(m.filterManager.editID); old != nil {
+		rec.ID, rec.Priority, rec.Enabled = old.ID, old.Priority, old.Enabled
+	}
+	id, err := m.db.UpsertRule(rec)
 	if err != nil {
 		m.filterManager.status = "save failed: " + err.Error()
 		return 0, err
 	}
+	m.filterManager.editID = 0
 	if err := m.reloadFilterRules(); err != nil {
 		m.filterManager.status = "reload failed: " + err.Error()
 		return 0, err
@@ -461,15 +557,19 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 	case fmPickAccount:
 		actions = renderSoftHints(width, chrome, "enter", "choose", "esc", "back")
 	case fmInput:
-		actions = renderSoftHints(width, chrome, "enter", "generate", "esc", "back")
+		if m.filterManager.activeCompletion() != nil {
+			actions = renderSoftHints(width, chrome, "↑↓", "choose", "tab/enter", "insert", "esc", "close list")
+		} else {
+			actions = renderSoftHints(width, chrome, "enter", "generate", "esc", "back")
+		}
 	case fmReview:
 		actions = lipgloss.JoinVertical(lipgloss.Left,
 			renderSoftHints(width, chrome, "^s/enter", "save", "r", "run", "esc", "discard"),
 			renderSoftHints(width, chrome, "a", "run all", "e", "edit text"))
 	default:
 		actions = lipgloss.JoinVertical(lipgloss.Left,
-			renderSoftHints(width, chrome, "n", "new", "space", "on/off", "t", "test", "esc", "close"),
-			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d", "delete"))
+			renderSoftHints(width, chrome, "n", "new", "e", "edit", "space", "on/off", "t", "test", "esc", "close"),
+			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d d", "delete"))
 	}
 
 	// Reserve exactly one status line (blank when empty) so the modal never
@@ -498,11 +598,33 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		in.PlaceholderStyle = bg.Foreground(chrome.muted)
 		in.Cursor.Style = bg
 		in.Cursor.TextStyle = bg.Foreground(chrome.text)
-		bodyLines = wrapBodyBlock("Describe a filter in plain English:\n\n"+in.View(), width, chrome)
+		title := "Describe a filter in plain English:"
+		if m.filterManager.editID != 0 {
+			title = "Edit the filter, then press enter to rebuild the rule from it:"
+		}
+		bodyLines = wrapBodyBlock(title+"\n\n"+in.View(), width, chrome)
+		if tc := m.filterManager.activeCompletion(); tc != nil {
+			// The list sits right under the input, in place of the block's blank
+			// bottom padding line.
+			bodyLines = bodyLines[:len(bodyLines)-1]
+			normal := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.text)
+			selected := lipgloss.NewStyle().Background(chrome.highlight).Foreground(chrome.highlightFg)
+			gap := lipgloss.NewStyle().Background(chrome.baseBg).Render("  ")
+			for _, row := range m.renderTagComplete(*tc, max(1, width-4), normal, selected) {
+				bodyLines = append(bodyLines, gap+row+gap)
+			}
+		}
 	case fmReview:
-		review := "Generated rule:\n\n" + m.filterManager.draft.Summary()
+		heading := "Generated rule:"
+		if m.filterManager.editID != 0 {
+			heading = "Updated rule (saving replaces the old one):"
+		}
+		review := heading + "\n\n" + m.filterManager.draft.Summary()
 		if notice := m.filterFolderCreationNotice(); notice != "" {
 			review += "\n\n" + notice
+		}
+		if m.filterManager.draft.WaitsForPluginTags() {
+			review += "\n\nThis rule tests for a missing plugin tag, so on new mail it waits for plugins to run first when they run automatically."
 		}
 		review += "\n\nFrom: " + m.filterManager.draftEn
 		bodyLines = wrapBodyBlock(review, width, chrome)
@@ -510,6 +632,12 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		bodyLines = m.filterListRows(width, chrome)
 	}
 	body := padBlock(bodyLines, bodyH, width, chrome.baseBg)
+	if m.filterManager.mode == fmInput && bodyH > 3 {
+		// A reminder pinned to the bottom of the body, under any open list.
+		blurb := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Width(width).Padding(0, 2).
+			Render(clampView("Type #tag or !folder to bring up a list of tags or folders.", max(1, width-4), 1, chrome.baseBg))
+		body = padBlock(bodyLines, bodyH-1, width, chrome.baseBg) + "\n" + blurb
+	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, headerGap, body, status, actions)
 }

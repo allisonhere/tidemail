@@ -89,6 +89,7 @@ func (m *Model) generateFilterCmd(english string, accountID int64) tea.Cmd {
 		// can target one that exists somewhere.
 		folders = m.allAccountFolderNames()
 	}
+	tags := filterTags(m.tagChoices(accountID))
 	return func() tea.Msg {
 		provider, err := ai.New(aicfg)
 		if err != nil {
@@ -96,11 +97,14 @@ func (m *Model) generateFilterCmd(english string, accountID int64) tea.Cmd {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		raw, err := provider.Complete(ctx, filter.Prompt(english, folders))
+		raw, err := provider.Complete(ctx, filter.Prompt(english, folders, tags))
 		if err != nil {
 			return FilterGeneratedMsg{English: english, Err: err}
 		}
 		rule, err := filter.Parse(raw, folders)
+		if err == nil {
+			err = filter.ResolveTags(&rule, tags)
+		}
 		if err != nil {
 			return FilterGeneratedMsg{English: english, Err: err}
 		}
@@ -197,6 +201,7 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 		records = kept
 	}
 	rules := compileRules(records)
+	needTags := rulesUseTags(rules)
 	targets := make([]mailboxTarget, 0, len(mailboxIDs))
 	// A mailbox whose account settings cannot be resolved is skipped rather than
 	// failing the whole run: a rule set spanning every mailbox must still run for
@@ -231,6 +236,11 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 		recordErr(unresolved)
 		for _, t := range targets {
 			msgs, err := database.ListMessages(t.mailbox.ID)
+			if err == nil && needTags {
+				// Without tags a "not tagged" rule would match everything, so a
+				// mailbox whose tags cannot be read is skipped.
+				err = filter.LoadTags(database, t.mailbox.AccountID, msgs)
+			}
 			if err != nil {
 				recordErr(err)
 				continue
@@ -289,7 +299,7 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 // mailbox — i.e. those NOT acted on by a rule. A message that was moved,
 // archived, sent to spam, deleted, or marked read is filtered out so the caller
 // does not report it in NewCount or raise a "new mail" notification for it.
-func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClient.Client, mailbox db.Mailbox, newMsgs []db.Message) ([]db.Message, error) {
+func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClient.Client, mailbox db.Mailbox, newMsgs []db.Message, deferPluginTags bool) ([]db.Message, error) {
 	if len(newMsgs) == 0 {
 		return newMsgs, nil
 	}
@@ -298,6 +308,9 @@ func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClien
 		return newMsgs, err
 	}
 	rules := compileRules(records)
+	if deferPluginTags {
+		rules = withoutPluginTagWaiters(rules)
+	}
 	if len(rules) == 0 {
 		return newMsgs, nil
 	}
@@ -305,8 +318,25 @@ func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClien
 	if err != nil {
 		return newMsgs, err
 	}
-	byUID := make(map[uint32]db.Message, len(stored))
+	// Only the stored rows of this sync's arrivals are matched, so tags are
+	// loaded for those rather than for the whole mailbox.
+	arrived := make(map[uint32]bool, len(newMsgs))
+	for _, nm := range newMsgs {
+		arrived[nm.UID] = true
+	}
+	candidates := make([]db.Message, 0, len(newMsgs))
 	for _, sm := range stored {
+		if arrived[sm.UID] {
+			candidates = append(candidates, sm)
+		}
+	}
+	if rulesUseTags(rules) {
+		if err := filter.LoadTags(database, mailbox.AccountID, candidates); err != nil {
+			return newMsgs, err
+		}
+	}
+	byUID := make(map[uint32]db.Message, len(candidates))
+	for _, sm := range candidates {
 		byUID[sm.UID] = sm
 	}
 	survivors := make([]db.Message, 0, len(newMsgs))
@@ -333,4 +363,105 @@ func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClien
 		}
 	}
 	return survivors, firstErr
+}
+
+// rulesUseTags reports whether any rule tests a tag, so tags are loaded only
+// when needed.
+func rulesUseTags(rules []compiledRule) bool {
+	for _, cr := range rules {
+		if cr.rule.UsesTags() {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutPluginTagWaiters drops the rules that test for the absence of a plugin
+// tag. On mail that has only just arrived, "not tagged" is true simply because
+// no plugin has run yet; those rules wait for the annotations instead.
+func withoutPluginTagWaiters(rules []compiledRule) []compiledRule {
+	kept := make([]compiledRule, 0, len(rules))
+	for _, cr := range rules {
+		if !cr.rule.WaitsForPluginTags() {
+			kept = append(kept, cr)
+		}
+	}
+	return kept
+}
+
+// pluginEventsActive reports whether any plugin is running automatically on new
+// mail, so new mail is about to gain plugin tags.
+func (m Model) pluginEventsActive() bool {
+	for _, st := range m.plugins.eventStatus {
+		if st.Enabled && !st.Paused {
+			return true
+		}
+	}
+	return false
+}
+
+// applyTagRulesToMessageCmd re-evaluates the tag rules for one message whose
+// plugin annotations were just stored, since rules ran at arrival before any
+// plugin had tagged it. Only rules that test a tag run, and only when the
+// message is in an inbox, as with a rule-triggered run.
+func (m *Model) applyTagRulesToMessageCmd(messageID int64) tea.Cmd {
+	database := m.db
+	if database == nil {
+		return nil
+	}
+	records, err := database.ListRules()
+	if err != nil {
+		return nil
+	}
+	var rules []compiledRule
+	for _, cr := range compileRules(records) {
+		if cr.rule.UsesTags() {
+			rules = append(rules, cr)
+		}
+	}
+	if len(rules) == 0 {
+		return nil
+	}
+	msg, err := database.GetMessage(messageID)
+	if err != nil {
+		return nil // moved or deleted since the plugin ran
+	}
+	mb := m.mailboxByID(msg.MailboxID)
+	if mb == nil || !strings.EqualFold(mb.Name, "INBOX") {
+		return nil
+	}
+	acfg, err := m.accountCfgForMailbox(mb.ID)
+	if err != nil {
+		return nil
+	}
+	mailbox, sessions := *mb, m.sessions
+	return func() tea.Msg {
+		one := []db.Message{msg}
+		if err := filter.LoadTags(database, mailbox.AccountID, one); err != nil {
+			return FilterRunMsg{Err: err}
+		}
+		cr, ok := firstMatch(rules, mailbox.AccountID, one[0])
+		if !ok {
+			return nil
+		}
+		var applied int
+		apply := func(client *imapClient.Client) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			defer cancel()
+			acted, err := applyFilterAction(ctx, database, client, mailbox, one[0], cr.rule.Action)
+			if err == nil && acted {
+				applied++
+			}
+			return err
+		}
+		var err error
+		if acfg.IMAPHost == "" {
+			err = apply(nil)
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			err = sessions.Do(ctx, acfg, apply)
+			cancel()
+		}
+		return FilterRunMsg{Matched: 1, Applied: applied, Err: err}
+	}
 }

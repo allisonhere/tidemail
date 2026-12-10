@@ -275,7 +275,9 @@ Type `#` and a tag name to search by the tags shown on message rows:
 tags must all match, and they combine with words: `invoice #billing` finds
 billing mail mentioning an invoice. Mail tags also match their IMAP keyword or
 local name: `#$label4` or `#"To Do"`. Quote names containing spaces or punctuation.
-Your corrections count, so a recategorized message is found under its new tag.
+Typing `#` opens a list of the tags you can use, each in its own color: keep typing
+to narrow it, `↑`/`↓` choose, `Tab` or `Enter` insert the tag, and `Esc` closes the
+list. Your corrections count, so a recategorized message is found under its new tag.
 In the content pane, `Ctrl+E` shows the full headers and authentication results. `Ctrl+O` shows the message's
 complete source exactly as the server stores it, fetched fresh and without
 marking the message read; press `c` there to copy all of it to the clipboard.
@@ -448,6 +450,53 @@ hyperlinks (OSC 8), like URLs in plain-text bodies, so a terminal that supports
 them can open the destination with its own Ctrl+click. A button points at the same
 destination as its LINKS entry; a label that wraps onto a second line is linked on both. Text that merely looks like a button, such as `[Open]` typed in a sentence, is never linked. TideMail itself still never opens a link from a body click, and
 the plain UI and `filter_links` emit no body hyperlinks.
+
+### Filters
+
+**Manage filters (AI rules)** in the command palette lists your saved rules.
+Press `n`, choose an account (or **All accounts**), and describe the rule in
+plain English. If an AI provider is configured, it turns the description into a
+local rule that you review before saving. The rule then runs without an AI call
+per message, on new mail as it arrives and on demand (`t` tests, `r` runs, `a`
+runs every rule on all mail).
+
+In the list, `e` edits the selected rule: its description opens in the same box,
+`Enter` rebuilds the rule from the changed text, and saving replaces the old rule
+in place, keeping its position, account, and on/off state. `d` deletes the
+selected rule, but only on a second press; any other key cancels.
+
+A rule can test a message's tags, the same ones message rows and `#tag` search
+use: `reply`, `urgent`, `important`, a category, or an IMAP tag such as Work or
+To Do. Write them the way you search: `move #billing mail to Receipts`, or
+`archive anything tagged #"To Do" from newsletters`. The review screen shows each
+one as `tagged "billing"` or `not tagged "billing"`, and a tag that does not
+exist is an error: a rule does not create tags.
+
+Type `#` in the description box to pick a tag from a list. Each tag shows in its
+own color, as on message rows; keep typing to narrow it, `↑`/`↓` choose,
+`Tab` or `Enter` insert it (names with spaces are written `#"To Do"`), and `Esc`
+closes the list. The search box offers the same list when you type `#`.
+
+Type `!` to pick a folder the same way: `move #billing mail to !Receipts`. The
+list shows the account's folders (every account's for an **All accounts** rule)
+and also matches a folder's display name. A name with spaces is written
+`!"My Folder"`. A `!name` that matches no folder is read as a new folder to
+create when the rule is saved, as before; a shortened `!rec` that exactly one
+folder starts with means that folder. A reminder at the bottom of the description
+box says that `#tag` and `!folder` bring up lists.
+
+A saved rule matches a tag by its whole name, so a rule for `#git` does not catch
+`#github` mail. When you write a shortened `#git` in the description and exactly
+one tag starts with it, TideMail uses that tag, and the review screen shows its
+full name. An IMAP tag is matched by its keyword, so renaming it under **Tag names
+and colors** does not break the rule. Corrections you made count, as in search.
+
+Plugin tags can arrive after the mail does. A rule that asks for a tag runs
+again when a plugin stores its result for a message in the inbox. A rule that asks
+for a missing plugin tag (`not tagged #reply`) would otherwise be true of every
+new message, so while a plugin runs automatically it waits for that result
+instead of acting on arrival. If the plugin stores nothing for a message, such a
+rule only applies when you run it yourself.
 
 ### Managing folders
 

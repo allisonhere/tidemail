@@ -6,8 +6,31 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Changed
+
+- Deleting a filter now takes a second press of `d` on the same rule; any other
+  key cancels.
+
 ### Added
 
+- Filters recognize tags. A rule can ask whether a message has a tag, such as
+  `move #billing mail to Receipts` or `archive newsletters not tagged #reply`,
+  using the built-in reply, urgent and important tags, categories, and IMAP tags
+  like Work and To Do. The AI is told which tags exist and never invents one. A
+  rule matches a tag by its whole name, so a rule for `#git` does not catch
+  `#github`; an IMAP tag is matched by its keyword, so renaming it keeps the rule
+  working. Rules that test a tag run again when a plugin stores its result for a
+  message, since plugin tags arrive after the mail.
+- Typing `#` in the filter description box or the search box opens a list of tags,
+  each in its own color. `↑`/`↓` choose, `Tab` or `Enter` insert the tag, and
+  `Esc` closes the list.
+- Edit an existing filter. Press `e` on a rule in **Manage filters** to change
+  its description, `Enter` to rebuild the rule, and save to replace it in place,
+  keeping its position, account, and on/off state.
+- Typing `!` in the filter description box opens a list of folders, for the move
+  target (`move #billing mail to !Receipts`). A `!name` that is not an existing
+  folder is still a new folder to create. A line at the bottom of the box reminds
+  you that `#tag` and `!folder` bring up lists.
 - A separate SMTP password. Set **SMTP Password** under Advanced in the account
   form (or `smtp_password` in `config.toml`) when your provider issues one
   password for IMAP and another for SMTP; it overrides `password` for SMTP only,

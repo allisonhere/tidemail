@@ -210,7 +210,10 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   unavailable or limited. Search results
   leave the backfill cursor intact. Remembers the last 30 kept searches
   (empty box lists them, `↑`/`↓` filters by what's typed, `Tab` completes,
-  `Ctrl+D` forgets one). Unread-only filtering, command palette, desktop
+  `Ctrl+D` forgets one). Typing `#` opens a colored tag list (`↑`/`↓`,
+  `Tab`/`Enter` insert, `Esc` closes). Filter rules can test tags, with the same
+  list in the filter description box, where `!` also lists folders for the move
+  target; tag rules re-run when a plugin stores its result. Unread-only filtering, command palette, desktop
   notifications; on Linux, a new-mail notification offers Mark Read,
   Delete (with the normal undo window), and Read actions. Mark Read and Delete
   cover every message in a batch; dismissing ignores it. Read or clicking the notification

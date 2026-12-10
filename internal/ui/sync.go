@@ -986,6 +986,8 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 		}
 	}
 	sessions := m.sessions
+	// New mail has no plugin tags yet when rules run on arrival.
+	deferPluginTags := m.pluginEventsActive()
 	// A folder that has never synced pulls a full page of message bodies, which
 	// is a different order of work from an incremental fetch — Gmail's Sent Mail
 	// needs well over a minute. Give the cold case room rather than tearing the
@@ -1138,7 +1140,7 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 			// is neither counted as new nor notified about.
 			var ruleErr error
 			if len(newMsgs) > 0 {
-				newMsgs, ruleErr = applyRulesOnArrival(ctx, database, client, mailbox, newMsgs)
+				newMsgs, ruleErr = applyRulesOnArrival(ctx, database, client, mailbox, newMsgs, deferPluginTags)
 			}
 			unread, unreadErr := database.CountUnread(mailboxID)
 			if unreadErr != nil {

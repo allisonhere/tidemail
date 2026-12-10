@@ -8,12 +8,13 @@ import (
 
 var validFields = map[string]bool{
 	FieldFrom: true, FieldTo: true, FieldCC: true,
-	FieldSubject: true, FieldBody: true, FieldHasAttachment: true,
+	FieldSubject: true, FieldBody: true, FieldHasAttachment: true, FieldTag: true,
 }
 
 var validOps = map[string]bool{
 	OpContains: true, OpNotContains: true, OpEquals: true,
 	OpStartsWith: true, OpEndsWith: true, OpIsTrue: true,
+	OpHas: true, OpNotHas: true,
 }
 
 var validActions = map[string]bool{
@@ -81,6 +82,13 @@ func Validate(r Rule, _ []string) error {
 			}
 			continue
 		}
+		if c.Field == FieldTag {
+			if !tagOp(c.Op) {
+				return fmt.Errorf("tag only accepts op %q or %q", OpHas, OpNotHas)
+			}
+		} else if c.Op == OpHas || c.Op == OpNotHas {
+			return fmt.Errorf("op %q only works on the tag field", c.Op)
+		}
 		if strings.TrimSpace(c.Value) == "" {
 			return fmt.Errorf("condition on %q has an empty value", c.Field)
 		}
@@ -100,6 +108,10 @@ func Validate(r Rule, _ []string) error {
 func (r Rule) Summary() string {
 	parts := make([]string, 0, len(r.Conditions))
 	for _, c := range r.Conditions {
+		if c.Field == FieldTag {
+			parts = append(parts, tagSummary(c))
+			continue
+		}
 		if c.Field == FieldHasAttachment {
 			// want, ok default to false if somehow invalid (shouldn't happen
 			// post-Validate); say so plainly rather than print the wrong polarity.

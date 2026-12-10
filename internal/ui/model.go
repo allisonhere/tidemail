@@ -325,6 +325,7 @@ type Model struct {
 	helpSearchActive      bool
 	overlay               overlayMode
 	searchInput           textinput.Model
+	searchTags            tagComplete // # suggestions under the search box
 	commandInput          textinput.Model
 	commandCursor         int
 	commandPaletteOrigin  overlayMode
@@ -2213,7 +2214,20 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.searchMode && m.searchEditing {
 		switch {
 		case keyMatches(msg, m.keys.Cancel):
+			if m.searchTagsVisible() {
+				m.searchTags.dismissed = true
+				return m, nil
+			}
 			return m.exitSearchMode()
+		case m.searchTagsVisible() && (msg.Type == tea.KeyTab || keyMatches(msg, m.keys.Confirm)):
+			text, _ := m.searchTags.accept(m.searchInput.Value())
+			return m.handleSearchCharacter(text)
+		case m.searchTagsVisible() && msg.Type == tea.KeyUp:
+			m.searchTags.move(-1)
+			return m, nil
+		case m.searchTagsVisible() && msg.Type == tea.KeyDown:
+			m.searchTags.move(1)
+			return m, nil
 		case keyMatches(msg, m.keys.Confirm):
 			// A highlighted history entry is run; otherwise the typed query is kept.
 			if entry, ok := m.highlightedSearch(); ok {
@@ -3482,6 +3496,11 @@ func (m Model) handleMessagesClick(y int) (tea.Model, tea.Cmd) {
 		nm.searchInput.Focus()
 		nm.beginSearchEditing()
 		return nm, cmd
+	}
+	if m.searchTagsVisible() {
+		if next, cmd, ok := m.handleSearchTagClick(y); ok {
+			return next, cmd
+		}
 	}
 	if m.searchHistoryVisible() {
 		return m.handleSearchHistoryClick(y)
@@ -4893,6 +4912,7 @@ func (m Model) exitSearchMode() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleSearchCharacter(newValue string) (tea.Model, tea.Cmd) {
+	m.searchTags.refresh(newValue, len([]rune(newValue)))
 	m.closeSearchHistory() // typing hands the pane back to the live results
 	if strings.TrimSpace(newValue) == "" {
 		// An empty box shows the full recent list again; it may have been

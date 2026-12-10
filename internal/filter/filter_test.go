@@ -21,21 +21,21 @@ func TestRuleMatches(t *testing.T) {
 		rule Rule
 		want bool
 	}{
-		{"from contains", Rule{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "substack.com"}}}, true},
-		{"from not contains", Rule{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpNotContains, "gmail.com"}}}, true},
-		{"subject equals (ci)", Rule{Match: MatchAll, Conditions: []Condition{{FieldSubject, OpEquals, "your weekly DIGEST"}}}, true},
-		{"subject starts_with", Rule{Match: MatchAll, Conditions: []Condition{{FieldSubject, OpStartsWith, "Your"}}}, true},
-		{"body ends_with", Rule{Match: MatchAll, Conditions: []Condition{{FieldBody, OpEndsWith, "link."}}}, true},
-		{"all fails one", Rule{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "substack"}, {FieldSubject, OpContains, "invoice"}}}, false},
-		{"any passes one", Rule{Match: MatchAny, Conditions: []Condition{{FieldFrom, OpContains, "nope"}, {FieldSubject, OpContains, "digest"}}}, true},
-		{"has_attachment is_true (none)", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpIsTrue, ""}}}, false},
-		{"has_attachment is_true false means no attachment", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "false"}}}, true},
-		{"has_attachment equals false means no attachment", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpEquals, "false"}}}, true},
-		{"has_attachment equals true means has attachment (no match here)", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpEquals, "true"}}}, false},
+		{"from contains", Rule{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "substack.com", ""}}}, true},
+		{"from not contains", Rule{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpNotContains, "gmail.com", ""}}}, true},
+		{"subject equals (ci)", Rule{Match: MatchAll, Conditions: []Condition{{FieldSubject, OpEquals, "your weekly DIGEST", ""}}}, true},
+		{"subject starts_with", Rule{Match: MatchAll, Conditions: []Condition{{FieldSubject, OpStartsWith, "Your", ""}}}, true},
+		{"body ends_with", Rule{Match: MatchAll, Conditions: []Condition{{FieldBody, OpEndsWith, "link.", ""}}}, true},
+		{"all fails one", Rule{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "substack", ""}, {FieldSubject, OpContains, "invoice", ""}}}, false},
+		{"any passes one", Rule{Match: MatchAny, Conditions: []Condition{{FieldFrom, OpContains, "nope", ""}, {FieldSubject, OpContains, "digest", ""}}}, true},
+		{"has_attachment is_true (none)", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "", ""}}}, false},
+		{"has_attachment is_true false means no attachment", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "false", ""}}}, true},
+		{"has_attachment equals false means no attachment", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpEquals, "false", ""}}}, true},
+		{"has_attachment equals true means has attachment (no match here)", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpEquals, "true", ""}}}, false},
 		// Regression for the operator-inversion bug: any op other than is_true/
 		// equals must never match, in either direction — not invert to match
 		// the opposite of what the rule says.
-		{"has_attachment with an unsupported op never matches", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpNotContains, "true"}}}, false},
+		{"has_attachment with an unsupported op never matches", Rule{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpNotContains, "true", ""}}}, false},
 		{"no conditions never matches", Rule{Match: MatchAll}, false},
 	}
 	for _, tc := range cases {
@@ -61,7 +61,7 @@ func TestHasAttachmentOperatorInversionRegression(t *testing.T) {
 	// saved rule).
 	unsupported := Rule{
 		Match:      MatchAll,
-		Conditions: []Condition{{FieldHasAttachment, OpNotContains, "true"}},
+		Conditions: []Condition{{FieldHasAttachment, OpNotContains, "true", ""}},
 		Action:     Action{Type: ActionDelete},
 	}
 	if err := Validate(unsupported, nil); err == nil {
@@ -76,7 +76,7 @@ func TestHasAttachmentOperatorInversionRegression(t *testing.T) {
 	// ignored its value and always meant true).
 	noAttachment := Rule{
 		Match:      MatchAll,
-		Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "false"}},
+		Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "false", ""}},
 		Action:     Action{Type: ActionDelete},
 	}
 	if err := Validate(noAttachment, nil); err != nil {
@@ -113,7 +113,7 @@ func TestParseAllowsNewMoveTarget(t *testing.T) {
 }
 
 func TestPromptAllowsExplicitNewFolder(t *testing.T) {
-	prompt := Prompt("move all AgentMail to a new folder named SystemStats", []string{"INBOX"})
+	prompt := Prompt("move all AgentMail to a new folder named SystemStats", []string{"INBOX"}, nil)
 	for _, want := range []string{"Existing folders: INBOX", "new folder", "SystemStats"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, prompt)
@@ -123,17 +123,17 @@ func TestPromptAllowsExplicitNewFolder(t *testing.T) {
 
 func TestValidateRejectsBadInput(t *testing.T) {
 	bad := []Rule{
-		{Match: "sometimes", Conditions: []Condition{{FieldFrom, OpContains, "x"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{"sender", OpContains, "x"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldFrom, "matches", "x"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "x"}}, Action: Action{Type: "forward"}},
-		{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "x"}}, Action: Action{Type: ActionMove}},
+		{Match: "sometimes", Conditions: []Condition{{FieldFrom, OpContains, "x", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{"sender", OpContains, "x", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldFrom, "matches", "x", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "x", ""}}, Action: Action{Type: "forward"}},
+		{Match: MatchAll, Conditions: []Condition{{FieldFrom, OpContains, "x", ""}}, Action: Action{Type: ActionMove}},
 		{Match: MatchAll, Conditions: nil, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpContains, "true"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpNotContains, "true"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpStartsWith, "true"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpEquals, "yes"}}, Action: Action{Type: ActionDelete}},
-		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "maybe"}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpContains, "true", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpNotContains, "true", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpStartsWith, "true", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpEquals, "yes", ""}}, Action: Action{Type: ActionDelete}},
+		{Match: MatchAll, Conditions: []Condition{{FieldHasAttachment, OpIsTrue, "maybe", ""}}, Action: Action{Type: ActionDelete}},
 	}
 	for i, r := range bad {
 		if err := Validate(r, []string{"INBOX", "Reading"}); err == nil {
@@ -144,12 +144,12 @@ func TestValidateRejectsBadInput(t *testing.T) {
 
 func TestValidateAcceptsHasAttachmentBooleanForms(t *testing.T) {
 	good := []Condition{
-		{FieldHasAttachment, OpIsTrue, ""},
-		{FieldHasAttachment, OpIsTrue, "true"},
-		{FieldHasAttachment, OpIsTrue, "false"},
-		{FieldHasAttachment, OpEquals, "true"},
-		{FieldHasAttachment, OpEquals, "false"},
-		{FieldHasAttachment, OpEquals, "TRUE"},
+		{FieldHasAttachment, OpIsTrue, "", ""},
+		{FieldHasAttachment, OpIsTrue, "true", ""},
+		{FieldHasAttachment, OpIsTrue, "false", ""},
+		{FieldHasAttachment, OpEquals, "true", ""},
+		{FieldHasAttachment, OpEquals, "false", ""},
+		{FieldHasAttachment, OpEquals, "TRUE", ""},
 	}
 	for _, c := range good {
 		r := Rule{Match: MatchAll, Conditions: []Condition{c}, Action: Action{Type: ActionDelete}}
@@ -164,10 +164,10 @@ func TestSummaryStatesHasAttachmentPolarity(t *testing.T) {
 		cond Condition
 		want string
 	}{
-		{Condition{FieldHasAttachment, OpIsTrue, ""}, "has attachment"},
-		{Condition{FieldHasAttachment, OpIsTrue, "true"}, "has attachment"},
-		{Condition{FieldHasAttachment, OpIsTrue, "false"}, "has no attachment"},
-		{Condition{FieldHasAttachment, OpEquals, "false"}, "has no attachment"},
+		{Condition{FieldHasAttachment, OpIsTrue, "", ""}, "has attachment"},
+		{Condition{FieldHasAttachment, OpIsTrue, "true", ""}, "has attachment"},
+		{Condition{FieldHasAttachment, OpIsTrue, "false", ""}, "has no attachment"},
+		{Condition{FieldHasAttachment, OpEquals, "false", ""}, "has no attachment"},
 	}
 	for _, tc := range cases {
 		r := Rule{Match: MatchAll, Conditions: []Condition{tc.cond}, Action: Action{Type: ActionDelete}}

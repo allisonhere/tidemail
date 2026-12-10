@@ -372,7 +372,7 @@ header with `from:`, `to:`, `cc:`, or `subject:` (`to:` covers Cc too, useful fo
 a shared inbox), combine operators with free words and `#tags`, and quote a name
 with spaces. TideMail remembers your last 30 searches: an empty search box lists
 them, `↑`/`↓` opens the list filtered to what you've typed, `Tab` completes, and
-`Ctrl+D` forgets one. The content pane can find text inside the open message,
+`Ctrl+D` forgets one. Typing `#` lists the tags you can search for. The content pane can find text inside the open message,
 walk links, copy a visual selection, and save attachments to a folder you choose.
 
 Receipts keep item descriptions, quantities, and amounts in aligned columns,
@@ -493,7 +493,9 @@ only wrap a hidden or 1x1 tracking pixel.
 
 Connect OpenAI, Claude, Gemini, or a local Ollama server if you want message
 summaries and a compose proofread. TideMail can also turn a plain-language mail
-rule into a local filter that runs without an AI call for each message.
+rule into a local filter that runs without an AI call for each message. Rules
+can test tags (`move #billing mail to !Receipts`); type `#` for a colored list of
+the tags you can use and `!` for a list of folders.
 
 AI stays off until you configure a provider.
 

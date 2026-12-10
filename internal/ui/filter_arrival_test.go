@@ -38,7 +38,7 @@ func TestApplyRulesOnArrivalFiltersNotifications(t *testing.T) {
 
 	mailbox, _ := database.GetMailbox(inboxID)
 	// client nil => local-only (no IMAP), so the move happens in the DB.
-	survivors, err := applyRulesOnArrival(context.Background(), database, nil, mailbox, []db.Message{match, keep})
+	survivors, err := applyRulesOnArrival(context.Background(), database, nil, mailbox, []db.Message{match, keep}, false)
 	if err != nil {
 		t.Fatalf("applyRulesOnArrival: %v", err)
 	}

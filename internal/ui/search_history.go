@@ -41,6 +41,8 @@ func (m *Model) refreshSearchHistory(prefix string) {
 func (m *Model) beginSearchEditing() {
 	m.searchHistoryOpen = false
 	m.refreshSearchHistory("")
+	m.searchTags = newTagComplete(m.tagChoices(0))
+	m.searchTags.refresh(m.searchInput.Value(), len([]rune(m.searchInput.Value())))
 }
 
 // closeSearchHistory hides the list after the user types or leaves the box.

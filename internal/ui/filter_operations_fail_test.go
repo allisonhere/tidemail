@@ -56,8 +56,10 @@ func TestFilterToggleFailureIsSurfaced(t *testing.T) {
 func TestFilterDeleteFailureIsSurfaced(t *testing.T) {
 	m := filterManagerWithClosedDB(t)
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	m = next.(Model)
+	for range 2 { // delete asks for a second press
+		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+		m = next.(Model)
+	}
 
 	if !strings.Contains(m.filterManager.status, "delete failed") {
 		t.Fatalf("expected delete failure status, got %q", m.filterManager.status)
