@@ -84,6 +84,7 @@ ViewSource,ctrl+o,ctrl+o,view message source (c copies),message list+content
 ToggleImages,i,i,load remote images (unsupported in foot/WezTerm),content
 TrustImages,I,I,always load remote images from this sender; press again to stop,content
 SaveAttach,ctrl+d,ctrl+d,save attachments,content
+OpenAttach,alt+o,alt+o,open one attachment with the default application; programs and unfamiliar types ask first and encrypted mail is refused,content
 Add,a,a,add account (account list); add identity (identity list),account_manager
 Edit,e,e,edit account (account list); edit identity (identity list),account_manager
 Delete,d,d,"delete (messages: hidden at once, 6s undo window then server confirmation; identity list: remove the identity after asking)",account_manager+main

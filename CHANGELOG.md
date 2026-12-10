@@ -13,6 +13,15 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Open one attachment with your default application without saving it first:
+  `Alt+O`, or **Open attachment…** in the command palette. TideMail keeps a
+  temporary copy in a private folder and deletes it when it closes. Ordinary
+  documents, images and media open at once; programs, scripts, macro-enabled
+  Office files, web pages, archives, unfamiliar types and files that look
+  disguised (a program named like a document, hidden characters in the name) ask
+  first with a warning, and only `y` confirms. Attachments of encrypted (PGP or
+  S/MIME) or decrypted mail are never opened this way, since that would write them
+  to disk unprotected. ([#219](https://github.com/allisonhere/tidemail/issues/219))
 - Retention. The second tab of **Manage filters** (and **Settings → Filters →
   Retention**) moves mail out of a folder once it is older than a number of days:
   for example alerts to Trash after two weeks. It never deletes anything; mail

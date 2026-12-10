@@ -186,6 +186,14 @@ func (m Model) renderOverlay(base string) string {
 		}
 		box = renderSoftPanelBox(inner, winW, "tidemail", title, chrome)
 
+	case overlayOpenAttach:
+		winW := min(m.width-4, 74)
+		winH := min(m.height-4, 16)
+		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
+		inner := lipgloss.JoinVertical(lipgloss.Left, m.renderOpenAttach(winW, winH, chrome), m.openAttachHints(winW, chrome))
+		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
+		box = renderSoftPanelBox(inner, winW, "tidemail", "open attachment", chrome)
+
 	case overlayGotoFolder:
 		winW := min(m.width-4, 74)
 		winH := min(m.height-4, 36)

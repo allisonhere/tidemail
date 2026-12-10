@@ -121,6 +121,7 @@ func (m Model) mainCommandItems() []commandItem {
 	items = append(items, m.waitingCommandItems()...)
 	items = append(items, m.snoozeCommandItems()...)
 	items = append(items, commandItem{id: "view-source", label: "View message source", enabled: hasMessage || hasContent})
+	items = append(items, commandItem{id: "open-attachment", label: "Open attachment…", enabled: hasContent && len(m.contentAttachments) > 0})
 	items = append(items, commandItem{id: "plugin-catalog", label: "Browse available plugins…", enabled: true})
 	if _, ok := m.pgpPlugin(); ok {
 		items = append(items, commandItem{id: "pgp-decode", label: "Decrypt / verify (PGP)", enabled: hasMessage || hasContent})
@@ -190,6 +191,8 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "outbox":
 		m.openOutbox()
 		return m, nil
+	case "open-attachment":
+		return m.startOpenAttachment()
 	case "compose":
 		acfg, _ := m.cfg.DefaultAccount()
 		m.compose = NewCompose(acfg, m.cfg.Accounts, m.addressBook)

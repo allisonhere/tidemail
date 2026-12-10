@@ -939,6 +939,33 @@ blank to follow the system folder. If the browser can't open the folder, for exa
 because it doesn't exist yet, attachments save to `tidemail-attachments/` inside it,
 creating it. Saved logs and plugin reports use the same downloads folder.
 
+**Opening one attachment.** `Alt+O` (or **Open attachment…** in the command palette)
+opens one attachment of the open message with your system's default application,
+without choosing a folder: with several attachments you pick one, with one it goes
+straight on. TideMail saves a temporary copy in a private folder under your cache
+directory (only you can read it) and deletes it when TideMail closes; copies left
+by a crash are removed at the next start. The default application is the system's
+(`xdg-open`, `open`, or Windows' own), not the browser command from Settings.
+
+Opening a file that arrived by mail is how many attacks start, so TideMail is strict:
+
+- Ordinary documents, images and media (PDF, common image formats, plain text and
+  CSV, `.docx`, `.xlsx`, `.pptx`, OpenDocument files, audio and video) open at once.
+- Everything else **asks first, with a warning**: programs, scripts, installers and
+  shortcuts; Office files that can hold macros (including the older `.doc`, `.xls`
+  and `.ppt`); web pages and SVG; archives; types TideMail does not recognize; and
+  files that look disguised. That covers a program with a document's name (it is
+  recognized by its contents), a name with hidden characters such as a right-to-left
+  override, which the confirmation shows as `\u202E`, and a declared type that says
+  program. Only `y` confirms; `Enter`, `Space`, `Esc` and every other key cancel.
+- **Encrypted mail is never opened this way.** An attachment of a PGP or S/MIME
+  encrypted message, or of a message you decrypted, would be written to disk
+  unprotected, which TideMail does not do. Nothing is staged and the status line
+  says why.
+
+Over SSH or with no graphical session the opener has nowhere to show the file, and
+TideMail says so; save the attachment with `Ctrl+D` instead.
+
 Press `c` to compose a message, or `r` to reply and `Ctrl+R` to reply all (from the
 message list or content pane). Reply all puts the sender (or Reply-To) in To and the
 other recipients in Cc, leaving out your own addresses. Recipient names, including
@@ -1823,6 +1850,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Alt+F` in compose | Attach a file (opens the file picker) |
 | `Ctrl+R` in compose | Remove the last attachment |
 | `Ctrl+D` | Save attachments to folder |
+| `Alt+O` | Open one attachment with the default application (risky types ask first; encrypted mail is refused) |
 | `Ctrl+G` | AI grammar & spell check (compose). The preview fits the screen and scrolls with `↑`/`↓`, `PgUp`/`PgDn`, and `Home`/`End`; `y` accepts, `n` or `Esc` cancels |
 | `F7` | Offline spell check (compose); needs Settings → Editor → Spell check |
 | `Alt+M` in compose | Maximize the compose panel across the full terminal; press again to restore. The application status bar is hidden; compose notifications (including autosave failures) appear in the composer footer. Each new compose, reply, forward, or reopened draft starts compact. |

@@ -8,9 +8,11 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/allisonhere/tidemail/internal/attachopen"
 	"github.com/allisonhere/tidemail/internal/cli"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
@@ -173,6 +175,10 @@ func run() (code int, restartExec string) {
 		// --preview-manual-update / --preview-update-progress are dev UI entry points.
 		ui.SetChangelog(changelog)
 		ui.PruneEmailExports()
+		// Opened attachments live in a private temporary folder: clear what an
+		// earlier run that crashed left behind, and what this one staged on exit.
+		attachopen.Sweep(24 * time.Hour)
+		defer attachopen.Cleanup() //nolint:errcheck
 		m := ui.NewModel(database, cfg, resolvedVersion(), opts.previewManualUpdate || opts.previewUpdateProgress)
 		// Experimental plugins; a missing or broken plugin directory is never fatal.
 		m.LoadPlugins()

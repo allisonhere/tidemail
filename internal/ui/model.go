@@ -121,6 +121,7 @@ const (
 	overlaySpellDictionary
 	overlayPluginCatalog
 	overlaySource
+	overlayOpenAttach
 )
 
 type commandPaletteContext int
@@ -167,7 +168,9 @@ type Model struct {
 	// retentionBusy is set while a retention run is in flight, so the scheduler
 	// and a manual run never overlap.
 	retentionBusy bool
-	cfg           config.Config
+	// openAttach is the state of opening one attachment with the default app.
+	openAttach openAttachState
+	cfg        config.Config
 
 	currentVersion string
 	updater        *update.Updater
@@ -1928,6 +1931,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.finishSaveDraftRule(msg.Intent)
 
+	case openAttachLoadedMsg:
+		return m.handleOpenAttachLoaded(msg)
+
+	case attachOpenedMsg:
+		return m.handleAttachOpened(msg)
+
 	case retentionTickMsg:
 		return m.handleRetentionTick()
 
@@ -2918,6 +2927,12 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case keyMatches(msg, m.keys.OpenAttach):
+		if m.focused != paneAccounts && m.contentMessageID != 0 && len(m.contentAttachments) > 0 && !m.selectedDraftsMailbox() {
+			return m.startOpenAttachment()
+		}
+		return m, nil
+
 	case keyMatches(msg, m.keys.SaveAttach):
 		if m.focused == paneContent && m.contentMessageID != 0 && len(m.contentAttachments) > 0 {
 			m.saveAttachPickerKind = saveAttachKindAttachments
@@ -3679,6 +3694,9 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case overlaySaveAttach:
 		return m.handleSaveAttachPicker(msg)
+
+	case overlayOpenAttach:
+		return m.handleOpenAttachKey(msg)
 
 	case overlayMoveMessage:
 		return m.handleMovePicker(msg)

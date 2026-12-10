@@ -17,6 +17,7 @@ behaviour see [`guide.md`](guide.md); for contribution rules see
 | `mailcore` | Small public Go API over TideMail's IMAP and SMTP internals for the separate Android repository's Go bridge. It exposes connection settings, mailbox/message projections, and the mail operations Android uses; credential storage and UI state stay with Android. |
 | `internal/auth` | Google and Microsoft OAuth flows and token refresh. |
 | `internal/config` | Config file load/save, account IDs, sending addresses (aliases and `[[account.identity]]` identities: `SendingAddresses`, `ForSender`), and secret storage in the system keyring (`TIDEMAIL_DISABLE_KEYRING` opts out). |
+| `internal/attachopen` | Opening one attachment with the default application: the risk assessment (what asks first), the private staging directory, cleanup, and the launcher. |
 | `internal/retention` | Policies that move mail out of a folder once it is old: the IMAP age search, the capped batched move under UIDVALIDITY, the preview, and the history. It never deletes. |
 | `internal/filter` | Deterministic mail rules: conditions on headers, body, attachments, and tags (matched exactly; IMAP tags by keyword), a field and action registry that validation, the AI prompt and the manual rule form share, and the `#tag` / `!folder` references the prompt resolves. |
 | `internal/ai` | Summary providers: Claude, OpenAI, Gemini, and Ollama. |
