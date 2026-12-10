@@ -530,6 +530,52 @@ new message, so while a plugin runs automatically it waits for that result
 instead of acting on arrival. If the plugin stores nothing for a message, such a
 rule only applies when you run it yourself.
 
+### Retention
+
+Retention moves old mail out of a folder on a schedule: an alerts folder, a
+newsletter folder, anything you only want to keep for a few weeks. It never
+deletes anything. The mail goes to Trash, Archive, or a folder you choose, and you
+decide what happens next.
+
+Find it on the **Retention** tab of **Manage filters** (press `Tab`), or under
+**Settings → Filters → Retention**. Press `n` for a new policy:
+
+- **Account** and **Folder**: the folder to clear out; it lists the account's
+  folders as you type.
+- **Older than**: `14d`, `4w`, `6m` or `1y`. Whole days; a month is 30 days.
+- **Then**: move to Trash, to Archive, or to a folder you pick. It must be a
+  different folder, and it must exist.
+- **Keep**: starred mail and unread mail stay where they are. Both are on by
+  default.
+
+Age counts from the day the server received a message, not from its `Date`
+header, so a wrong or forged date cannot make mail look old or new. A message that
+was moved in from another folder keeps its original date. Retention asks the
+server for the old mail, so it covers messages TideMail never downloaded; an
+account with no server uses what is cached.
+
+Saving a policy shows a preview first: how many messages are older than the age,
+how many stay because they are starred or unread, and how many would move.
+`Enter` or `y` moves them now and lets the policy run on its own from then on.
+Until you agree it never runs by itself, and changing its folder, age,
+destination, or protections asks again.
+
+Policies run every few hours while TideMail is open, so this is not a promise
+that mail moves while the app is closed; for that, use your server's own expiry.
+An automatic run moves at most 500 messages and continues soon after if more
+remain, and the status line says what moved. A server's `\Deleted` mail is left
+alone, and a folder that was renumbered since the search stops the run rather than
+moving the wrong mail. The local copy is removed only after the server confirms.
+
+In the list, `p` previews or runs the selected policy now, `Space` turns it on or
+off, `e` edits it, `d` twice deletes it, and `l` shows the history: when each run
+happened, what it moved and kept, and any error. **Run retention policies** in
+Settings (`retention_enabled = false` in `config.toml`) pauses every policy.
+
+There is no delete action. A move keeps the message's original date, so a policy
+that "deleted what is older than 30 days" from Trash would act at once on mail you
+had just trashed. To empty Trash on a schedule, use your provider's own setting.
+
 ### Managing folders
 
 Gmail's standard folders appear in the System section: Sent Mail, Drafts, All
@@ -1757,6 +1803,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list |
 | `n`, `e`, `E`, `d` `d` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels) |
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
+| `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |
 | `O` | Open the Outbox |
 | `o` or `Enter` | Open an explicitly selected LINKS entry or a visible link deliberately focused with the keyboard |
 | `Ctrl+U` | Unsubscribe from the mailing list for the open message |
@@ -2068,7 +2115,7 @@ selection while it's enabled.
   package manager and shows its update command instead.
 - Changelog: read the release notes bundled with your installed version, newest first, offline. Scroll with `j`/`k` or the arrow keys, page with `PgUp`/`PgDn`, and jump with `g`/`G` (or `Home`/`End`); `Esc` or `←` returns to the sections list
 - AI: OpenAI, Claude, Gemini, or Ollama summary settings. Claude offers `claude-haiku-5-5` (the default: fast and cheap, plenty for summaries and grammar), `claude-sonnet-5-5`, and `claude-opus-5-5`; **Test connection** checks the key against the model you picked, and a failed grammar check names the provider's reason in the compose footer
-- Filters: your filters at a glance, the **Run filters on new mail** switch, and buttons to open **Manage filters**, build a filter by hand, or describe one in English (see [Filters](#filters))
+- Filters: your filters at a glance, the **Run filters on new mail** switch, and buttons to open **Manage filters**, build a filter by hand, or describe one in English (see [Filters](#filters)); and **Retention**, which moves old mail out of a folder on a schedule, with its own **Run retention policies** switch (see [Retention](#retention))
 - Advanced: logs and feed max body size
 - Support: an animated neon café scene with a midnight blue and violet backdrop, cyan buttons, and pink and lilac lights (swaying string lights, a steaming mug, Pac-Man chasing a coffee cup). On the first pass, he catches the coffee near the center of the counter in a slow, expanding neon explosion whose dots fade to white, hops upward, and falls into smaller gravity-driven bounces until he settles. A broom sweeps him off the right edge and the counter stays empty until you reopen the page. Choose the Buy me a coffee or Copy link button with Up/Down and press Enter; Ctrl+C also copies the link, and Esc returns to Settings sections
 - About: Support Tidemail, repository, and issue links, shown over an animated night-sea scene (stars, moon, a self-drawing TIDEMAIL wordmark, and rolling waves). The animation settles after about 40 seconds

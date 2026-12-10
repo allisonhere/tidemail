@@ -4,6 +4,9 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/retention"
 )
 
 // Settings → Filters: a place to find filters, see what is set up, and start a
@@ -36,6 +39,16 @@ func (m *Model) loadSettingsFilters() {
 			scope = m.accountName(rec.AccountID)
 		}
 		m.settings.filterRules = append(m.settings.filterRules, settingsFilterRule{enabled: rec.Enabled, scope: scope, summary: ruleLabel(rec)})
+	}
+	m.settings.retentionRules = nil
+	if policies, err := m.db.ListRetentionPolicies(); err == nil {
+		for _, p := range policies {
+			summary := retention.Describe(p)
+			if !p.Confirmed {
+				summary += " · waiting for a preview"
+			}
+			m.settings.retentionRules = append(m.settings.retentionRules, settingsFilterRule{enabled: p.Enabled, scope: m.accountName(p.AccountID), summary: summary})
+		}
 	}
 }
 
@@ -87,6 +100,39 @@ func (b *settingsFormBuilder) addFiltersSection() {
 		describeHint = "needs an AI provider; this takes you to AI settings"
 	}
 	b.addAction("Describe in English", describeHint, sfFiltersDescribe)
+	b.addRetentionGroup()
+}
+
+// addRetentionGroup is the Retention part of the section: policies that move
+// old mail out of a folder. They never delete.
+func (b *settingsFormBuilder) addRetentionGroup() {
+	s := b.s
+	b.addGroup("Retention")
+	b.addHint("A retention policy moves mail out of a folder once it is older than a number of days, for example Alerts to Trash after two weeks. It never deletes anything: the mail goes to another folder and you decide from there.")
+	b.addBlank()
+	b.addToggle("Run retention policies", s.retentionEnabled, sfRetentionEnabled)
+	b.addFieldHint(sfRetentionEnabled, "Off pauses every policy. TideMail has to be open for them to run. Previewing and running one by hand still work.")
+	b.addBlank()
+	if len(s.retentionRules) == 0 {
+		b.addHint("No retention policies yet.")
+		b.addBlank()
+	} else {
+		for i, r := range s.retentionRules {
+			if i == settingsFilterLimit {
+				b.addHint(fmt.Sprintf("+%d more in Manage retention", len(s.retentionRules)-settingsFilterLimit))
+				break
+			}
+			mark := "○ "
+			if r.enabled {
+				mark = "● "
+			}
+			summary := truncate(r.summary, max(10, b.width-formLabelWidth(b.width)-6))
+			b.addLine(s.renderValueRow(mark+r.scope, summary, false, b.width, b.chrome))
+		}
+		b.addBlank()
+	}
+	b.addAction("Manage retention", "edit, preview, turn on or off, history", sfRetentionManage)
+	b.addAction("New policy", "pick a folder and an age", sfRetentionNew)
 }
 
 // openFiltersFromSettings opens the filter manager from Settings, at the step
@@ -105,6 +151,10 @@ func (m Model) openFiltersFromSettings(action settingsAction) (tea.Model, tea.Cm
 		m = m.startFilterDescribe()
 	case settingsActionBuildFilter:
 		m = m.startFilterForm()
+	case settingsActionOpenRetention:
+		m = m.startRetentionList()
+	case settingsActionNewRetention:
+		m = m.startRetentionForm(db.RetentionPolicy{})
 	}
 	return m, nil
 }

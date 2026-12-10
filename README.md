@@ -498,6 +498,8 @@ can test tags (`move #billing mail to !Receipts`); type `#` for a colored list o
 the tags you can use and `!` for a list of folders. You can also build a filter
 by hand in a form, with no AI. Find them under **Settings → Filters**; press `e`
 in the filter list to edit a rule, and deleting one takes two presses of `d`.
+**Retention** (the second tab in Manage filters) moves old mail out of a folder on a
+schedule, for example alerts to Trash after two weeks, and never deletes it.
 
 AI stays off until you configure a provider.
 

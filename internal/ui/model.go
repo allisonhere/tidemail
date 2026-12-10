@@ -164,7 +164,10 @@ type Model struct {
 	// can't exceed per-user server connection caps. Pointer-typed: shared
 	// across the value copies Bubble Tea makes of the model.
 	sessions *imapClient.SessionPool
-	cfg      config.Config
+	// retentionBusy is set while a retention run is in flight, so the scheduler
+	// and a manual run never overlap.
+	retentionBusy bool
+	cfg           config.Config
 
 	currentVersion string
 	updater        *update.Updater
@@ -651,7 +654,7 @@ func (m Model) Init() tea.Cmd {
 	// The spinner tick loop is started lazily by ensureSpinner when a loading
 	// state begins — not here. Kicking it at startup would re-render the idle TUI
 	// ~10×/sec forever (the spinner self-reschedules on every tick).
-	cmds := []tea.Cmd{m.loadAccountsCmd(), resumeTickCmd()}
+	cmds := []tea.Cmd{m.loadAccountsCmd(), resumeTickCmd(), retentionTickCmd(retentionFirstTick)}
 	if cmd := m.ensureSpinner(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
@@ -1924,6 +1927,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.finishSaveDraftRule(msg.Intent)
+
+	case retentionTickMsg:
+		return m.handleRetentionTick()
+
+	case retentionPreviewMsg:
+		return m.handleRetentionPreviewMsg(msg)
+
+	case retentionRunMsg:
+		return m.handleRetentionRun(msg)
 
 	case filterFormTickMsg:
 		return m.handleFilterFormTick(msg)
@@ -3951,7 +3963,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case settingsActionMailTags:
 		return m.openMailTagSettings()
-	case settingsActionOpenFilters, settingsActionBuildFilter, settingsActionDescribeFilter:
+	case settingsActionOpenFilters, settingsActionBuildFilter, settingsActionDescribeFilter, settingsActionOpenRetention, settingsActionNewRetention:
 		return m.openFiltersFromSettings(action)
 	case settingsActionTagColors:
 		return m.openTagColors(overlaySettings)

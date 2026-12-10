@@ -217,7 +217,12 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   **Settings → Filters** (with a switch to pause them on arriving mail) and in the
   command palette. A rule can be built by hand in a form, with a live match count
   and no AI, or described in English; `e` edits a rule in the form (replaced in
-  place), `E` rewords it with the AI, and `d` deletes only on a second press. Unread-only filtering, command palette, desktop
+  place), `E` rewords it with the AI, and `d` deletes only on a second press. Retention (second tab in Manage filters, and
+  Settings → Filters) moves mail older than N days out of a folder to Trash, Archive or
+  a folder, by IMAP internal date via `UID SEARCH BEFORE`, keeping starred and unread
+  by default; a policy is previewed and confirmed before it runs on its own, runs
+  while TideMail is open (at most 500 messages a run), logs every run, and never
+  deletes. Unread-only filtering, command palette, desktop
   notifications; on Linux, a new-mail notification offers Mark Read,
   Delete (with the normal undo window), and Read actions. Mark Read and Delete
   cover every message in a batch; dismissing ignores it. Read or clicking the notification

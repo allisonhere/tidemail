@@ -20,6 +20,10 @@ const (
 	fmReview                 // reviewing a drafted rule before saving
 	fmForm                   // building or editing a rule by hand
 	fmChoose                 // choosing how to write a new rule
+	fmRetList                // the retention policies
+	fmRetForm                // building or editing a retention policy
+	fmRetPreview             // what a retention policy would move, and the go-ahead
+	fmRetLog                 // what retention has done
 )
 
 type filterSaveIntent int
@@ -49,6 +53,7 @@ type filterManager struct {
 	// form is the manual rule form; draftFromForm says the draft under review
 	// came from it, so editing goes back there rather than to a description.
 	form          ruleForm
+	ret           retentionUI
 	draftFromForm bool
 	choiceCursor  int // fmChoose: 0 = build by hand, 1 = describe in English
 	// origin is the overlay the manager was opened from; Esc returns there.
@@ -91,6 +96,14 @@ func (m Model) handleFilterManager(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleFilterForm(key)
 	case fmChoose:
 		return m.handleFilterChoose(key)
+	case fmRetList:
+		return m.handleRetentionList(key)
+	case fmRetForm:
+		return m.handleRetentionForm(key)
+	case fmRetPreview:
+		return m.handleRetentionPreview(key)
+	case fmRetLog:
+		return m.handleRetentionLog(key)
 	default:
 		return m.handleFilterList(key)
 	}
@@ -185,6 +198,8 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filterManager.status = ""
 		}
 		return m, nil
+	case key.Type == tea.KeyTab:
+		return m.startRetentionList(), nil
 	case key.String() == "K":
 		return m.reorderRule(-1), nil
 	case key.String() == "J":
@@ -654,6 +669,20 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		}
 	case fmChoose:
 		actions = renderSoftHints(width, chrome, "enter", "choose", "b", "by hand", "d", "describe", "esc", "back")
+	case fmRetList:
+		actions = lipgloss.JoinVertical(lipgloss.Left,
+			renderSoftHints(width, chrome, "n", "new", "e", "edit", "space", "on/off", "p", "preview/run", "esc", "close"),
+			renderSoftHints(width, chrome, "l", "history", "d d", "delete", "tab", "filters"))
+	case fmRetForm:
+		if m.filterManager.ret.form.picker.visible() {
+			actions = renderSoftHints(width, chrome, "↑↓", "choose", "tab/enter", "insert", "esc", "close list")
+		} else {
+			actions = renderSoftHints(width, chrome, "↑↓", "row", "←→", "change", "enter", "next", "^s", "save", "esc", "back")
+		}
+	case fmRetPreview:
+		actions = renderSoftHints(width, chrome, "enter/y", "go ahead", "n/esc", "not yet")
+	case fmRetLog:
+		actions = renderSoftHints(width, chrome, "↑↓", "scroll", "esc", "back")
 	case fmForm:
 		if m.filterManager.form.picker.visible() {
 			actions = renderSoftHints(width, chrome, "↑↓", "choose", "tab/enter", "insert", "esc", "close list")
@@ -673,7 +702,7 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 	default:
 		actions = lipgloss.JoinVertical(lipgloss.Left,
 			renderSoftHints(width, chrome, "n", "new", "e", "edit", "space", "on/off", "t", "test", "esc", "close"),
-			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d d", "delete", "E", "reword"))
+			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d d", "delete", "E", "reword", "tab", "retention"))
 	}
 
 	// Reserve exactly one status line (blank when empty) so the modal never
@@ -721,6 +750,14 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 				bodyLines = append(bodyLines, gap+row+gap)
 			}
 		}
+	case fmRetList:
+		bodyLines = append([]string{m.filterTabsLine(width, chrome, true)}, m.retentionListRows(width, chrome)...)
+	case fmRetForm:
+		bodyLines = m.retentionFormLines(width, bodyH, chrome)
+	case fmRetPreview:
+		bodyLines = m.retentionPreviewLines(width, chrome)
+	case fmRetLog:
+		bodyLines = m.retentionLogLines(width, chrome)
 	case fmForm:
 		bodyLines = m.filterFormLines(width, bodyH, chrome)
 	case fmChoose:
@@ -744,7 +781,7 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		}
 		bodyLines = wrapBodyBlock(review, width, chrome)
 	default:
-		bodyLines = m.filterListRows(width, chrome)
+		bodyLines = append([]string{m.filterTabsLine(width, chrome, false)}, m.filterListRows(width, chrome)...)
 	}
 	body := padBlock(bodyLines, bodyH, width, chrome.baseBg)
 	if m.filterManager.mode == fmInput && bodyH > 3 {

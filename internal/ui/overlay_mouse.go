@@ -183,6 +183,10 @@ func (m Model) handleOverlayMouse(msg tea.MouseMsg, now time.Time) (tea.Model, t
 			return m, nil, true
 		}
 	}
+	if m.overlay == overlayFilterManager && strings.HasPrefix(hit.id, retHitPrefix) {
+		next, cmd := m.clickRetentionRow(hit.id)
+		return next, cmd, true
+	}
 	if m.overlay == overlayFilterManager && strings.HasPrefix(hit.id, formHitPrefix) {
 		next, cmd := m.clickFormCell(hit.id)
 		return next, cmd, true

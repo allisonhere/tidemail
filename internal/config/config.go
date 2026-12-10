@@ -265,7 +265,10 @@ type DisplayConfig struct {
 	ConfirmQuit              bool `toml:"confirm_quit"`
 	// FiltersEnabled runs the saved filters on arriving mail. Off pauses them;
 	// testing and running a filter by hand still work.
-	FiltersEnabled     bool   `toml:"filters_enabled"`
+	FiltersEnabled bool `toml:"filters_enabled"`
+	// RetentionEnabled runs retention policies, which move old mail out of a
+	// folder on a schedule. Off pauses them; a preview and "run now" still work.
+	RetentionEnabled   bool   `toml:"retention_enabled"`
 	ShowHeaders        bool   `toml:"show_headers"`
 	UnreadFirst        bool   `toml:"unread_first"`
 	StarredFirst       bool   `toml:"starred_first"`
@@ -778,6 +781,7 @@ func DefaultConfig() Config {
 			Images:                  "auto",
 			ConfirmQuit:             true,
 			FiltersEnabled:          true,
+			RetentionEnabled:        true,
 			ShowHeaders:             true,
 			Notifications:           true,
 			SendDelaySeconds:        5,

@@ -111,6 +111,9 @@ const (
 	sfFiltersManage
 	sfFiltersBuild
 	sfFiltersDescribe
+	sfRetentionEnabled
+	sfRetentionManage
+	sfRetentionNew
 	// sfBackToSections is the first focusable target in the detail pane.
 	// Activating it restores focus to the sidebar so users never auto-land on a text input.
 	sfBackToSections
@@ -161,6 +164,8 @@ const (
 	settingsActionOpenFilters
 	settingsActionBuildFilter
 	settingsActionDescribeFilter
+	settingsActionOpenRetention
+	settingsActionNewRetention
 	settingsActionOpenSupport
 	settingsActionCopySupport
 )
@@ -352,8 +357,10 @@ type Settings struct {
 	pluginEditing    bool
 
 	// Filters
-	filtersEnabled bool
-	filterRules    []settingsFilterRule // read-only summary, loaded when Settings opens
+	filtersEnabled   bool
+	filterRules      []settingsFilterRule // read-only summary, loaded when Settings opens
+	retentionEnabled bool
+	retentionRules   []settingsFilterRule
 
 	// Display
 	icons                    bool
@@ -525,6 +532,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		imagesSupported:          termimage.DetectFromEnv().GraphicsEnabled(),
 		confirmQuit:              cfg.Display.ConfirmQuit,
 		filtersEnabled:           cfg.Display.FiltersEnabled,
+		retentionEnabled:         cfg.Display.RetentionEnabled,
 		showHeaders:              cfg.Display.ShowHeaders,
 		notifications:            cfg.Display.Notifications,
 		mouseSupport:             cfg.Display.MouseSupport,
@@ -632,6 +640,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	cfg.Display.FilterLinks = s.filterLinks
 	cfg.Display.ConfirmQuit = s.confirmQuit
 	cfg.Display.FiltersEnabled = s.filtersEnabled
+	cfg.Display.RetentionEnabled = s.retentionEnabled
 	cfg.Display.ShowHeaders = s.showHeaders
 	cfg.Display.Notifications = s.notifications
 	cfg.Display.MouseSupport = s.mouseSupport
@@ -946,7 +955,7 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		fields = append(fields, sfTestAIConnection, sfSavePath, sfMarkReadOnSummarize)
 		return fields
 	case ssFilters:
-		return []settingsField{sfBackToSections, sfFiltersEnabled, sfFiltersManage, sfFiltersBuild, sfFiltersDescribe}
+		return []settingsField{sfBackToSections, sfFiltersEnabled, sfFiltersManage, sfFiltersBuild, sfFiltersDescribe, sfRetentionEnabled, sfRetentionManage, sfRetentionNew}
 	case ssChangelog, ssPlugins:
 		return []settingsField{sfBackToSections}
 	case ssAdvanced:
@@ -1505,13 +1514,24 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 			s.setFocusedField(s.prevField())
 		}
 
-	case sfFiltersManage, sfFiltersBuild, sfFiltersDescribe:
+	case sfRetentionEnabled:
+		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
+			s.retentionEnabled = !s.retentionEnabled
+		} else if keyMatches(key, keys.Down) {
+			s.setFocusedField(s.nextField())
+		} else if keyMatches(key, keys.Up) {
+			s.setFocusedField(s.prevField())
+		}
+
+	case sfFiltersManage, sfFiltersBuild, sfFiltersDescribe, sfRetentionManage, sfRetentionNew:
 		switch {
 		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter):
 			s.action = map[settingsField]settingsAction{
 				sfFiltersManage:   settingsActionOpenFilters,
 				sfFiltersBuild:    settingsActionBuildFilter,
 				sfFiltersDescribe: settingsActionDescribeFilter,
+				sfRetentionManage: settingsActionOpenRetention,
+				sfRetentionNew:    settingsActionNewRetention,
 			}[s.focusedField]
 		case keyMatches(key, keys.Down):
 			s.setFocusedField(s.nextField())

@@ -343,6 +343,38 @@ func (db *DB) migrate() error {
 			created_at INTEGER NOT NULL DEFAULT 0
 		);
 
+		-- Retention: move mail out of a folder once it is older than a number of
+		-- days. A policy is not a filter rule: it runs on a schedule over mail
+		-- already in the folder, not on arrival.
+		CREATE TABLE IF NOT EXISTS retention_policies (
+			id              INTEGER PRIMARY KEY AUTOINCREMENT,
+			account_id      INTEGER NOT NULL,
+			mailbox         TEXT    NOT NULL,
+			days            INTEGER NOT NULL,
+			action          TEXT    NOT NULL DEFAULT 'trash',
+			target          TEXT    NOT NULL DEFAULT '',
+			protect_starred INTEGER NOT NULL DEFAULT 1,
+			protect_unread  INTEGER NOT NULL DEFAULT 1,
+			enabled         INTEGER NOT NULL DEFAULT 1,
+			confirmed       INTEGER NOT NULL DEFAULT 0,
+			last_run        INTEGER NOT NULL DEFAULT 0,
+			last_more       INTEGER NOT NULL DEFAULT 0,
+			created_at      INTEGER NOT NULL DEFAULT 0
+		);
+
+		-- What retention did, newest last. A policy's name is copied in so the
+		-- history still reads after the policy is deleted.
+		CREATE TABLE IF NOT EXISTS retention_runs (
+			id         INTEGER PRIMARY KEY AUTOINCREMENT,
+			policy_id  INTEGER NOT NULL DEFAULT 0,
+			summary    TEXT    NOT NULL DEFAULT '',
+			ran_at     INTEGER NOT NULL,
+			moved      INTEGER NOT NULL DEFAULT 0,
+			protected  INTEGER NOT NULL DEFAULT 0,
+			more       INTEGER NOT NULL DEFAULT 0,
+			error      TEXT    NOT NULL DEFAULT ''
+		);
+
 		-- Experimental plugin output. One row per plugin/message/key; rows go
 		-- away with their message through the cascade.
 		CREATE TABLE IF NOT EXISTS plugin_annotations (

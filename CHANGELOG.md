@@ -13,6 +13,16 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Retention. The second tab of **Manage filters** (and **Settings → Filters →
+  Retention**) moves mail out of a folder once it is older than a number of days:
+  for example alerts to Trash after two weeks. It never deletes anything; mail
+  goes to Trash, Archive, or a folder you choose, and starred and unread mail stay
+  by default. Age counts from the day the server received a message, and the
+  server is asked for old mail, so messages TideMail never downloaded are
+  covered. A new policy shows a preview (how many would move, how many stay) and
+  only runs on its own after you agree; it then runs every few hours while
+  TideMail is open, at most 500 messages at a time, and `l` shows what every run
+  did. **Run retention policies** pauses them all (`retention_enabled`).
 - Filters recognize tags. A rule can ask whether a message has a tag, such as
   `move #billing mail to Receipts` or `archive newsletters not tagged #reply`,
   using the built-in reply, urgent and important tags, categories, and IMAP tags

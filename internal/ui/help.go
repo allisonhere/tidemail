@@ -326,6 +326,18 @@ func helpSections(keys KeyMap) []helpSection {
 			},
 		},
 		{
+			name: "Retention (Manage filters, Tab)",
+			entries: []helpEntry{
+				{"tab", "switch between Filters and Retention"},
+				{"n / e", "new policy / edit the selected one: folder, age (14d, 4w, 6m), move to Trash, Archive or a folder, keep starred and unread (on by default)"},
+				{"p / r", "preview what the selected policy would move, then enter/y moves it now and lets the policy run on its own; a policy never runs by itself until you agree"},
+				{keys.Space.Help().Key, "turn the selected policy on or off"},
+				{"l", "history of runs: what moved, what was kept, errors"},
+				{keys.Delete.Help().Key, "delete the selected policy (press twice); its history stays"},
+				{"never deletes", "mail only moves; age counts from the day the server received it; runs while TideMail is open; Settings → Filters → Run retention policies pauses all"},
+			},
+		},
+		{
 			name: "Settings Modal",
 			entries: []helpEntry{
 				{keys.Up.Help().Key + "/" + keys.Down.Help().Key, "move through sections or fields"},
