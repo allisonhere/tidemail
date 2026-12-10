@@ -962,8 +962,11 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		return []settingsField{sfBackToSections, sfViewLogs, sfFeedMaxBody}
 	case ssSupport:
 		fields := make([]settingsField, 0, len(supportLinks)*2)
-		for i := range supportLinks {
-			fields = append(fields, supportOpenField(i), supportCopyField(i))
+		for i, link := range supportLinks {
+			fields = append(fields, supportOpenField(i))
+			if !link.NoCopy {
+				fields = append(fields, supportCopyField(i))
+			}
 		}
 		return fields
 
@@ -2604,6 +2607,10 @@ func (b *settingsFormBuilder) addSupportSection() []int {
 	b.addSupportCentered("you can support continued development.", b.chrome.muted, false)
 	markGap()
 	for i, link := range supportLinks {
+		if link.Pitch != "" {
+			b.addSupportCentered(link.Pitch, b.chrome.muted, false)
+			markGap()
+		}
 		label := link.Name
 		if link.Icon != "" && !ThemeUsesASCII(b.s.themeName) {
 			label = link.Icon + " " + label
@@ -2612,7 +2619,9 @@ func (b *settingsFormBuilder) addSupportSection() []int {
 		markGap()
 		b.markAnchor(supportOpenField(i))
 		buttons, copyRow := b.s.renderSupportButtons(link, i, b.width, b.chrome)
-		b.body.anchors[supportCopyField(i)] = len(b.body.lines) + copyRow
+		if !link.NoCopy {
+			b.body.anchors[supportCopyField(i)] = len(b.body.lines) + copyRow
+		}
 		for _, line := range strings.Split(buttons, "\n") {
 			b.addLine(line)
 		}
@@ -2641,7 +2650,14 @@ func (s Settings) renderSupportButtons(link SupportLink, index, width int, chrom
 	}
 	openW := min(18, width-2)
 	copyW := min(11, width-2)
-	openBtn := renderSettingsLinkButton(cafeBuyLabel, openW, s.focusedField == supportOpenField(index), chrome.baseBg, chrome)
+	label := link.Button
+	if label == "" {
+		label = cafeBuyLabel
+	}
+	openBtn := renderSettingsLinkButton(label, openW, s.focusedField == supportOpenField(index), chrome.baseBg, chrome)
+	if link.NoCopy {
+		return lipgloss.NewStyle().Background(chrome.baseBg).Width(width).Align(lipgloss.Center).Render(openBtn), 0
+	}
 	copyBtn := renderSettingsLinkButton("Copy link", copyW, s.focusedField == supportCopyField(index), chrome.baseBg, chrome)
 	gap := lipgloss.NewStyle().Background(chrome.baseBg).Width(2).Height(lipgloss.Height(openBtn)).Render("")
 	line := lipgloss.JoinHorizontal(lipgloss.Center, openBtn, gap, copyBtn)

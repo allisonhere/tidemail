@@ -14,8 +14,13 @@ import (
 )
 
 func TestSupportMetadataUsesConfirmedProviders(t *testing.T) {
-	if len(supportLinks) != 1 {
-		t.Fatalf("supportLinks has %d providers; want only the GitHub Sponsors provider", len(supportLinks))
+	// Sponsors is the only place money can go. The second entry is a free
+	// GitHub star for people who do not sponsor; it points at the repository.
+	if len(supportLinks) != 2 {
+		t.Fatalf("supportLinks has %d entries; want GitHub Sponsors and the GitHub star", len(supportLinks))
+	}
+	if star := supportLinks[1]; star.URL != tideRepoURL || !star.NoCopy || star.Button == "" || star.Pitch == "" {
+		t.Fatalf("unexpected star link: %+v", star)
 	}
 	link := supportLinks[0]
 	if link.Name != "GitHub Sponsors" || link.URL != githubSponsorsURL {
@@ -36,7 +41,8 @@ func TestSupportSettingsSectionRegistrationAndRendering(t *testing.T) {
 	if got := settingsSectionLabels[ssSupport]; got != "SUPPORT" {
 		t.Fatalf("Support section label = %q", got)
 	}
-	wantFields := []settingsField{supportOpenField(0), supportCopyField(0)}
+	// The star has an open button only: there is nothing to paste.
+	wantFields := []settingsField{supportOpenField(0), supportCopyField(0), supportOpenField(1)}
 	gotFields := s.sectionFields(ssSupport)
 	if len(gotFields) != len(wantFields) {
 		t.Fatalf("Support fields = %#v; want %#v", gotFields, wantFields)
@@ -536,6 +542,39 @@ func TestSupportCafeBroomSweepsPacManAway(t *testing.T) {
 		}
 		if !contact {
 			t.Fatal("broom never reached Pac-Man")
+		}
+	}
+}
+
+func TestSupportStarLink(t *testing.T) {
+	// Keyboard: down from Copy link reaches the star, which opens the repository.
+	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
+	s.setActiveSection(ssSupport)
+	s.setFocusedPane(settingsPaneDetail)
+	s.setFocusedField(supportCopyField(0))
+	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyDown}, DefaultKeys)
+	if next.focusedField != supportOpenField(1) {
+		t.Fatalf("down from Copy link focused %v; want the star button", next.focusedField)
+	}
+	next, _, _ = next.Update(tea.KeyMsg{Type: tea.KeyEnter}, DefaultKeys)
+	if got := next.takeAction(); got != settingsActionOpenSupport || next.supportLinkIndex != 1 {
+		t.Fatalf("Enter on the star: action %v, link %d; want open link 1", got, next.supportLinkIndex)
+	}
+	if supportLinks[next.supportLinkIndex].URL != tideRepoURL {
+		t.Fatal("the star must open the repository")
+	}
+
+	// The animated page and the plain page both show it, with its pitch.
+	for name, themed := range map[string]string{"animated": s.themeName, "plain": "vt52"} {
+		view := newSettings(config.DefaultConfig(), settingsUpdateState{})
+		view.themeName = themed
+		view.setActiveSection(ssSupport)
+		view.detailHeight = 40
+		text := ansi.Strip(view.View(100, 40, newManagerChrome(100, CatppuccinMocha, false)))
+		for _, want := range []string{"Star on GitHub", "Not able to sponsor?", "Buy me a coffee", "Thank you"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s Support page missing %q:\n%s", name, want, text)
+			}
 		}
 	}
 }

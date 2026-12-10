@@ -13,6 +13,9 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- **Settings → Support** has a **Star on GitHub** button under the sponsor
+  buttons, for people who are not able to sponsor: a star is free and helps other
+  people find TideMail. It opens the repository.
 - Open one attachment with your default application without saving it first:
   `Alt+O`, or **Open attachment…** in the command palette. TideMail keeps a
   temporary copy in a private folder and deletes it when it closes. Ordinary

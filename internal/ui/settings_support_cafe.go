@@ -66,6 +66,9 @@ type cafeLayout struct {
 	lights, counter, mug                      bool
 	cx, y0                                    int
 	linkY, openY, copyY, urlY, thanksY, heart int
+	// pitchY and starY place the second link, which has a two-line pitch above
+	// a lone button.
+	pitchY, starY int
 }
 
 func cafeLayoutFor(w, h int) (cafeLayout, int) {
@@ -74,6 +77,9 @@ func cafeLayoutFor(w, h int) (cafeLayout, int) {
 	contentH := 16
 	if l.stack {
 		contentH += 4
+	}
+	if len(supportLinks) > 1 {
+		contentH += 7
 	}
 	l.lights = h >= contentH+8
 	l.counter = h >= contentH+4
@@ -98,7 +104,13 @@ func cafeLayoutFor(w, h int) (cafeLayout, int) {
 		l.copyY = l.y0 + 12
 		l.urlY = l.y0 + 16
 	}
-	l.thanksY = l.urlY + 2
+	next := l.urlY + 2
+	if len(supportLinks) > 1 {
+		l.pitchY = next
+		l.starY = next + 3
+		next = l.starY + 4
+	}
+	l.thanksY = next
 	l.heart = l.thanksY + 1
 	return l, h
 }
@@ -167,6 +179,12 @@ func (s Settings) renderSupportCafeSection(width int) settingsSectionBody {
 		cafeButton(c, x+bw1+2+bw2/2, l.copyY, cafeCopyLabel, s.focusedField == copyF, fade)
 	}
 	text(l.urlY, link.URL, cafeMuted, false)
+	if len(supportLinks) > 1 {
+		star := supportLinks[1]
+		text(l.pitchY, "Not able to sponsor? A star on GitHub", cafeMuted, false)
+		text(l.pitchY+1, "is free and helps people find Tidemail.", cafeMuted, false)
+		cafeButton(c, l.cx, l.starY, star.Button, s.focusedField == supportOpenField(1), fade)
+	}
 	text(l.thanksY, "Thank you for supporting Tidemail -allie", cafeMuted, false)
 	pulse := 0.5 + 0.5*math.Sin(f*0.22)
 	text(l.heart, "♥", sceneLerp(cafeHeartLo, cafeHeartHi, pulse), true)
