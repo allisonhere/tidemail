@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/PuerkitoBio/goquery"
@@ -1506,7 +1507,47 @@ func looksLikeButtonLink(selec *goquery.Selection) bool {
 		role == "button" ||
 		strings.Contains(style, "display:inline-block") ||
 		strings.Contains(style, "display: inline-block") ||
-		strings.Contains(style, "background") && strings.Contains(style, "padding")
+		strings.Contains(style, "background") && strings.Contains(style, "padding") ||
+		hasArrowCTAText(selec) ||
+		isBlockLinkInColoredCell(selec, style)
+}
+
+// hasArrowCTAText reports a text link styled as a call to action by a trailing
+// arrow, such as a newsletter's "Read the story →". A lone arrow is a
+// decoration, not a label, and a linked image is handled by the image rules.
+func hasArrowCTAText(selec *goquery.Selection) bool {
+	if selec.Find("img").Length() > 0 {
+		return false
+	}
+	text := strings.TrimSpace(normalizeInlineSpacing(htmlstd.UnescapeString(selec.Text())))
+	for _, arrow := range []string{"→", "›", "»", ">"} {
+		if label, ok := strings.CutSuffix(text, arrow); ok {
+			return strings.IndexFunc(label, unicode.IsLetter) >= 0
+		}
+	}
+	return false
+}
+
+// isBlockLinkInColoredCell reports a button drawn by its table cell: the
+// anchor fills the cell with padding, and the cell carries the colour. Email
+// builders often use it because Outlook ignores backgrounds on anchors.
+func isBlockLinkInColoredCell(selec *goquery.Selection, style string) bool {
+	if !strings.Contains(style, "display:block") && !strings.Contains(style, "display: block") {
+		return false
+	}
+	if !strings.Contains(style, "padding") {
+		return false
+	}
+	// Layout normalization turns table cells into marked divs that keep their
+	// attributes, so accept either form.
+	cell := selec.Parent()
+	if cell.Length() == 0 || !cell.Is("td,th,[data-tidemail-layout-cell]") {
+		return false
+	}
+	if strings.TrimSpace(attrFirst(cell, "bgcolor")) != "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(attrFirst(cell, "style")), "background")
 }
 
 // spanStyleRule returns a Rule that converts <span style="..."> CSS properties

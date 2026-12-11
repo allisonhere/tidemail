@@ -395,6 +395,18 @@ func TestHTMLButtonLinksBecomeHyperlinks(t *testing.T) {
 			want:   []string{"https://example.com/a", "https://example.com/b"},
 		},
 		{
+			name:   "arrow call to action",
+			html:   `<p>Story blurb.</p><a href="https://example.com/story" class="ac" style="font:700 15px/20px Arial;color:#195e80;text-decoration:none;">Read the story <span style="font-family:Arial;">→</span></a>`,
+			labels: []string{"[Read the story →]"},
+			want:   []string{"https://example.com/story"},
+		},
+		{
+			name:   "block link in coloured cell",
+			html:   `<table><tr><td align="center" class="bf" bgcolor="#2daae9" style="border-radius:6px;background:#2daae9;"><a href="https://example.com/full" class="bt" style="display:block;padding:14px 26px;color:#14171c;text-decoration:none;">Read the full story</a></td></tr></table>`,
+			labels: []string{"[Read the full story]"},
+			want:   []string{"https://example.com/full"},
+		},
+		{
 			name:   "unsafe scheme stays plain",
 			html:   `<p><a class="button" href="javascript:alert(1)">Click me</a></p>`,
 			labels: []string{"[Click me]"},
@@ -471,6 +483,31 @@ func TestHTMLButtonLinksBecomeHyperlinks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Only call-to-action anchors become buttons. A newsletter's headline link,
+// an ordinary inline link, and arrow text outside any anchor stay plain text.
+func TestNewsletterNonCTALinksStayPlain(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+
+	html := `<h1><a href="https://example.com/story" style="color:#14171c;text-decoration:none;">Someone rebuilt a music player</a></h1>` +
+		`<p>Got this from a friend? <a href="https://example.com/signup" style="color:#195e80;">Get your own copy</a></p>` +
+		`<p>Scroll down for more -></p>` +
+		`<p><a href="https://example.com/next" style="text-decoration:none;">→</a></p>`
+	got := renderHTMLBodyOpts(html, 60, CatppuccinMocha, false, false)
+	if strings.Contains(got, "\x1b]8") {
+		t.Fatalf("non-CTA links emitted OSC 8: %q", got)
+	}
+	stripped := ansi.Strip(got)
+	for _, text := range []string{"Someone rebuilt a music player", "Get your own copy"} {
+		if !strings.Contains(stripped, text) {
+			t.Fatalf("%q missing from %q", text, stripped)
+		}
+		if strings.Contains(stripped, "["+text+"]") {
+			t.Fatalf("%q rendered as a button in %q", text, stripped)
+		}
 	}
 }
 

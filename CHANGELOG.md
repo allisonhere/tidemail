@@ -81,6 +81,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Newsletter calls to action such as "Read the story →" and "Get the deal →" are
+  now buttons in the reader, and Ctrl+click opens them in a terminal that supports
+  hyperlinks. They used to be plain text because they were styled as text links or
+  got their colour from the table cell around them.
 - Clicking **About** or **Support** in the Settings section list now starts the page's
   animation; it used to sit on its first frame until you pressed an arrow key.
 - Archive (`a`) works on Gmail accounts in any language. It looked for English

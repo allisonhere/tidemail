@@ -447,7 +447,10 @@ link to another domain) is marked with `!`.
 
 Button-style links in HTML bodies, such as `[Confirm your email]`, are terminal
 hyperlinks (OSC 8), like URLs in plain-text bodies, so a terminal that supports
-them can open the destination with its own Ctrl+click. A button points at the same
+them can open the destination with its own Ctrl+click. Newsletter calls to action
+count as buttons too: a text link that ends in an arrow, such as `[Read the story →]`,
+and a link that fills a coloured table cell, such as `[Read the full story →]`.
+Headline links and ordinary links inside sentences stay plain text. A button points at the same
 destination as its LINKS entry; a label that wraps onto a second line is linked on both. Text that merely looks like a button, such as `[Open]` typed in a sentence, is never linked. TideMail itself still never opens a link from a body click, and
 the plain UI and `filter_links` emit no body hyperlinks.
 
