@@ -4,29 +4,39 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/allisonhere/tidemail/internal/config"
 )
 
-// Password commands are set in config.toml only; editing the account in the
-// form must keep them, or one save would silently switch the account back to
-// a stored password.
-func TestAccountFormKeepsPasswordCommands(t *testing.T) {
+// An account's password commands are edited in the form like any other field,
+// and survive a save.
+func TestAccountFormEditsPasswordCommands(t *testing.T) {
 	am := NewAccountManager(nil)
 	am.mode = amEdit
 	am.populateFormFrom(config.AccountConfig{
 		ID:                  "acct-1",
 		Provider:            "Custom",
 		User:                "me@example.com",
-		Password:            "from-pass",
+		Password:            "printed-by-pass",
+		SMTPPassword:        "printed-by-pass-smtp",
 		PasswordCommand:     "pass show mail/work",
 		SMTPPasswordCommand: "pass show mail/smtp",
 	})
+	if am.passInput.Value() != "" || am.smtpPassInput.Value() != "" {
+		t.Fatal("a password a command printed must not be shown in the form")
+	}
+	if am.passCmdInput.Value() != "pass show mail/work" || am.smtpPassCmdInput.Value() != "pass show mail/smtp" {
+		t.Fatalf("command rows = %q, %q", am.passCmdInput.Value(), am.smtpPassCmdInput.Value())
+	}
 	cfg := am.buildCfg()
 	if cfg.PasswordCommand != "pass show mail/work" || cfg.SMTPPasswordCommand != "pass show mail/smtp" {
 		t.Fatalf("commands dropped: %q, %q", cfg.PasswordCommand, cfg.SMTPPasswordCommand)
 	}
-	if cfg.Password != "from-pass" {
-		t.Fatalf("Password = %q, want the resolved password kept for a connection test", cfg.Password)
+
+	am.passCmdInput.SetValue("  rbw get mail  ")
+	if got := am.buildCfg().PasswordCommand; got != "rbw get mail" {
+		t.Fatalf("PasswordCommand = %q, want trimmed", got)
 	}
 
 	am.resetForm()
@@ -35,15 +45,67 @@ func TestAccountFormKeepsPasswordCommands(t *testing.T) {
 	}
 }
 
+func TestAccountFormPasswordCommandRowFollowsPasswordAndTakesTyping(t *testing.T) {
+	am := NewAccountManager(nil)
+	am.mode = amAdd
+	am.focusField(amFieldPass)
+	am.advanceField(1)
+	if am.focusedField != amFieldPassCmd {
+		t.Fatalf("after Password expected the Password cmd row, got %v", am.focusedField)
+	}
+	next, _, exit := am.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}}, DefaultKeys)
+	if exit || next.passCmdInput.Value() != "p" {
+		t.Fatalf("typing in the Password cmd row: exit=%v value=%q", exit, next.passCmdInput.Value())
+	}
+
+	next.focusField(amFieldSMTPPass)
+	next.advanceField(1)
+	if next.focusedField != amFieldSMTPPassCmd {
+		t.Fatalf("after SMTP Password expected the SMTP Pass cmd row, got %v", next.focusedField)
+	}
+}
+
+func TestAccountFormRendersPasswordCommandRows(t *testing.T) {
+	am := NewAccountManager(nil)
+	am.mode = amAdd
+	am.passCmdInput.SetValue("pass show mail/work")
+	view := am.viewForm(80, 80, newManagerChrome(80, CatppuccinMocha, false))
+	for _, want := range []string{"Password cmd", "SMTP Pass cmd", "Not used: the command below supplies the password"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("form lacks %q", want)
+		}
+	}
+}
+
+func TestPasswordCommandSatisfiesPresetCredentialCheck(t *testing.T) {
+	acfg := config.AccountConfig{
+		Name: "Mail", Provider: "Outlook", User: "me@example.com",
+		IMAPHost: "outlook.office365.com", IMAPPort: 993,
+		SMTPHost: "smtp.office365.com", SMTPPort: 587,
+		PasswordCommand: "pass show mail/work",
+	}
+	if f := validateAccountForConnect(acfg); f.field == amFieldAuthMethod && !f.ok() {
+		t.Fatalf("a password command should count as a credential: %q", f.msg)
+	}
+}
+
+func TestTestingAnAccountReportsAFailedPasswordCommand(t *testing.T) {
+	msg := testAccountCmd(config.AccountConfig{PasswordCommand: "exit 1"})()
+	tested, ok := msg.(AccountTestedMsg)
+	if !ok || tested.Err == nil || !strings.Contains(tested.Err.Error(), "password command") {
+		t.Fatalf("want a password command error before connecting, got %#v", msg)
+	}
+}
+
 func TestCredentialCommandFailuresNamesEachAccount(t *testing.T) {
 	if got := credentialCommandFailures(config.Config{Accounts: []config.AccountConfig{{Name: "Work"}}}); got != "" {
 		t.Fatalf("no failures should give no message, got %q", got)
 	}
 	got := credentialCommandFailures(config.Config{Accounts: []config.AccountConfig{
-		{Name: "Work", CredentialCommandErr: "password_command exit status 1: gpg: decryption failed"},
+		{Name: "Work", CredentialCommandErr: "password command exit status 1: gpg: decryption failed"},
 		{Name: "Home"},
 	}})
-	if !strings.Contains(got, "Work: password_command") || strings.Contains(got, "Home") {
+	if !strings.Contains(got, "Work: password command") || strings.Contains(got, "Home") {
 		t.Fatalf("message = %q", got)
 	}
 }

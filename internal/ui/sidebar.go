@@ -574,7 +574,7 @@ func credentialCommandFailures(cfg config.Config) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "password command failed — " + strings.Join(parts, "; ") + " (fix it in config.toml and restart)"
+	return "password command failed — " + strings.Join(parts, "; ") + " (fix the command with M)"
 }
 
 func (m Model) accountName(accountID int64) string {

@@ -397,7 +397,7 @@ func helpSections(keys KeyMap) []helpSection {
 			name: "Security And Storage",
 			entries: []helpEntry{
 				{"keychain", "passwords / API keys / OAuth refresh tokens stored in system keychain"},
-				{"password_command", "config.toml: read an account's password from a command (e.g. pass show mail/work); never saved"},
+				{"password cmd", "account form: a command that prints the password (e.g. pass show mail/work); runs at startup, never saved"},
 				{"config", "~/.config/tidemail/config.toml (no plain-text secrets after save)"},
 				{"secrets", "passwords, API keys, and OAuth tokens are redacted from errors/status"},
 				{"Settings", "display, AI, updates, the changelog, optional support, and desktop notifications live in settings"},

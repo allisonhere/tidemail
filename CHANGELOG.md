@@ -13,10 +13,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
-- Passwords from a password manager. An account can set `password_command` in
-  `config.toml` (and `smtp_password_command` for a separate SMTP password) to a
-  command that prints its password, like msmtp's `passwordeval`:
-  `password_command = "pass show mail/work"`. TideMail runs it at startup and
+- Passwords from a password manager. In the account form, the **Password cmd**
+  row takes a command that prints the account's password, like msmtp's
+  `passwordeval`, for example `pass show mail/work`. **SMTP Pass cmd** under
+  Advanced does the same for a separate SMTP password. In `config.toml` they are
+  `password_command` and `smtp_password_command`. TideMail runs it at startup and
   uses the first line it prints, so `pass`, `rbw`, `bw`, `op` and your own
   scripts all work. The password is kept in memory only, never in the keychain
   or `config.toml`. If the command fails, the status bar says which account and

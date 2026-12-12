@@ -25,13 +25,14 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   removed when the field is cleared or the account is deleted, and not used with
   OAuth.
 
-- **Password commands**: an account can set `password_command` and
-  `smtp_password_command` in `config.toml` to read its passwords from a password
-  manager (`pass show mail/work`, `rbw get`, `op read …`), like msmtp's
-  `passwordeval`. The command runs at load, the first line of its output is the
-  password, and that password is never written to the keychain or the config
-  file. A failed command is reported in the status bar and at login, with no
-  fallback to a stale saved password.
+- **Password commands**: an account can set a **Password cmd** and an **SMTP
+  Pass cmd** in the account form (`password_command` and
+  `smtp_password_command`) to read its passwords from a password manager
+  (`pass show mail/work`, `rbw get`, `op read …`), like msmtp's `passwordeval`.
+  The command runs at load and when the form saves or tests the account. The
+  first line of its output is the password, and that password is never written
+  to the keychain or the config file. A failed command is reported in the status
+  bar and at login, with no fallback to a stale saved password.
 
 - **HTML signature file**: an account can point at an `.html` file used as the
   signature in the HTML part (text signature stays the plain part), with a

@@ -1327,9 +1327,12 @@ secrets in `%USERPROFILE%\.config\tidemail\config.toml`.
 If you expose an app password, revoke it and create a new one.
 
 **Reading passwords from a password manager.** Instead of storing a password,
-an account can name a command that prints it, like msmtp's `passwordeval`. Add
-`password_command` to the account in `config.toml`, and `smtp_password_command`
-when SMTP uses a separate password:
+an account can name a command that prints it, like msmtp's `passwordeval`. In
+the account form, type the command in the **Password cmd** row under
+**Password**, for example `pass show mail/work`, and leave **Password** empty.
+If SMTP uses a separate password, use the **SMTP Pass cmd** row under
+Advanced. In `config.toml` these are `password_command` and
+`smtp_password_command`:
 
 ```toml
 [[account]]
@@ -1340,7 +1343,8 @@ smtp_password_command = "pass show mail/work-smtp"   # optional
 ```
 
 TideMail runs the command with `sh -c` (`cmd /C` on Windows) each time it
-starts, and each time a `tidemail` command loads the config. It uses the first
+starts, each time a `tidemail` command loads the config, and when you save or
+test the account in the form. It uses the first
 line the command prints, so `pass show` works as it is, notes included. Any
 tool with a command line works the same way: `rbw get`, `bw get password`,
 `op read op://Private/Mail/password`, `secret-tool lookup …`, or a script of
@@ -1352,12 +1356,13 @@ you start TideMail.
 The command takes precedence over a saved password. The password it prints
 stays in memory only: TideMail never copies it into the keychain or
 `config.toml`. If the command fails or prints nothing, TideMail does not fall
-back to an old saved password. The status bar names the account and gives the
-command's error, and that account cannot connect until you fix the command and
-restart. A failed `smtp_password_command` also does not fall back to the
-account password. Commands are set in `config.toml` only. The account form
-shows the password the command returned, so **Test** works, and saving the
-form keeps the command. Password commands have no effect with OAuth sign-in.
+back to an old saved password. At startup the status bar names the account and
+gives the command's error, and that account cannot connect until you fix the
+command (press `M` and edit the account). In the form, **Test** and save run
+the command first and report its error the same way. A failed SMTP password
+command also does not fall back to the account password. While a command is
+set, the form never shows the password it printed, and the **Password** row is
+not used. Password commands have no effect with OAuth sign-in.
 
 **Typing a password in a window of its own (optional).** On the account form,
 press `Alt+P` on the Password row to enter the password in your desktop's
@@ -1499,9 +1504,9 @@ submission server authenticates against a different backend. TideMail keeps it
 in the system keychain under its own per-account entry (like `password`), only
 writing it to `config.toml` when no keychain is available. Emptying the row and
 saving removes it from the keychain, and deleting the account removes it too.
-It has no effect with OAuth sign-in. To read either password from a password
-manager instead, see `password_command` and `smtp_password_command` under
-[Passwords and API keys](#passwords-and-api-keys).
+It has no effect with OAuth sign-in. To read the SMTP password from a password
+manager instead, use the **SMTP Pass cmd** row below it
+(`smtp_password_command`); see [Passwords and API keys](#passwords-and-api-keys).
 
 `from` is the **From** row in the account form. Give it an address —
 `alice@example.com` or `Alice <alice@example.com>` — or leave it blank to send

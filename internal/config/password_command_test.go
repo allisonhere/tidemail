@@ -120,7 +120,7 @@ smtp_host = "smtp.example.com"
 	if a.Password != "" {
 		t.Fatalf("a failed command must not fall back to a stale password, got %q", a.Password)
 	}
-	if !strings.Contains(a.CredentialCommandErr, "password_command") || !strings.Contains(a.CredentialCommandErr, "decryption failed") {
+	if !strings.Contains(a.CredentialCommandErr, "password command") || !strings.Contains(a.CredentialCommandErr, "decryption failed") {
 		t.Fatalf("CredentialCommandErr = %q", a.CredentialCommandErr)
 	}
 }

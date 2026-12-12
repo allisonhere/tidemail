@@ -73,27 +73,39 @@ func truncate(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// fillCommandSecrets runs an account's password commands and puts what they
-// print in Password and SMTPPassword, replacing anything the keychain or the
-// config file held. A failure leaves the field empty and is recorded in
-// CredentialCommandErr, so the account fails to connect with a reason rather
-// than with a stale password.
-func fillCommandSecrets(a *AccountConfig) {
-	a.CredentialCommandErr = ""
+// ResolvePasswordCommands runs an account's password commands and puts what
+// they print in Password and SMTPPassword. A failed command leaves its field
+// empty, never a stale value; the error names which command failed. Accounts
+// without commands are left as they are.
+func ResolvePasswordCommands(a *AccountConfig) error {
 	var errs []string
 	if a.PasswordCommand != "" {
 		pw, err := RunPasswordCommand(a.PasswordCommand)
 		a.Password = pw
 		if err != nil {
-			errs = append(errs, "password_command "+err.Error())
+			errs = append(errs, "password command "+err.Error())
 		}
 	}
 	if a.SMTPPasswordCommand != "" {
 		pw, err := RunPasswordCommand(a.SMTPPasswordCommand)
 		a.SMTPPassword = pw
 		if err != nil {
-			errs = append(errs, "smtp_password_command "+err.Error())
+			errs = append(errs, "SMTP password command "+err.Error())
 		}
 	}
-	a.CredentialCommandErr = strings.Join(errs, "; ")
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// fillCommandSecrets resolves an account's password commands at load,
+// replacing anything the keychain or the config file held. A failure is
+// recorded in CredentialCommandErr, so the account fails to connect with a
+// reason rather than with a stale password.
+func fillCommandSecrets(a *AccountConfig) {
+	a.CredentialCommandErr = ""
+	if err := ResolvePasswordCommands(a); err != nil {
+		a.CredentialCommandErr = err.Error()
+	}
 }

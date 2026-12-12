@@ -606,10 +606,11 @@ Linux or Keychain on macOS. If `secret-tool` is missing on Linux, or `security`
 can't reach an unlocked keychain on macOS, TideMail falls back to
 `~/.config/tidemail/config.toml`, so protect that file.
 
-To keep a password in your own password manager instead, set
-`password_command` (and optionally `smtp_password_command`) on the account in
-`config.toml`, like msmtp's `passwordeval`. TideMail runs the command at
-startup and uses the first line it prints. It never saves that password:
+To keep a password in your own password manager instead, type a command in
+the account form's **Password cmd** row (and optionally **SMTP Pass cmd** under
+Advanced), like msmtp's `passwordeval`. TideMail runs the command at startup
+and uses the first line it prints. It never saves that password. In
+`config.toml` it looks like this:
 
 ```toml
 password_command = "pass show mail/work"
