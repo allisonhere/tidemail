@@ -385,17 +385,21 @@ type AccountManager struct {
 	// Snapshot of the account as loaded, so a provider cycle that returns to the
 	// original provider restores the account's auth state instead of re-applying
 	// a default (a stray arrow key on the Provider row must be harmless).
-	origProvider      string
-	origAuthMethod    string
-	origRefreshToken  string
-	oauthActive       bool
-	oauthAwaitingCode bool // paste-back flow: waiting for the pasted code/URL
-	oauthFlow         authCodeExchanger
-	oauthFlowURL      string
-	oauthURLCopied    bool // the sign-in URL made it to the clipboard
-	oauthCodeInput    textinput.Model
-	oauthCtx          context.Context
-	oauthCancel       context.CancelFunc
+	origProvider     string
+	origAuthMethod   string
+	origRefreshToken string
+	// Password commands are set in config.toml only. The form carries them
+	// through a save so editing an account never drops them.
+	passwordCommand     string
+	smtpPasswordCommand string
+	oauthActive         bool
+	oauthAwaitingCode   bool // paste-back flow: waiting for the pasted code/URL
+	oauthFlow           authCodeExchanger
+	oauthFlowURL        string
+	oauthURLCopied      bool // the sign-in URL made it to the clipboard
+	oauthCodeInput      textinput.Model
+	oauthCtx            context.Context
+	oauthCancel         context.CancelFunc
 
 	// defaultConfigID is the stable config ID of the default sender, or "" when
 	// the user has not picked one. Only an explicit choice is starred, so the
@@ -572,6 +576,8 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.origProvider = am.provider
 	am.origAuthMethod = acfg.AuthMethod
 	am.origRefreshToken = acfg.RefreshToken
+	am.passwordCommand = acfg.PasswordCommand
+	am.smtpPasswordCommand = acfg.SMTPPasswordCommand
 }
 
 func (am AccountManager) buildCfg() config.AccountConfig {
@@ -597,6 +603,9 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		Signature:         strings.TrimSpace(am.sigArea.Value()),
 		SignatureHTMLFile: strings.TrimSpace(am.sigHTMLInput.Value()),
 		Identities:        slices.Clone(am.identities),
+
+		PasswordCommand:     am.passwordCommand,
+		SMTPPasswordCommand: am.smtpPasswordCommand,
 	}
 	if preset, ok := providerPresets[am.provider]; ok {
 		cfg.IMAPHost = preset.IMAPHost
@@ -2045,6 +2054,8 @@ func (am *AccountManager) resetForm() {
 	am.origProvider = ""
 	am.origAuthMethod = ""
 	am.origRefreshToken = ""
+	am.passwordCommand = ""
+	am.smtpPasswordCommand = ""
 	// resetForm sets provider to Custom, which has no OAuth path; the provider
 	// cycle and populateFormFrom set the real default afterwards.
 	am.useOAuth = am.defaultUseOAuth()
@@ -2368,11 +2379,21 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 		addLine(lipgloss.JoinHorizontal(lipgloss.Left, hintLeft, hintRight))
 	}
 
+	// Shown under a password row whose value comes from a command in
+	// config.toml: what the field holds is used for a test, but saving keeps
+	// reading the password manager.
+	passCmdHint := func() {
+		if am.passwordCommand != "" {
+			addHint("From password_command in config.toml; edits here are not saved", am.focusedField == amFieldPass)
+		}
+	}
+
 	addSection("Credentials")
 
 	if !am.providerSupportsOAuth() {
 		// Providers without an OAuth path: app password only.
 		addControl(amFieldPass, row("Password", passInput, amFieldPass))
+		passCmdHint()
 		if am.pausedGoogleOAuthAccount() {
 			addHint("This account uses Google sign-in, which is paused.", am.focusedField == amFieldPass)
 			addHint("Enter a Google App Password to switch.", am.focusedField == amFieldPass)
@@ -2403,6 +2424,7 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 
 		if !am.useOAuth {
 			addControl(amFieldPass, row("Password", passInput, amFieldPass))
+			passCmdHint()
 			if authFocused {
 				if am.provider == "Outlook" {
 					addHint("Outlook.com dropped password login.", true)
@@ -2517,6 +2539,9 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	addControl(amFieldSMTPPass, row("SMTP Password", am.smtpPassInput, amFieldSMTPPass))
 	addHint("Overrides the account's password for SMTP only; empty reuses it", am.focusedField == amFieldSMTPPass)
 	addHint("A separate SMTP or app password · ignored with OAuth", am.focusedField == amFieldSMTPPass)
+	if am.smtpPasswordCommand != "" {
+		addHint("From smtp_password_command in config.toml; edits here are not saved", am.focusedField == amFieldSMTPPass)
+	}
 
 	statusLine := am.renderStatusBar(width, chrome)
 	if am.busyMsg != "" {

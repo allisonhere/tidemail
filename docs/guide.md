@@ -1326,6 +1326,39 @@ secrets in `%USERPROFILE%\.config\tidemail\config.toml`.
 
 If you expose an app password, revoke it and create a new one.
 
+**Reading passwords from a password manager.** Instead of storing a password,
+an account can name a command that prints it, like msmtp's `passwordeval`. Add
+`password_command` to the account in `config.toml`, and `smtp_password_command`
+when SMTP uses a separate password:
+
+```toml
+[[account]]
+name = "Work"
+user = "me@example.com"
+password_command = "pass show mail/work"
+smtp_password_command = "pass show mail/work-smtp"   # optional
+```
+
+TideMail runs the command with `sh -c` (`cmd /C` on Windows) each time it
+starts, and each time a `tidemail` command loads the config. It uses the first
+line the command prints, so `pass show` works as it is, notes included. Any
+tool with a command line works the same way: `rbw get`, `bw get password`,
+`op read op://Private/Mail/password`, `secret-tool lookup …`, or a script of
+your own. The command gets no input from the terminal, and it has two minutes
+to finish, so a password manager can still ask you to unlock it in its own
+window. If you use gpg-agent with a terminal pinentry, unlock your key before
+you start TideMail.
+
+The command takes precedence over a saved password. The password it prints
+stays in memory only: TideMail never copies it into the keychain or
+`config.toml`. If the command fails or prints nothing, TideMail does not fall
+back to an old saved password. The status bar names the account and gives the
+command's error, and that account cannot connect until you fix the command and
+restart. A failed `smtp_password_command` also does not fall back to the
+account password. Commands are set in `config.toml` only. The account form
+shows the password the command returned, so **Test** works, and saving the
+form keeps the command. Password commands have no effect with OAuth sign-in.
+
 **Typing a password in a window of its own (optional).** On the account form,
 press `Alt+P` on the Password row to enter the password in your desktop's
 native dialog (`zenity` or `kdialog`, whichever is installed) instead of the
@@ -1466,7 +1499,9 @@ submission server authenticates against a different backend. TideMail keeps it
 in the system keychain under its own per-account entry (like `password`), only
 writing it to `config.toml` when no keychain is available. Emptying the row and
 saving removes it from the keychain, and deleting the account removes it too.
-It has no effect with OAuth sign-in.
+It has no effect with OAuth sign-in. To read either password from a password
+manager instead, see `password_command` and `smtp_password_command` under
+[Passwords and API keys](#passwords-and-api-keys).
 
 `from` is the **From** row in the account form. Give it an address —
 `alice@example.com` or `Alice <alice@example.com>` — or leave it blank to send

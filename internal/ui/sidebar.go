@@ -553,11 +553,28 @@ func (m Model) anyAccountNeedsKeychain() bool {
 			if a.RefreshToken == "" {
 				return true
 			}
-		} else if a.Password == "" {
+		} else if a.Password == "" && a.PasswordCommand == "" {
+			// An account with a password command gets its password from the
+			// command, not the keychain; a failure there is reported apart.
 			return true
 		}
 	}
 	return false
+}
+
+// credentialCommandFailures describes the accounts whose password_command or
+// smtp_password_command failed at load, or returns "" when none did.
+func credentialCommandFailures(cfg config.Config) string {
+	var parts []string
+	for _, a := range cfg.Accounts {
+		if a.CredentialCommandErr != "" {
+			parts = append(parts, a.Name+": "+a.CredentialCommandErr)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "password command failed — " + strings.Join(parts, "; ") + " (fix it in config.toml and restart)"
 }
 
 func (m Model) accountName(accountID int64) string {

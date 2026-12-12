@@ -115,6 +115,12 @@ func (c *Client) Connect(ctx context.Context) error {
 		clear := c.applyDeadline(ctx)
 		loginErr = client.Authenticate(&xoauth2Client{user: c.cfg.User, token: tok})
 		clear()
+	} else if c.cfg.Password == "" && c.cfg.CredentialCommandErr != "" {
+		// The password command failed at load: say so instead of sending an
+		// empty password and reporting the server's rejection.
+		client.Close()
+		c.netConn = nil
+		return fmt.Errorf("no password: %s", c.cfg.CredentialCommandErr)
 	} else {
 		clear := c.applyDeadline(ctx)
 		loginErr = client.Login(c.cfg.User, c.cfg.Password).Wait()

@@ -13,6 +13,16 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Passwords from a password manager. An account can set `password_command` in
+  `config.toml` (and `smtp_password_command` for a separate SMTP password) to a
+  command that prints its password, like msmtp's `passwordeval`:
+  `password_command = "pass show mail/work"`. TideMail runs it at startup and
+  uses the first line it prints, so `pass`, `rbw`, `bw`, `op` and your own
+  scripts all work. The password is kept in memory only, never in the keychain
+  or `config.toml`. If the command fails, the status bar says which account and
+  why, and TideMail does not fall back to an old saved password. Thanks
+  [@andreas-bulling](https://github.com/andreas-bulling).
+  ([#223](https://github.com/allisonhere/tidemail/issues/223))
 - The buttons on the Settings Support and About pages are clickable with mouse
   support on: one click presses them.
 - **Settings → Support** has a **Star on GitHub** button beside the sponsor

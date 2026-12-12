@@ -396,7 +396,7 @@ func DeleteSMTPPassword(id string) {
 // account form deletes the keychain item itself, and only for this case: a
 // save from a config whose keychain was unreadable at load must not delete it.
 func SMTPPasswordCleared(prev Config, next AccountConfig) bool {
-	if next.SMTPPassword != "" {
+	if next.SMTPPassword != "" || next.SMTPPasswordCommand != "" {
 		return false
 	}
 	for _, a := range prev.Accounts {
@@ -568,6 +568,15 @@ func DeleteOAuth2Secrets(id, legacyName string) {
 func stripSecrets(cfg *Config) int {
 	stored := 0
 	for i := range cfg.Accounts {
+		// A password that came from a password command stays with the
+		// password manager that owns it: it is never copied into the
+		// keychain or the config file.
+		if cfg.Accounts[i].PasswordCommand != "" {
+			cfg.Accounts[i].Password = ""
+		}
+		if cfg.Accounts[i].SMTPPasswordCommand != "" {
+			cfg.Accounts[i].SMTPPassword = ""
+		}
 		if cfg.Accounts[i].Password != "" {
 			if StoreAccountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Password) {
 				cfg.Accounts[i].Password = ""
@@ -611,12 +620,15 @@ func stripSecrets(cfg *Config) int {
 // that in-memory usage (IMAP/SMTP login, AI calls) has the real values.
 func fillSecrets(cfg *Config) {
 	for i := range cfg.Accounts {
-		if cfg.Accounts[i].Password == "" {
+		if cfg.Accounts[i].AuthMethod != AuthOAuth2 {
+			fillCommandSecrets(&cfg.Accounts[i])
+		}
+		if cfg.Accounts[i].Password == "" && cfg.Accounts[i].PasswordCommand == "" {
 			if pw := GetAccountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Name); pw != "" {
 				cfg.Accounts[i].Password = pw
 			}
 		}
-		if cfg.Accounts[i].SMTPPassword == "" {
+		if cfg.Accounts[i].SMTPPassword == "" && cfg.Accounts[i].SMTPPasswordCommand == "" {
 			cfg.Accounts[i].SMTPPassword = GetSMTPPassword(cfg.Accounts[i].ID)
 		}
 		// OAuth secrets are restored only for accounts that explicitly opted in
