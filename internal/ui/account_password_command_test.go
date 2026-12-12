@@ -90,23 +90,11 @@ func TestPasswordCommandSatisfiesPresetCredentialCheck(t *testing.T) {
 }
 
 func TestTestingAnAccountReportsAFailedPasswordCommand(t *testing.T) {
+	config.SetPasswordCommandTerminal(false)
 	msg := testAccountCmd(config.AccountConfig{PasswordCommand: "exit 1"})()
 	tested, ok := msg.(AccountTestedMsg)
 	if !ok || tested.Err == nil || !strings.Contains(tested.Err.Error(), "password command") {
 		t.Fatalf("want a password command error before connecting, got %#v", msg)
-	}
-}
-
-func TestCredentialCommandFailuresNamesEachAccount(t *testing.T) {
-	if got := credentialCommandFailures(config.Config{Accounts: []config.AccountConfig{{Name: "Work"}}}); got != "" {
-		t.Fatalf("no failures should give no message, got %q", got)
-	}
-	got := credentialCommandFailures(config.Config{Accounts: []config.AccountConfig{
-		{Name: "Work", CredentialCommandErr: "password command exit status 1: gpg: decryption failed"},
-		{Name: "Home"},
-	}})
-	if !strings.Contains(got, "Work: password command") || strings.Contains(got, "Home") {
-		t.Fatalf("message = %q", got)
 	}
 }
 

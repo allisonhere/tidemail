@@ -608,9 +608,11 @@ can't reach an unlocked keychain on macOS, TideMail falls back to
 
 To keep a password in your own password manager instead, type a command in
 the account form's **Password cmd** row (and optionally **SMTP Pass cmd** under
-Advanced), like msmtp's `passwordeval`. TideMail runs the command at startup
-and uses the first line it prints. It never saves that password. In
-`config.toml` it looks like this:
+Advanced), like msmtp's `passwordeval`. TideMail uses the first line the
+command prints, asks once per session, and runs it again only if the server
+rejects the password. It never saves that password, and `tidemail` commands
+that read only the local cache never run it. In `config.toml` it looks like
+this:
 
 ```toml
 password_command = "pass show mail/work"

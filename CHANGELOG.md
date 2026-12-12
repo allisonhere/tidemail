@@ -17,11 +17,13 @@ All notable changes to TideMail are documented in this file.
   row takes a command that prints the account's password, like msmtp's
   `passwordeval`, for example `pass show mail/work`. **SMTP Pass cmd** under
   Advanced does the same for a separate SMTP password. In `config.toml` they are
-  `password_command` and `smtp_password_command`. TideMail runs it at startup and
-  uses the first line it prints, so `pass`, `rbw`, `bw`, `op` and your own
-  scripts all work. The password is kept in memory only, never in the keychain
-  or `config.toml`. If the command fails, the status bar says which account and
-  why, and TideMail does not fall back to an old saved password. Thanks
+  `password_command` and `smtp_password_command`. TideMail uses the first line
+  the command prints, so `pass`, `rbw`, `bw`, `op` and your own scripts all
+  work. It asks once per session, before the screen opens so terminal prompts
+  work, and asks again only if the server rejects the password. `tidemail`
+  commands that only read the local cache never run it. The password is kept in
+  memory only, never in the keychain or `config.toml`, and a failed command
+  never falls back to an old saved password. Thanks
   [@andreas-bulling](https://github.com/andreas-bulling).
   ([#223](https://github.com/allisonhere/tidemail/issues/223))
 - The buttons on the Settings Support and About pages are clickable with mouse

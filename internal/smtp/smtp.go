@@ -162,6 +162,14 @@ func Send(ctx context.Context, cfg config.AccountConfig, msg OutgoingMessage) er
 
 	raw := buildRaw(from, msg)
 
+	// Run a password command before dialing, not between EHLO and AUTH: an
+	// unlock prompt can take longer than a server waits on an idle connection.
+	if !cfg.UsesGoogleOAuth2() && !cfg.UsesMicrosoftOAuth2() {
+		if _, err := cfg.SMTPAuthPassword(); err != nil {
+			return err
+		}
+	}
+
 	addr := fmt.Sprintf("%s:%d", cfg.SMTPHost, cfg.SMTPPort)
 
 	if cfg.SMTPPort == 465 {
@@ -207,10 +215,11 @@ func smtpAuth(ctx context.Context, cfg config.AccountConfig, host string) (smtp.
 	case cfg.UsesMicrosoftOAuth2():
 		tok, err = auth.MSAccessToken(ctx, cfg.ClientID, cfg.SessionKey(), cfg.RefreshToken)
 	default:
-		if cfg.SMTPLoginPassword() == "" && cfg.CredentialCommandErr != "" {
-			return nil, fmt.Errorf("no password: %s", cfg.CredentialCommandErr)
+		pw, err := cfg.SMTPAuthPassword()
+		if err != nil {
+			return nil, err
 		}
-		return smtp.PlainAuth("", cfg.SMTPLoginUser(), cfg.SMTPLoginPassword(), host), nil
+		return smtp.PlainAuth("", cfg.SMTPLoginUser(), pw, host), nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("oauth2: %w", err)
@@ -259,6 +268,8 @@ func sendSTARTTLS(ctx context.Context, addr string, cfg config.AccountConfig, fr
 		return fmt.Errorf("smtp auth: %w", err)
 	}
 	if err := client.Auth(auth); err != nil {
+		// A rotated password: the next send asks the password command again.
+		cfg.ForgetSMTPPasswordCommand()
 		return fmt.Errorf("auth: %w", err)
 	}
 
@@ -304,6 +315,8 @@ func sendTLS(ctx context.Context, addr string, cfg config.AccountConfig, from st
 		return fmt.Errorf("smtp auth: %w", err)
 	}
 	if err := client.Auth(auth); err != nil {
+		// A rotated password: the next send asks the password command again.
+		cfg.ForgetSMTPPasswordCommand()
 		return fmt.Errorf("auth: %w", err)
 	}
 

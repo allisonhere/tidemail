@@ -620,9 +620,6 @@ func stripSecrets(cfg *Config) int {
 // that in-memory usage (IMAP/SMTP login, AI calls) has the real values.
 func fillSecrets(cfg *Config) {
 	for i := range cfg.Accounts {
-		if cfg.Accounts[i].AuthMethod != AuthOAuth2 {
-			fillCommandSecrets(&cfg.Accounts[i])
-		}
 		if cfg.Accounts[i].Password == "" && cfg.Accounts[i].PasswordCommand == "" {
 			if pw := GetAccountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Name); pw != "" {
 				cfg.Accounts[i].Password = pw

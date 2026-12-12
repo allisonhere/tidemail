@@ -562,21 +562,6 @@ func (m Model) anyAccountNeedsKeychain() bool {
 	return false
 }
 
-// credentialCommandFailures describes the accounts whose password_command or
-// smtp_password_command failed at load, or returns "" when none did.
-func credentialCommandFailures(cfg config.Config) string {
-	var parts []string
-	for _, a := range cfg.Accounts {
-		if a.CredentialCommandErr != "" {
-			parts = append(parts, a.Name+": "+a.CredentialCommandErr)
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "password command failed — " + strings.Join(parts, "; ") + " (fix the command with M)"
-}
-
 func (m Model) accountName(accountID int64) string {
 	for _, acc := range m.accounts {
 		if acc.ID == accountID {

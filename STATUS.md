@@ -29,10 +29,13 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   Pass cmd** in the account form (`password_command` and
   `smtp_password_command`) to read its passwords from a password manager
   (`pass show mail/work`, `rbw get`, `op read …`), like msmtp's `passwordeval`.
-  The command runs at load and when the form saves or tests the account. The
-  first line of its output is the password, and that password is never written
-  to the keychain or the config file. A failed command is reported in the status
-  bar and at login, with no fallback to a stale saved password.
+  The command runs when a connection needs the password (before the TUI
+  starts, so terminal prompts work), never at config load. The first line of
+  its output is cached in memory for the session, shared by concurrent
+  connections, and dropped when the server rejects it. It is never written to
+  the keychain or the config file. A failure is reported in the connection
+  error, kept for 30 seconds against prompt loops, with no fallback to a stale
+  saved password.
 
 - **HTML signature file**: an account can point at an `.html` file used as the
   signature in the HTML part (text signature stays the plain part), with a

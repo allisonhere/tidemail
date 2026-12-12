@@ -476,10 +476,10 @@ type AccountConfig struct {
 	SMTPTLS    bool   `toml:"smtp_tls"`
 	User       string `toml:"user"`
 	Password   string `toml:"password"`
-	// PasswordCommand, when set, is run through the shell at load and the
-	// first line it prints is the password (like msmtp's passwordeval), e.g.
-	// "pass show mail/work". It takes precedence over Password, and the
-	// password it returns is never written to the keychain or config.toml.
+	// PasswordCommand, when set, is run through the shell when a connection
+	// needs the password, and the first line it prints is the password (like
+	// msmtp's passwordeval), e.g. "pass show mail/work". It takes precedence
+	// over Password; see password_command.go.
 	PasswordCommand string `toml:"password_command,omitempty"`
 	// SMTPUser overrides User as the SMTP login only; IMAP always logs in as
 	// User. Some providers (e.g. Microsoft 365 shared mailboxes accessed by
@@ -494,10 +494,7 @@ type AccountConfig struct {
 	SMTPPassword string `toml:"smtp_password,omitempty"`
 	// SMTPPasswordCommand is PasswordCommand for the SMTP password only.
 	SMTPPasswordCommand string `toml:"smtp_password_command,omitempty"`
-	// CredentialCommandErr records why PasswordCommand or SMTPPasswordCommand
-	// failed at load, for the UI to report. Never written to TOML.
-	CredentialCommandErr string `toml:"-"`
-	From                 string `toml:"from"`
+	From                string `toml:"from"`
 	// Aliases are additional sending identities on this account's SMTP connection.
 	Aliases string `toml:"aliases,omitempty"`
 	// Identities are further sending addresses, each with optional signatures
@@ -544,11 +541,10 @@ func (a AccountConfig) SMTPLoginUser() string {
 }
 
 // SMTPLoginPassword returns the password to authenticate SMTP with:
-// SMTPPassword when set, otherwise Password. IMAP always uses Password. An
-// account with an SMTP password command never falls back: if the command
-// failed, sending the IMAP password instead would only hide why.
+// SMTPPassword when set, otherwise Password. IMAP always uses Password.
+// Connections use SMTPAuthPassword, which also runs password commands.
 func (a AccountConfig) SMTPLoginPassword() string {
-	if a.SMTPPassword != "" || a.SMTPPasswordCommand != "" {
+	if a.SMTPPassword != "" {
 		return a.SMTPPassword
 	}
 	return a.Password
@@ -1011,6 +1007,10 @@ func secretValues(cfg Config) []string {
 		add(account.SMTPPassword)
 		add(account.RefreshToken)
 		add(account.ClientSecret)
+	}
+	// Passwords printed by password commands live only in their cache.
+	for _, pw := range cachedCommandPasswords() {
+		add(pw)
 	}
 	return secrets
 }

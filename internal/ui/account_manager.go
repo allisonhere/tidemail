@@ -2743,7 +2743,7 @@ func (am AccountManager) viewConfirmDelete(width int, chrome managerChrome) stri
 
 func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.Cmd {
 	return func() tea.Msg {
-		if err := config.ResolvePasswordCommands(&acfg); err != nil {
+		if err := runFormPasswordCommands(acfg); err != nil {
 			return AccountSavedMsg{AccountCfg: acfg, Err: err}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -2763,9 +2763,26 @@ func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.C
 	}
 }
 
+// runFormPasswordCommands runs the account's password commands afresh for a
+// save or test from the form: a person who just fixed the entry in their
+// password manager must not get an earlier failure, or an old password, back
+// from the cache. It runs before the connection's timeout starts, so time
+// spent at an unlock prompt does not count against the server.
+func runFormPasswordCommands(acfg config.AccountConfig) error {
+	if acfg.AuthMethod == config.AuthOAuth2 || !acfg.HasPasswordCommand() {
+		return nil
+	}
+	acfg.ForgetCommandPasswords()
+	if _, err := acfg.IMAPPassword(); err != nil {
+		return err
+	}
+	_, err := acfg.SMTPAuthPassword()
+	return err
+}
+
 func testAccountCmd(acfg config.AccountConfig) tea.Cmd {
 	return func() tea.Msg {
-		if err := config.ResolvePasswordCommands(&acfg); err != nil {
+		if err := runFormPasswordCommands(acfg); err != nil {
 			return AccountTestedMsg{Err: err}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

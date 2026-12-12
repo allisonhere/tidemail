@@ -1059,10 +1059,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.setStatus("system keychain unavailable: "+reason+" — saved passwords couldn't be loaded (unlock your login keychain, or re-enter with M)", true)
 				statusCmd = nil // sticky
 			}
-			if msg := credentialCommandFailures(m.cfg); msg != "" {
-				m.setStatus(msg, true)
-				statusCmd = nil // sticky
-			}
 		}
 		if m.firstLoad {
 			statusCmd = tea.Batch(statusCmd, m.resumeOutbox())

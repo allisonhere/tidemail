@@ -1342,27 +1342,44 @@ password_command = "pass show mail/work"
 smtp_password_command = "pass show mail/work-smtp"   # optional
 ```
 
-TideMail runs the command with `sh -c` (`cmd /C` on Windows) each time it
-starts, each time a `tidemail` command loads the config, and when you save or
-test the account in the form. It uses the first
-line the command prints, so `pass show` works as it is, notes included. Any
-tool with a command line works the same way: `rbw get`, `bw get password`,
+TideMail runs the command with `sh -c` (`cmd /C` on Windows) and uses the
+first line it prints, so `pass show` works as it is, notes included. Any tool
+with a command line works the same way: `rbw get`, `bw get password`,
 `op read op://Private/Mail/password`, `secret-tool lookup …`, or a script of
-your own. The command gets no input from the terminal, and it has two minutes
-to finish, so a password manager can still ask you to unlock it in its own
-window. If you use gpg-agent with a terminal pinentry, unlock your key before
-you start TideMail.
+your own.
 
-The command takes precedence over a saved password. The password it prints
-stays in memory only: TideMail never copies it into the keychain or
-`config.toml`. If the command fails or prints nothing, TideMail does not fall
-back to an old saved password. At startup the status bar names the account and
-gives the command's error, and that account cannot connect until you fix the
-command (press `M` and edit the account). In the form, **Test** and save run
-the command first and report its error the same way. A failed SMTP password
-command also does not fall back to the account password. While a command is
-set, the form never shows the password it printed, and the **Password** row is
-not used. Password commands have no effect with OAuth sign-in.
+TideMail asks for each password once per session:
+
+- **When TideMail starts**, it runs the commands before the screen opens, so a
+  terminal pinentry or password prompt works normally. If it takes a moment,
+  TideMail says which account it is waiting for.
+- **`tidemail` commands** run a password command only when they connect to
+  the server, for example to send. Commands that read the local cache, such as
+  `tidemail messages` or `tidemail accounts list`, never run it, so an AI agent
+  that reads your mail does not wake your password manager.
+- **The password is kept in memory** for the rest of the session. Connections
+  that start together share one run, so you see one unlock prompt, not one for
+  each connection.
+- **If the server rejects the password**, TideMail forgets it and runs the
+  command again at the next connection. A password you change in your password
+  manager is picked up without a restart.
+- **If the command fails**, for example because you cancelled the unlock
+  prompt, background sync waits 30 seconds before it asks again. Saving or
+  testing the account in the form always runs the command again.
+
+The command has two minutes to finish. A command that runs later in the
+session, after a rejected password, cannot use the terminal, because the
+TideMail screen is using it. A graphical pinentry still works then.
+
+The command takes precedence over a saved password. The password it prints is
+never written to the keychain or `config.toml`. If the command fails or prints
+nothing, TideMail does not fall back to an old saved password: the account's
+connection error gives the command's error, and the account cannot connect
+until you fix the command (press `M` and edit the account). A failed SMTP
+password command also does not fall back to the account password. While a
+command is set, the form never shows the password it printed, and the
+**Password** row is not used. Password commands have no effect with OAuth
+sign-in.
 
 **Typing a password in a window of its own (optional).** On the account form,
 press `Alt+P` on the Password row to enter the password in your desktop's
