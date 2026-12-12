@@ -18,6 +18,12 @@ the good seat.
 
 [Watch the 40-second intro video](https://mylivelab.com/assets/videos/tidemail-intro-web.mp4)
 
+> “A terrific TUI makes this easy to configure and use” — Joey Sneddon, [OMG! Ubuntu!](https://www.omgubuntu.co.uk/2026/12/tidemail-terminal-email-client)<br>
+> “You want terminal email that looks great and works out of the box: TideMail.” — [portalZINE](https://portalzine.de/tidemail-terminal-email-is-back-and-the-eudora-pegasus-and-pine-crowd-will-feel-right-at-home/)<br>
+> “TideMail combines traditional terminal email management with conveniences more commonly associated with graphical clients…” — Steve Emms, [LinuxLinks](https://www.linuxlinks.com/tidemail-keyboard-first-terminal-email-client/)
+
+<a href="https://upstar.dev/r/allisonhere/tidemail"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/allisonhere/tidemail/day/cli-tools-dark.svg"><img alt="Upstar: #3 of the day in CLI tools" src="https://upstar.dev/badge/allisonhere/tidemail/day/cli-tools.svg" width="250" height="55"></picture></a>
+
 Need the full settings and shortcut reference? Open the
 [setup and usage guide](docs/guide.md).
 
