@@ -56,8 +56,14 @@ func TestRunPasswordCommandTimesOut(t *testing.T) {
 	old := passwordCommandTimeout
 	passwordCommandTimeout = 100 * time.Millisecond
 	t.Cleanup(func() { passwordCommandTimeout = old })
-	if _, err := RunPasswordCommand(`sleep 5`); err == nil || !strings.Contains(err.Error(), "timed out") {
+	// The backgrounded child keeps the output pipe open: the timeout must
+	// still end the call promptly, as a pinentry left running would.
+	start := time.Now()
+	if _, err := RunPasswordCommand(`sleep 5 & sleep 5`); err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("want a timeout error, got %v", err)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("timeout took %v; a child holding the pipe must not stall it", took)
 	}
 }
 

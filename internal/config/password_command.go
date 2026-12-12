@@ -37,6 +37,9 @@ func RunPasswordCommand(command string) (string, error) {
 	} else {
 		cmd = exec.CommandContext(ctx, "sh", "-c", command)
 	}
+	killProcessGroupOnCancel(cmd)
+	// After a kill, stop waiting for output pipes a stray child still holds.
+	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
