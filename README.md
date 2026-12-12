@@ -74,8 +74,6 @@ phishing link: its label names the bank, but it goes to another site.
 
 ![The Needs You view in the Tokyo Night theme, with a suspicious bank email open and its link flagged because the real destination differs from the label](images/needs-you-safe-links.png)
 
-![TideMail running in several terminal themes](banner.png)
-
 ## Install
 
 Linux and macOS builds are available for Intel and ARM.
