@@ -2060,6 +2060,12 @@ in [themes.md](themes.md#your-own-themes).
 
 Press `S` to open Settings.
 
+Move with `↑`/`↓` or `j`/`k`, and `Tab` for the next row. A text row, such as
+**Browser command** or **Ollama URL**, is only highlighted until you press
+`Enter`; then it takes typing. `Enter` keeps what you typed and `Esc` puts the
+old value back. Moving to another row (`↑`/`↓`, `Tab`) or `Ctrl+S` also keeps
+it. Clicking a text row opens it straight away.
+
 Under **Display**, **Pane header bars** controls the title-and-shortcut row above
 each pane. When disabled, those rows disappear to make more room for content;
 the focused pane's title and shortcuts appear in the bottom status line instead.
@@ -2109,7 +2115,8 @@ Dialogs take mouse input too:
   moves three rows in most lists, including Go to folder, Move to, Schedule send, Outbox,
   plugin lists, and TideContacts. Help categories are clickable, and the wheel
   scrolls whichever Help pane is under the pointer.
-- In Settings, click a section or field to focus it. Toggles flip on the first
+- In Settings, click a section or field to focus it. A text row opens for
+  typing on the first click. Toggles flip on the first
   click. Pickers cycle and actions run on a further click. The buttons on the
   Support and About pages (Buy me a coffee, Copy link, Star on GitHub, Support
   Tidemail, Repository, Issues) press on the first click. Account and contact

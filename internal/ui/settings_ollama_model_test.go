@@ -38,9 +38,10 @@ func TestOllamaModelFromConfigSurvivesSettingsSave(t *testing.T) {
 
 func TestOllamaModelCanBeTyped(t *testing.T) {
 	cfg, s := ollamaSettings("")
-	if !s.isTextInput() {
-		t.Fatal("the Ollama Model row should take typed text")
+	if !s.focusedTextRow() {
+		t.Fatal("the Ollama Model row should be a text row")
 	}
+	s.startTextEdit() // enter opens it
 	for _, r := range "deepseek-r1:14b" {
 		s, _, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}, DefaultKeys)
 	}
@@ -107,7 +108,7 @@ func TestLocalModelsMatchTheLatestTag(t *testing.T) {
 func TestLocalModelsRowIsATextFieldWithoutAServer(t *testing.T) {
 	cfg, s := ollamaSettings("qwen3:8b")
 	s, _, _ = s.Update(LocalModelsMsg{Key: stockLocalURL, Err: errors.New("connection refused")}, DefaultKeys)
-	if s.localPicker() || !s.isTextInput() {
+	if s.localPicker() || !s.isTextField(sfOllamaModel) {
 		t.Fatal("with no server the Model row should take typed text")
 	}
 	if got := s.ApplyTo(cfg).AI.OllamaModel; got != "qwen3:8b" {
@@ -172,6 +173,7 @@ func TestLocalLookupStartsOnceWhenTheSectionShows(t *testing.T) {
 
 	// Not while the URL is being typed, and again once it has changed.
 	s.setFocusedField(sfOllamaURL)
+	s.startTextEdit() // enter opens it
 	s, _, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}}, DefaultKeys)
 	if s.localPending || s.localProbeKey != stockLocalURL {
 		t.Fatal("no lookup while the URL is being edited")
