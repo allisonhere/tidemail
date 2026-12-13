@@ -40,6 +40,8 @@ func New(cfg config.AIConfig) (Summarizer, error) {
 			return nil, fmt.Errorf("no Gemini API key set")
 		}
 		return &gemini{key: cfg.GeminiKey, model: cfg.GeminiModel}, nil
+	case ProviderCompatible:
+		return newCompatible(cfg.CompatURL, cfg.CompatKey, cfg.CompatModel)
 	case "ollama":
 		u := cfg.OllamaURL
 		if u == "" {

@@ -427,3 +427,30 @@ func TestDarwinKeyringUsableProbeReportsLockedKeychain(t *testing.T) {
 		t.Error("expected a non-empty probe failure reason")
 	}
 }
+
+// Issue #188: an OpenAI-compatible server's key is kept per address, so
+// pointing the provider at another server never sends it there.
+func TestCompatibleKeyIsScopedToItsAddress(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	resetKeyringProbe(t)
+	fakeSecretTool(t)
+	cfg := &Config{AI: AIConfig{CompatURL: "https://openrouter.ai/api/v1/", CompatKey: "sk-or-secret"}}
+	if stripSecrets(cfg) != 1 || cfg.AI.CompatKey != "" {
+		t.Fatalf("the key should move to the keychain: %+v", cfg.AI)
+	}
+	same := &Config{AI: AIConfig{CompatURL: "https://OpenRouter.ai/api/v1"}}
+	fillSecrets(same)
+	if same.AI.CompatKey != "sk-or-secret" {
+		t.Fatalf("same address should find its key, got %q", same.AI.CompatKey)
+	}
+	other := &Config{AI: AIConfig{CompatURL: "https://proxy.example.com/v1"}}
+	fillSecrets(other)
+	if other.AI.CompatKey != "" {
+		t.Fatalf("another address must not get OpenRouter's key, got %q", other.AI.CompatKey)
+	}
+	if got := RedactSecrets("key=sk-or-secret", *same); strings.Contains(got, "sk-or-secret") {
+		t.Fatalf("the key must be redacted from logs: %q", got)
+	}
+}

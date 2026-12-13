@@ -171,20 +171,28 @@ var errNoSuchEndpoint = errors.New("endpoint not found")
 
 // localChat sends prompt to an OpenAI-compatible /v1/chat/completions.
 func localChat(ctx context.Context, base, model, prompt string, maxTokens int) (string, error) {
+	return chatCompletion(ctx, base+"/v1/chat/completions", "", model, prompt, maxTokens, "local model server")
+}
+
+// chatCompletion sends prompt to an OpenAI-style chat completions endpoint.
+// key, when set, goes in a Bearer header; it never appears in errors. label
+// names the server in errors.
+func chatCompletion(ctx context.Context, endpoint, key, model, prompt string, maxTokens int, label string) (string, error) {
 	body, _ := json.Marshal(map[string]any{
 		"model":      model,
 		"messages":   []map[string]string{{"role": "user", "content": prompt}},
 		"max_tokens": maxTokens,
 		"stream":     false,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/chat/completions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	setBearer(req, key)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("local model server: %w", err)
+		return "", fmt.Errorf("%s: %w", label, err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
@@ -197,13 +205,13 @@ func localChat(ctx context.Context, base, model, prompt string, maxTokens int) (
 		Error json.RawMessage `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return "", fmt.Errorf("local model server: HTTP %d: %s", resp.StatusCode, truncateContent(strings.TrimSpace(string(raw)), 200))
+		return "", fmt.Errorf("%s: HTTP %d: %s", label, resp.StatusCode, truncateContent(strings.TrimSpace(string(raw)), 200))
 	}
 	if msg := localErrorText(result.Error); msg != "" {
-		return "", fmt.Errorf("local model server: %s", msg)
+		return "", fmt.Errorf("%s: %s", label, msg)
 	}
 	if len(result.Choices) == 0 {
-		return "", fmt.Errorf("local model server: empty response (HTTP %d)", resp.StatusCode)
+		return "", fmt.Errorf("%s: empty response (HTTP %d)", label, resp.StatusCode)
 	}
 	return result.Choices[0].Message.Content, nil
 }

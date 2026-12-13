@@ -2,7 +2,9 @@ package config
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -413,6 +415,20 @@ func aiKeyKey(providerField string) string {
 	return "ai:" + providerField
 }
 
+// CompatKeySlot is the keychain slot for an OpenAI-compatible server's key.
+// It is scoped to the address, so a key saved for one server is never sent
+// to another: changing the URL finds that address's own key, or none.
+// It returns "" for an empty URL.
+func CompatKeySlot(rawURL string) string {
+	base := strings.ToLower(strings.TrimRight(strings.TrimSpace(rawURL), "/"))
+	if base == "" {
+		return ""
+	}
+	// A hash keeps slashes and colons out of the item name on every backend.
+	sum := sha256.Sum256([]byte(base))
+	return "compatible:" + hex.EncodeToString(sum[:8])
+}
+
 // StoreAIKey saves an AI provider API key to the keychain.
 // Returns true on success, false if keyring is unavailable.
 func StoreAIKey(providerField, key string) bool {
@@ -612,6 +628,10 @@ func stripSecrets(cfg *Config) int {
 		cfg.AI.GeminiKey = ""
 		stored++
 	}
+	if slot := CompatKeySlot(cfg.AI.CompatURL); cfg.AI.CompatKey != "" && slot != "" && StoreAIKey(slot, cfg.AI.CompatKey) {
+		cfg.AI.CompatKey = ""
+		stored++
+	}
 	return stored
 }
 
@@ -667,5 +687,8 @@ func fillSecrets(cfg *Config) {
 		if k := GetAIKey("gemini"); k != "" {
 			cfg.AI.GeminiKey = k
 		}
+	}
+	if slot := CompatKeySlot(cfg.AI.CompatURL); cfg.AI.CompatKey == "" && slot != "" {
+		cfg.AI.CompatKey = GetAIKey(slot)
 	}
 }

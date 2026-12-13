@@ -33,6 +33,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- **OpenAI-compatible** AI provider: point TideMail at any server with the
+  OpenAI API, such as OpenRouter, 9Router, LiteLLM, vLLM or a company gateway.
+  **Preset** fills in known addresses. The API key is optional and kept in the
+  keychain for that address only. A remote server must use `https://`. Proposed
+  by @Jelloeater.
+  ([#188](https://github.com/allisonhere/tidemail/issues/188))
 - **Empty Trash** and **Empty Junk**: right-click either folder, or use the
   command palette. TideMail counts every message in it on the server, including
   mail it never downloaded, shows the number, and deletes exactly those for good

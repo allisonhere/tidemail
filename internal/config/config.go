@@ -435,15 +435,21 @@ type FeedConfig struct {
 }
 
 type AIConfig struct {
-	Provider            string `toml:"provider"`
-	OpenAIKey           string `toml:"openai_key"`
-	OpenAIModel         string `toml:"openai_model"`
-	ClaudeKey           string `toml:"claude_key"`
-	ClaudeModel         string `toml:"claude_model"`
-	GeminiKey           string `toml:"gemini_key"`
-	GeminiModel         string `toml:"gemini_model"`
-	OllamaURL           string `toml:"ollama_url"`
-	OllamaModel         string `toml:"ollama_model"`
+	Provider    string `toml:"provider"`
+	OpenAIKey   string `toml:"openai_key"`
+	OpenAIModel string `toml:"openai_model"`
+	ClaudeKey   string `toml:"claude_key"`
+	ClaudeModel string `toml:"claude_model"`
+	GeminiKey   string `toml:"gemini_key"`
+	GeminiModel string `toml:"gemini_model"`
+	OllamaURL   string `toml:"ollama_url"`
+	OllamaModel string `toml:"ollama_model"`
+	// The OpenAI-compatible provider ("openai-compatible"): a base URL such as
+	// https://openrouter.ai/api/v1, an optional API key (kept in the keychain
+	// per address, see CompatKeySlot) and a model name.
+	CompatURL           string `toml:"compatible_url"`
+	CompatKey           string `toml:"compatible_key"`
+	CompatModel         string `toml:"compatible_model"`
 	SavePath            string `toml:"save_path"`
 	MarkReadOnSummarize bool   `toml:"mark_read_on_summarize"`
 }
@@ -1001,6 +1007,7 @@ func secretValues(cfg Config) []string {
 	add(cfg.AI.OpenAIKey)
 	add(cfg.AI.ClaudeKey)
 	add(cfg.AI.GeminiKey)
+	add(cfg.AI.CompatKey)
 	add(cfg.OAuth.GoogleClientSecret)
 	for _, account := range cfg.Accounts {
 		add(account.Password)
