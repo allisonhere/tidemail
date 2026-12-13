@@ -10,6 +10,10 @@ All notable changes to TideMail are documented in this file.
 
 - Deleting a filter now takes a second press of `d` on the same rule; any other
   key cancels.
+- Reply and reply all to a PGP-encrypted message start with **Encrypt** on, so
+  the answer to private mail isn't sent unencrypted by accident. `Alt+E` turns
+  it off for that reply. Needs a PGP plugin. Suggested by @deutschem1.
+  ([#224](https://github.com/allisonhere/tidemail/issues/224))
 
 ### Added
 

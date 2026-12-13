@@ -289,7 +289,7 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 - **PGP via plugin** (experimental): a plugin with the `message_raw` and
   `message_compose` permissions decrypts/verifies received mail (`D`, offered in the
   reading pane and key hints, memory only) and signs/encrypts outgoing mail (`Alt+S`/`Alt+E` in
-  compose; PGP/MIME, fails closed). The `pgp` plugin in the plugins repository uses
+  compose; PGP/MIME, fails closed; replies to encrypted mail start with Encrypt on). The `pgp` plugin in the plugins repository uses
   GnuPG. Not yet: attachments inside encrypted mail, encrypted-mail search,
   CLI sending, key management.
 - **Settings**: theme, display density, pane corners, pane header bars, Needs You / Waiting on Them sidebar rows, modal

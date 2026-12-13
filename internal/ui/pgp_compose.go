@@ -143,6 +143,45 @@ func (c ComposeModel) withProtection(sign, encrypt bool) ComposeModel {
 	return c
 }
 
+// pgpWasEncrypted reports whether msg arrived PGP-encrypted: it was decrypted
+// this session, its text holds an armored message, or it is PGP/MIME. It reads
+// the stored attachment list, so it is right for a message that is not open.
+func (m Model) pgpWasEncrypted(msg db.Message) bool {
+	if e := m.pgp.entries[msg.ID]; e != nil && e.view != nil && e.view.Encrypted {
+		return true
+	}
+	if strings.Contains(msg.BodyText, "-----BEGIN PGP MESSAGE-----") {
+		return true
+	}
+	if !msg.HasAttachment || m.db == nil {
+		return false
+	}
+	atts, err := m.db.GetAttachmentsMeta(msg.ID)
+	if err != nil {
+		return false
+	}
+	for _, a := range atts {
+		if strings.EqualFold(a.ContentType, "application/pgp-encrypted") {
+			return true
+		}
+	}
+	return false
+}
+
+// protectReply starts a reply to an encrypted message with encryption on, so
+// an answer to private mail does not go out in the clear by accident. Without
+// a PGP plugin the toggle stays off: it could not be turned off again.
+func (m Model) protectReply(c ComposeModel, original db.Message) ComposeModel {
+	if _, ok := m.pgpComposePlugin(); !ok || !m.pgpWasEncrypted(original) {
+		return c
+	}
+	c.pgpAvailable = true
+	c.pgpEncrypt = true
+	c.statusMsg = "PGP encrypt: on, the original was encrypted"
+	c.isErr = false
+	return c
+}
+
 // pgpLabel is the compose footer text for the toggles.
 func pgpToggleLabel(name string, on bool) string {
 	if on {
