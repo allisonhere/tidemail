@@ -114,6 +114,11 @@ const (
 	sfRetentionEnabled
 	sfRetentionManage
 	sfRetentionNew
+	// The OpenAI-compatible provider's rows (issue #188).
+	sfCompatPreset
+	sfCompatURL
+	sfCompatKey
+	sfCompatModel
 	// sfBackToSections is the first focusable target in the detail pane.
 	// Activating it restores focus to the sidebar so users never auto-land on a text input.
 	sfBackToSections
@@ -216,8 +221,8 @@ var (
 	tagStyleValues        = []string{config.TagStylePills, config.TagStyleCompact, config.TagStylePlain, config.TagStyleGlyphPills, config.TagStyleIcons}
 	tagEndsValues         = []string{config.TagEndsSquare, config.TagEndsRound, config.TagEndsNone}
 	dateFormatLabels      = []string{"Relative", "Absolute", "None"}
-	aiProviderLabels      = []string{"none", "OpenAI", "Claude", "Gemini", "Local server"}
-	aiProviderIDs         = []string{"", "openai", "claude", "gemini", "ollama"}
+	aiProviderLabels      = []string{"none", "OpenAI", "Claude", "Gemini", "Local server", "OpenAI-compatible"}
+	aiProviderIDs         = []string{"", "openai", "claude", "gemini", "ollama", ai.ProviderCompatible}
 	openaiModelLabels     = []string{"gpt-4o-mini", "gpt-4o", "gpt-4.1", "o3-mini", "o1"}
 	claudeModelLabels     = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
 	geminiModelLabels     = []string{"gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"}
@@ -406,18 +411,25 @@ type Settings struct {
 	supportLinkIndex         int
 
 	// AI
-	providerIdx         int
-	openaiModelIdx      int
-	claudeModelIdx      int
-	geminiModelIdx      int
-	openaiInput         textinput.Model
-	openaiModelInput    textinput.Model
-	claudeInput         textinput.Model
-	claudeModelInput    textinput.Model
-	geminiInput         textinput.Model
-	geminiModelInput    textinput.Model
-	ollamaURLInput      textinput.Model
-	ollamaModelInput    textinput.Model
+	providerIdx      int
+	openaiModelIdx   int
+	claudeModelIdx   int
+	geminiModelIdx   int
+	openaiInput      textinput.Model
+	openaiModelInput textinput.Model
+	claudeInput      textinput.Model
+	claudeModelInput textinput.Model
+	geminiInput      textinput.Model
+	geminiModelInput textinput.Model
+	ollamaURLInput   textinput.Model
+	ollamaModelInput textinput.Model
+	// OpenAI-compatible: compatKeyFor is the address the key in
+	// compatKeyInput belongs to, so it is never sent to another one.
+	compatPresetIdx     int
+	compatURLInput      textinput.Model
+	compatKeyInput      textinput.Model
+	compatModelInput    textinput.Model
+	compatKeyFor        string
 	savePathInput       textinput.Model
 	markReadOnSummarize bool
 
@@ -576,6 +588,11 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		geminiModelInput:         mkInput(cfg.AI.GeminiModel, "gemini-1.5-flash", false),
 		ollamaURLInput:           mkInput(cfg.AI.OllamaURL, "http://localhost:11434", false),
 		ollamaModelInput:         mkInput(cfg.AI.OllamaModel, "llama3.2", false),
+		compatPresetIdx:          ai.CompatPresetIndex(cfg.AI.CompatURL),
+		compatURLInput:           mkInput(cfg.AI.CompatURL, "https://openrouter.ai/api/v1", false),
+		compatKeyInput:           mkInput(cfg.AI.CompatKey, "optional for local servers", true),
+		compatModelInput:         mkInput(cfg.AI.CompatModel, "openai/gpt-4o-mini", false),
+		compatKeyFor:             cfg.AI.CompatURL,
 		savePathInput:            mkInput(cfg.AI.SavePath, "~/", false),
 		markReadOnSummarize:      cfg.AI.MarkReadOnSummarize,
 		activeSection:            ssDisplay,
@@ -609,6 +626,7 @@ func (s *Settings) syncMaskedEchoChars() {
 	s.openaiInput.EchoCharacter = ch
 	s.claudeInput.EchoCharacter = ch
 	s.geminiInput.EchoCharacter = ch
+	s.compatKeyInput.EchoCharacter = ch
 }
 
 // ApplyTo merges the settings screen state back into a Config.
@@ -710,6 +728,9 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	cfg.AI.GeminiModel = geminiModelLabels[s.geminiModelIdx]
 	cfg.AI.OllamaURL = strings.TrimSpace(s.ollamaURLInput.Value())
 	cfg.AI.OllamaModel = strings.TrimSpace(s.ollamaModelInput.Value())
+	cfg.AI.CompatURL = strings.TrimSpace(s.compatURLInput.Value())
+	cfg.AI.CompatKey = s.compatKeyValue()
+	cfg.AI.CompatModel = strings.TrimSpace(s.compatModelInput.Value())
 	cfg.AI.SavePath = strings.TrimSpace(s.savePathInput.Value())
 	cfg.AI.MarkReadOnSummarize = s.markReadOnSummarize
 	return cfg
@@ -753,6 +774,9 @@ func (s Settings) draftAIConfig() config.AIConfig {
 		GeminiModel:         strings.TrimSpace(s.geminiModelInput.Value()),
 		OllamaURL:           strings.TrimSpace(s.ollamaURLInput.Value()),
 		OllamaModel:         strings.TrimSpace(s.ollamaModelInput.Value()),
+		CompatURL:           strings.TrimSpace(s.compatURLInput.Value()),
+		CompatKey:           s.compatKeyValue(),
+		CompatModel:         strings.TrimSpace(s.compatModelInput.Value()),
 		SavePath:            strings.TrimSpace(s.savePathInput.Value()),
 		MarkReadOnSummarize: s.markReadOnSummarize,
 	}
@@ -878,6 +902,12 @@ func (s *Settings) applyFocus() {
 		s.ollamaURLInput.Focus()
 	case sfOllamaModel:
 		s.ollamaModelInput.Focus()
+	case sfCompatURL:
+		s.compatURLInput.Focus()
+	case sfCompatKey:
+		s.compatKeyInput.Focus()
+	case sfCompatModel:
+		s.compatModelInput.Focus()
 	case sfSavePath:
 		s.savePathInput.Focus()
 	case sfRetroBg:
@@ -963,6 +993,8 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 			fields = append(fields, sfAPIKey, sfGeminiModel)
 		case 4:
 			fields = append(fields, sfOllamaURL, sfOllamaModel)
+		case compatProviderIdx:
+			fields = append(fields, sfCompatPreset, sfCompatURL, sfCompatKey, sfCompatModel)
 		}
 		fields = append(fields, sfTestAIConnection, sfSavePath, sfMarkReadOnSummarize)
 		return fields
@@ -1100,7 +1132,7 @@ func (s Settings) isTextField(field settingsField) bool {
 	case sfOllamaModel:
 		return !s.localPicker()
 	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfOllamaURL, sfSavePath,
-		sfRetroBg, sfRetroFg, sfRetroAccent:
+		sfRetroBg, sfRetroFg, sfRetroAccent, sfCompatURL, sfCompatKey, sfCompatModel:
 		return true
 	case sfAPIKey:
 		return s.providerIdx >= 1 && s.providerIdx <= 3
@@ -1144,6 +1176,12 @@ func (s *Settings) inputFor(field settingsField) *textinput.Model {
 		if !s.localPicker() {
 			return &s.ollamaModelInput
 		}
+	case sfCompatURL:
+		return &s.compatURLInput
+	case sfCompatKey:
+		return &s.compatKeyInput
+	case sfCompatModel:
+		return &s.compatModelInput
 	case sfSavePath:
 		return &s.savePathInput
 	case sfRetroBg:
@@ -1181,6 +1219,9 @@ func (s *Settings) endTextEdit(keep bool) {
 	}
 	s.textEditing = false
 	s.textEditOrig = ""
+	if s.focusedField == sfCompatURL {
+		s.compatAddressChanged()
+	}
 	s.applyFocus()
 }
 
@@ -1213,6 +1254,13 @@ func (s Settings) updateFocusedTextInput(msg tea.Msg) (Settings, tea.Cmd, bool) 
 		s.ollamaURLInput, cmd = s.ollamaURLInput.Update(msg)
 	case sfOllamaModel:
 		s.ollamaModelInput, cmd = s.ollamaModelInput.Update(msg)
+	case sfCompatURL:
+		s.compatURLInput, cmd = s.compatURLInput.Update(msg)
+	case sfCompatKey:
+		s.compatKeyInput, cmd = s.compatKeyInput.Update(msg)
+		s.compatKeyFor = s.compatURLInput.Value() // a key typed now is for this address
+	case sfCompatModel:
+		s.compatModelInput, cmd = s.compatModelInput.Update(msg)
 	case sfSavePath:
 		s.savePathInput, cmd = s.savePathInput.Update(msg)
 	case sfRetroBg:
@@ -1313,6 +1361,12 @@ func (s Settings) focusedTextInputCursorPosition() int {
 		return s.ollamaURLInput.Position()
 	case sfOllamaModel:
 		return s.ollamaModelInput.Position()
+	case sfCompatURL:
+		return s.compatURLInput.Position()
+	case sfCompatKey:
+		return s.compatKeyInput.Position()
+	case sfCompatModel:
+		return s.compatModelInput.Position()
 	case sfSavePath:
 		return s.savePathInput.Position()
 	case sfRetroBg:
@@ -1328,7 +1382,7 @@ func (s Settings) focusedTextInputCursorPosition() int {
 func (s Settings) isPickerField() bool {
 	switch s.focusedField {
 	case sfProvider, sfDisplayDensity, sfPaneCorners, sfTagStyle, sfImages, sfTheme, sfThemeLight, sfThemeDark, sfDateFormat, sfSpellLang,
-		sfOpenAIModel, sfClaudeModel, sfGeminiModel:
+		sfOpenAIModel, sfClaudeModel, sfGeminiModel, sfCompatPreset:
 		return true
 	case sfOllamaModel:
 		return s.localPicker()
@@ -2187,6 +2241,20 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 			s.setFocusedField(s.prevField())
 		}
 
+	case sfCompatPreset:
+		n := len(ai.CompatPresets)
+		switch {
+		case keyMatches(key, keys.Left):
+			s.selectCompatPreset((s.compatPresetIdx + n - 1) % n)
+		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) || keyMatches(key, keys.Right):
+			s.selectCompatPreset((s.compatPresetIdx + 1) % n)
+		case keyMatches(key, keys.Down):
+			s.setFocusedField(s.nextField())
+		case keyMatches(key, keys.Up):
+			s.setFocusedField(s.prevField())
+		}
+		return s, nil, false
+
 	case sfOpenAIModel:
 		switch {
 		case keyMatches(key, keys.Left):
@@ -2227,7 +2295,7 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 		return s, nil, false
 
 	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfAPIKey, sfOllamaURL, sfOllamaModel, sfSavePath,
-		sfRetroBg, sfRetroFg, sfRetroAccent:
+		sfRetroBg, sfRetroFg, sfRetroAccent, sfCompatURL, sfCompatKey, sfCompatModel:
 		// Enter advances to next field; everything else goes to the text input.
 		if keyMatches(key, keys.Enter) {
 			s.setFocusedField(s.nextField())
@@ -3085,6 +3153,11 @@ func (b *settingsFormBuilder) addAISection() {
 		} else {
 			b.addInput("Model", b.s.ollamaModelInput, sfOllamaModel)
 		}
+	case compatProviderIdx:
+		b.addControl("Preset", sfCompatPreset, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 18), ai.CompatPresets[b.s.compatPresetIdx].Name, b.s.focusedField == sfCompatPreset, b.chrome))
+		b.addInput("Base URL", b.s.compatURLInput, sfCompatURL)
+		b.addInput("API key", b.s.compatKeyInput, sfCompatKey)
+		b.addInput("Model", b.s.compatModelInput, sfCompatModel)
 	}
 
 	b.addAITestConnection()
@@ -3157,7 +3230,7 @@ func (s Settings) inputWidth(field settingsField, maxWidth int) int {
 		return min(maxWidth, 36)
 	case sfDownloadDir:
 		return min(maxWidth, 44)
-	case sfOllamaURL:
+	case sfOllamaURL, sfCompatURL, sfCompatModel:
 		return min(maxWidth, 44)
 	default:
 		return min(maxWidth, 32)
@@ -3807,6 +3880,17 @@ func (s Settings) fieldHint(field settingsField) string {
 		return "← → or space to pick model"
 	case sfOllamaModel:
 		return s.localModelHint()
+	case sfCompatPreset:
+		return "Fills in the base URL for a known server. ← → or space to pick; Custom keeps your own."
+	case sfCompatURL:
+		if _, err := ai.CheckCompatURL(s.compatURLInput.Value()); err != nil && strings.TrimSpace(s.compatURLInput.Value()) != "" {
+			return err.Error()
+		}
+		return "Usually ends in /v1. A remote server needs https://; plain http only for this computer."
+	case sfCompatKey:
+		return "Optional for local servers. Kept in the keychain for this address only, never sent to another."
+	case sfCompatModel:
+		return "As the server names it, such as openai/gpt-4o-mini on OpenRouter. Test connection lists them."
 	case sfSavePath:
 		return "Directory for exported markdown summaries."
 	case sfRetroBg, sfRetroFg, sfRetroAccent:

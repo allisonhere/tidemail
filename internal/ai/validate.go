@@ -32,6 +32,8 @@ func ValidateCredentials(ctx context.Context, cfg config.AIConfig) error {
 		return validateGemini(ctx, cfg.GeminiKey)
 	case "ollama":
 		return validateOllama(ctx, cfg.OllamaURL, cfg.OllamaModel)
+	case ProviderCompatible:
+		return validateCompatible(ctx, cfg.CompatURL, cfg.CompatKey, cfg.CompatModel)
 	case "":
 		return fmt.Errorf("no AI provider selected")
 	default:
