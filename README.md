@@ -81,6 +81,7 @@ Linux and macOS builds are available for Intel and ARM.
 | Platform | Command |
 |---|---|
 | Arch Linux (AUR) | `yay -S tidemail-bin` |
+| openSUSE Tumbleweed | `sudo zypper install tidemail` |
 | Homebrew (Linux and macOS) | `brew install tidemail` |
 | Nix | `nix run github:allisonhere/tidemail` |
 | FreeBSD | `pkg install tidemail` |
