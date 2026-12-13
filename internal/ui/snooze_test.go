@@ -51,6 +51,16 @@ func (c *fakeSnoozeClock) waitCount() int {
 	return len(c.waits)
 }
 
+// settleNow runs cmd to the end however long it takes, then settles what it
+// starts. settle skips a command that has not answered in 200ms, which a
+// busy CI machine can make of this database work, leaving the snooze state
+// as it was.
+func settleNow(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	next, follow := m.Update(cmd())
+	return settle(t, next.(Model), follow)
+}
+
 func useFakeSnoozeClock(t *testing.T, now time.Time) *fakeSnoozeClock {
 	t.Helper()
 	c := &fakeSnoozeClock{now: now, fire: make(chan struct{})}
@@ -191,7 +201,7 @@ func TestSnoozeNeedsYouMessageLifecycle(t *testing.T) {
 	// Expiry: the timer fires after its deadline and the current annotations
 	// decide.
 	clk.set(clk.Now().Add(48 * time.Hour))
-	m = settle(t, m, expireSnoozesCmd(m.db))
+	m = settleNow(t, m, expireSnoozesCmd(m.db))
 	if m.snooze.count != 0 || m.needsYou.count != 2 {
 		t.Fatalf("after expiry: snoozed %d, needs you %d", m.snooze.count, m.needsYou.count)
 	}
@@ -210,7 +220,7 @@ func TestSnoozeExpiryKeepsDismissal(t *testing.T) {
 		t.Fatal(err)
 	}
 	clk.set(clk.Now().Add(48 * time.Hour))
-	m = settle(t, m, expireSnoozesCmd(m.db))
+	m = settleNow(t, m, expireSnoozesCmd(m.db))
 	if m.needsYou.count != 0 || m.snooze.count != 0 {
 		t.Fatalf("needs you %d, snoozed %d", m.needsYou.count, m.snooze.count)
 	}
@@ -289,7 +299,7 @@ func TestSnoozeWaitingThreadLifecycle(t *testing.T) {
 
 	// Expiry brings the still-waiting conversation back.
 	clk.set(clk.Now().Add(48 * time.Hour))
-	m = settle(t, m, expireSnoozesCmd(m.db))
+	m = settleNow(t, m, expireSnoozesCmd(m.db))
 	if m.waiting.count != 2 || m.snooze.count != 0 {
 		t.Fatalf("after expiry: waiting %d, snoozed %d", m.waiting.count, m.snooze.count)
 	}
@@ -355,7 +365,7 @@ func TestStopWaitingSurvivesSnoozeExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	clk.set(clk.Now().Add(2 * time.Hour))
-	m = settle(t, m, expireSnoozesCmd(m.db))
+	m = settleNow(t, m, expireSnoozesCmd(m.db))
 	if m.waiting.count != 0 || m.snooze.count != 0 {
 		t.Fatalf("waiting %d, snoozed %d", m.waiting.count, m.snooze.count)
 	}
@@ -510,12 +520,12 @@ func TestSnoozeTickExpiresAllDueAndSchedulesNext(t *testing.T) {
 		msg, _ := f.database.GetMessage(id)
 		_ = f.database.SetSnooze(db.SnoozeMessage, db.MessageKey(msg), clk.Now().Add(time.Duration(h)*time.Hour))
 	}
-	m = settle(t, m, loadSnoozeStateCmd(m.db, m.readVersion))
+	m = settleNow(t, m, loadSnoozeStateCmd(m.db, m.readVersion))
 	if m.snooze.count != 3 || !m.snooze.deadline.Equal(clk.Now().Add(time.Hour)) {
 		t.Fatalf("count %d, deadline %v", m.snooze.count, m.snooze.deadline)
 	}
 	clk.set(clk.Now().Add(90 * time.Minute))
-	m = settle(t, m, expireSnoozesCmd(m.db))
+	m = settleNow(t, m, expireSnoozesCmd(m.db))
 	if m.snooze.count != 1 || m.needsYou.count != 2 {
 		t.Fatalf("after tick: snoozed %d, needs you %d", m.snooze.count, m.needsYou.count)
 	}
