@@ -33,6 +33,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- **Empty Trash** and **Empty Junk**: right-click either folder, or use the
+  command palette. TideMail counts every message in it on the server, including
+  mail it never downloaded, shows the number, and deletes exactly those for good
+  once you confirm (twice from 1,000 messages). Mail arriving meanwhile stays.
+  Suggested by @cm4rs.
+  ([#233](https://github.com/allisonhere/tidemail/issues/233))
 - Passwords from a password manager. In the account form, the **Password cmd**
   row takes a command that prints the account's password, like msmtp's
   `passwordeval`, for example `pass show mail/work`. **SMTP Pass cmd** under

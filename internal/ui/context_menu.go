@@ -63,7 +63,7 @@ func (m Model) sidebarContextItems() []commandItem {
 				unified = "Remove from Unified Inbox"
 			}
 		}
-		return []commandItem{
+		items := []commandItem{
 			{id: "sync", label: "Sync folder", enabled: true},
 			{id: "new-folder", label: "New folder", enabled: true},
 			{id: "rename-folder", label: "Rename folder", enabled: true},
@@ -71,6 +71,11 @@ func (m Model) sidebarContextItems() []commandItem {
 			{id: "unified-folder", label: unified, enabled: canUnify},
 			{id: "delete-folder", label: "Delete folder", enabled: true},
 		}
+		// Trash and Junk add Empty after the folder's own entries.
+		if label := m.emptyFolderLabel(); label != "" {
+			items = append(items, commandItem{id: "empty-folder", label: label, enabled: true})
+		}
+		return items
 	case rowKindAccount:
 		return []commandItem{
 			{id: "new-folder", label: "New folder", enabled: true},

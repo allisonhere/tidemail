@@ -66,6 +66,20 @@ func (m Model) renderOverlay(base string) string {
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
 		box = renderSoftPanelBox(inner, winW, "tidemail", "delete folder?", chrome)
 
+	case overlayEmptyFolderConfirm:
+		winW := 60
+		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
+		body := lipgloss.NewStyle().
+			Background(chrome.baseBg).
+			Foreground(chrome.text).
+			Width(winW).
+			Padding(1, 2).
+			Render(m.emptyFolderConfirmText())
+		hints := renderSoftHints(winW, chrome, m.emptyFolderHints()...)
+		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
+		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
+		box = renderSoftPanelBox(inner, winW, "tidemail", "empty folder?", chrome)
+
 	case overlayUnsubscribeConfirm:
 		winW := 52
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)

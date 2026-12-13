@@ -117,6 +117,7 @@ const (
 	overlayMailTags
 	overlaySyncAllConfirm
 	overlayFolderDeleteConfirm
+	overlayEmptyFolderConfirm
 	overlayContextMenu
 	overlaySpellDictionary
 	overlayPluginCatalog
@@ -251,6 +252,8 @@ type Model struct {
 	// folderOpBusy is set while a folder rename, move or delete is running on
 	// the server, so a second one can't start from names that are about to change.
 	folderOpBusy bool
+	// emptyFolder is the Empty Trash/Junk confirmation (see empty_folder.go).
+	emptyFolder emptyFolderState
 
 	viewport          viewport.Model
 	contentLinks      []string
@@ -1871,6 +1874,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case FolderRenamedMsg:
 		return m.handleFolderRenamed(msg)
+
+	case EmptyFolderCountedMsg:
+		return m.handleEmptyFolderCounted(msg)
+
+	case EmptyFolderDoneMsg:
+		return m.handleEmptyFolderDone(msg)
 
 	case FolderDeletedMsg:
 		return m.handleFolderDeleted(msg)
@@ -3619,6 +3628,9 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case overlayFolderDeleteConfirm:
 		return m.handleFolderDeleteConfirmKey(msg)
+
+	case overlayEmptyFolderConfirm:
+		return m.handleEmptyFolderConfirmKey(msg)
 
 	case overlayUnsubscribeConfirm:
 		switch {
