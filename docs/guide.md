@@ -1387,8 +1387,8 @@ your own.
 TideMail asks for each password once per session:
 
 - **When TideMail starts**, it runs the commands before the screen opens, so a
-  terminal pinentry or password prompt works normally. If it takes a moment,
-  TideMail says which account it is waiting for.
+  terminal pinentry or password prompt works normally. TideMail first says
+  which account the password is for, so you know whose prompt follows.
 - **`tidemail` commands** run a password command only when they connect to
   the server, for example to send. Commands that read the local cache, such as
   `tidemail messages` or `tidemail accounts list`, never run it, so an AI agent
@@ -1402,10 +1402,19 @@ TideMail asks for each password once per session:
 - **If the command fails**, for example because you cancelled the unlock
   prompt, background sync waits 30 seconds before it asks again. Saving or
   testing the account in the form always runs the command again.
+- **When you save or test the account in the form**, the command runs behind
+  the TideMail screen first. If it fails there, for example because it asks
+  for a passphrase on the terminal, the screen steps aside, the command runs
+  again with the terminal, and the screen comes back. So
+  `openssl enc -d -aes-256-cbc -pbkdf2 -in pass.txt.enc` or
+  `gpg --decrypt pass.txt.gpg` with a terminal pinentry works there too.
 
 The command has two minutes to finish. A command that runs later in the
-session, after a rejected password, cannot use the terminal, because the
-TideMail screen is using it. A graphical pinentry still works then.
+session, after a rejected password, has no terminal, because the TideMail
+screen is using it. A command that needs to ask on the terminal fails at once
+then, and the account shows its error: press `M`, open the account and press
+**Test** or save it to enter the passphrase, or restart TideMail. A graphical
+pinentry still works at any time.
 
 The command takes precedence over a saved password. The password it prints is
 never written to the keychain or `config.toml`. If the command fails or prints

@@ -352,22 +352,21 @@ func gitDescribeVersion() string {
 // warmPasswordCommands runs each account's password commands before the TUI
 // starts, while a terminal pinentry or password prompt can still use the
 // terminal. The results are cached, so the connections that follow do not run
-// them again. A command that answers quickly shows nothing; a slow one (an
-// unlock prompt) says which account it is for.
+// them again. Each account is named before its command runs, so a prompt that
+// follows ("enter AES-256-CBC decryption password:") is known to be its own.
+// The line must come first: printed after a delay, it landed in the middle of
+// the command's prompt (#223).
 func warmPasswordCommands(cfg config.Config) {
 	for _, a := range cfg.Accounts {
 		if a.AuthMethod == config.AuthOAuth2 || !a.HasPasswordCommand() {
 			continue
 		}
 		name := a.Name
-		slow := time.AfterFunc(400*time.Millisecond, func() {
-			fmt.Fprintf(os.Stderr, "Getting the password for %s from its password command…\n", name)
-		})
+		fmt.Fprintf(os.Stderr, "Getting the password for %s from its password command…\n", name)
 		_, err := a.IMAPPassword()
 		if err == nil && a.SMTPPasswordCommand != "" {
 			_, err = a.SMTPAuthPassword()
 		}
-		slow.Stop()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: %s: %s\n", name, config.RedactSecrets(err.Error(), cfg))
 		}
