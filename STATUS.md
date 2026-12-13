@@ -142,6 +142,9 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   folders from the sidebar (`n`/`r`/`d`, subtree-aware, system folders protected); local hide,
   reorder, Unified Inbox inclusion and walk in/out of parents (`H`, `Shift+J`/`K`, `>`/`<`,
   palette/right-click "Include in Unified Inbox") stored in `mailbox_prefs`.
+  Empty Trash/Junk (right-click or palette) counts the folder on the server with
+  `UID SEARCH ALL` and, after confirmation (twice from 1,000), deletes exactly those UIDs
+  with `STORE \Deleted` + `UID EXPUNGE` in batches, under the counted UIDVALIDITY.
   NIL-delimiter servers use flat literal folder names: top-level creation and reorder remain,
   while nesting and reparenting are unavailable.
 - **Three-pane UI**: accounts sidebar, message list, message content. Pane header

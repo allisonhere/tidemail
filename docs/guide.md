@@ -658,6 +658,22 @@ deleting, and moving messages still work. In the left pane:
 The command palette has matching entries: New folder, Rename selected folder,
 Delete selected folder, Hide or unhide selected folder, Include or remove
 selected folder in Unified Inbox, and Show hidden folders.
+
+#### Emptying Trash and Junk
+
+Deleting messages you selected only reaches the copies TideMail downloaded, so
+after a big [retention](#retention) run Trash can hold far more than the list
+shows. To clear it, right-click **Trash** or **Junk** and choose **Empty Trash…**
+(or **Empty Junk…**), or use **Empty Trash or Junk** in the command palette with
+the folder selected. Only Trash and Junk can be emptied.
+
+TideMail asks the server how many messages the folder holds, including mail it
+never downloaded, and shows that number: "Permanently delete 1459 messages in
+Trash on the server? This can't be undone." `y` or `Enter` deletes them; `Esc`
+cancels. From 1,000 messages it asks once more, and only `y` confirms that
+second step. It deletes exactly the messages it counted, so mail that lands in
+the folder while the dialog is open stays. If the server renumbers the folder
+in the meantime, nothing is deleted. There is no key for this, on purpose.
 Creating a folder is also possible from the move picker with `n`.
 
 #### Finding a folder by typing
@@ -2163,7 +2179,7 @@ click-drag text selection and copy keep working untouched. Turn it on to use:
   The wheel never changes which pane is focused.
 - **Right-click** a row to select it and open a small menu at the pointer with
   just the actions for what you clicked: a folder offers sync, new, rename,
-  hide/unhide, and delete; an account offers new folder, sync all, and manage
+  hide/unhide, and delete, and Trash and Junk add Empty; an account offers new folder, sync all, and manage
   accounts; a message (in the list or the reading pane) offers reply, reply all,
   forward, archive, move, delete, read/unread, and snooze. Click an item to run
   it, or use `j`/`k` (or the arrows) and `Enter`; `Esc` or a click elsewhere

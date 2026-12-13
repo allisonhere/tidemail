@@ -103,6 +103,7 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "new-folder", label: "New folder (select a folder or account first)", enabled: len(m.accounts) > 0},
 		{id: "rename-folder", label: "Rename selected folder", enabled: hasMailbox},
 		{id: "delete-folder", label: "Delete selected folder", enabled: hasMailbox},
+		{id: "empty-folder", label: "Empty Trash or Junk (deletes every message on the server)", enabled: m.emptyFolderLabel() != ""},
 		{id: "hide-folder", label: "Hide or unhide selected folder", enabled: hasMailbox},
 		{id: "unified-folder", label: "Include or remove selected folder in Unified Inbox", enabled: hasMailbox},
 		{id: "show-hidden-folders", label: m.showHiddenFoldersLabel(), enabled: len(m.mailboxes) > 0},
@@ -215,6 +216,9 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "delete-folder":
 		m.focused = paneAccounts
 		return m.startDeleteFolder()
+	case "empty-folder":
+		m.focused = paneAccounts
+		return m.startEmptyFolder()
 	case "reply":
 		msg := m.commandMessage()
 		if msg == nil {
