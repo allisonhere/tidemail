@@ -165,7 +165,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   not underlined while typing; correspondents' names, local parts and domains from the mail cache
   are accepted; suggestions use `tidespell` v0.2.0 scored ranking (edit distance, typing patterns,
   phonetics, frequency tiers).
-- **AI**: summaries and grammar across OpenAI, Claude, Gemini, and Ollama. Mail rules
+- **AI**: summaries and grammar across OpenAI, Claude, Gemini, and a local server (Ollama, or an
+  OpenAI-compatible one such as llama.cpp; Settings lists the server's models). Mail rules
   are AI-generated once into reviewed JSON, then matched locally and deterministically —
   no per-message AI cost.
 - **Maximized compose**: `Alt+M` maximizes/restores the panel across the full terminal; new sessions and reopened drafts start compact.

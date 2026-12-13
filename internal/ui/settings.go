@@ -216,12 +216,11 @@ var (
 	tagStyleValues        = []string{config.TagStylePills, config.TagStyleCompact, config.TagStylePlain, config.TagStyleGlyphPills, config.TagStyleIcons}
 	tagEndsValues         = []string{config.TagEndsSquare, config.TagEndsRound, config.TagEndsNone}
 	dateFormatLabels      = []string{"Relative", "Absolute", "None"}
-	aiProviderLabels      = []string{"none", "OpenAI", "Claude", "Gemini", "Ollama"}
+	aiProviderLabels      = []string{"none", "OpenAI", "Claude", "Gemini", "Local server"}
 	aiProviderIDs         = []string{"", "openai", "claude", "gemini", "ollama"}
 	openaiModelLabels     = []string{"gpt-4o-mini", "gpt-4o", "gpt-4.1", "o3-mini", "o1"}
 	claudeModelLabels     = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
 	geminiModelLabels     = []string{"gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"}
-	ollamaModelLabels     = []string{"llama3.2", "llama3.1", "mistral", "gemma3", "phi4"}
 	settingsSectionLabels = [settingsSectionCount]string{
 		"DISPLAY",
 		"GENERAL",
@@ -339,15 +338,6 @@ func geminiModelIndex(s string) int {
 	return 0
 }
 
-func ollamaModelIndex(s string) int {
-	for i, label := range ollamaModelLabels {
-		if strings.EqualFold(label, s) {
-			return i
-		}
-	}
-	return 0
-}
-
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 type Settings struct {
@@ -420,7 +410,6 @@ type Settings struct {
 	openaiModelIdx      int
 	claudeModelIdx      int
 	geminiModelIdx      int
-	ollamaModelIdx      int
 	openaiInput         textinput.Model
 	openaiModelInput    textinput.Model
 	claudeInput         textinput.Model
@@ -445,12 +434,22 @@ type Settings struct {
 	aboutWaveFrame     int // animates the wave strip framing the About content
 	supportPulseFrame  int
 	aiValidatePending  bool
-	aiTestError        string
-	aiTestOk           bool
-	shouldSave         bool
-	shouldExit         bool
-	themeName          string // current picker selection (drives retro color fields)
-	themeIdx           int    // index into PickableThemes
+
+	// Local model server (see settings_local_models.go).
+	localProbeKey string // server URL the last lookup was for
+	localProbed   bool   // a lookup for localProbeKey has started
+	localPending  bool   // ... and has not answered yet
+	localServer   ai.LocalServer
+	localFound    bool     // localServer is valid
+	localErr      string   // why the last lookup failed
+	localModels   []string // Model picker choices; empty means type a name
+	localModelIdx int
+	aiTestError   string
+	aiTestOk      bool
+	shouldSave    bool
+	shouldExit    bool
+	themeName     string // current picker selection (drives retro color fields)
+	themeIdx      int    // index into PickableThemes
 	// themeUnresolved: the configured theme is not in the registry (a custom
 	// theme whose file is missing or invalid). themeTouched: the user changed
 	// the theme in this screen. An unresolved, untouched theme is left alone on
@@ -563,7 +562,6 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		openaiModelIdx:           openaiModelIndex(cfg.AI.OpenAIModel),
 		claudeModelIdx:           claudeModelIndex(cfg.AI.ClaudeModel),
 		geminiModelIdx:           geminiModelIndex(cfg.AI.GeminiModel),
-		ollamaModelIdx:           ollamaModelIndex(cfg.AI.OllamaModel),
 		openaiInput:              mkInput(cfg.AI.OpenAIKey, "sk-...", true),
 		openaiModelInput:         mkInput(cfg.AI.OpenAIModel, "gpt-4o-mini", false),
 		claudeInput:              mkInput(cfg.AI.ClaudeKey, "sk-ant-...", true),
@@ -705,7 +703,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	}
 	cfg.AI.GeminiModel = geminiModelLabels[s.geminiModelIdx]
 	cfg.AI.OllamaURL = strings.TrimSpace(s.ollamaURLInput.Value())
-	cfg.AI.OllamaModel = ollamaModelLabels[s.ollamaModelIdx]
+	cfg.AI.OllamaModel = strings.TrimSpace(s.ollamaModelInput.Value())
 	cfg.AI.SavePath = strings.TrimSpace(s.savePathInput.Value())
 	cfg.AI.MarkReadOnSummarize = s.markReadOnSummarize
 	return cfg
@@ -866,6 +864,8 @@ func (s *Settings) applyFocus() {
 		}
 	case sfOllamaURL:
 		s.ollamaURLInput.Focus()
+	case sfOllamaModel:
+		s.ollamaModelInput.Focus()
 	case sfSavePath:
 		s.savePathInput.Focus()
 	case sfRetroBg:
@@ -1081,6 +1081,8 @@ func (s Settings) isTextInput() bool {
 		return false
 	}
 	switch s.focusedField {
+	case sfOllamaModel:
+		return !s.localPicker()
 	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfAPIKey, sfOllamaURL, sfSavePath,
 		sfRetroBg, sfRetroFg, sfRetroAccent:
 		return true
@@ -1115,6 +1117,8 @@ func (s Settings) updateFocusedTextInput(msg tea.Msg) (Settings, tea.Cmd, bool) 
 		}
 	case sfOllamaURL:
 		s.ollamaURLInput, cmd = s.ollamaURLInput.Update(msg)
+	case sfOllamaModel:
+		s.ollamaModelInput, cmd = s.ollamaModelInput.Update(msg)
 	case sfSavePath:
 		s.savePathInput, cmd = s.savePathInput.Update(msg)
 	case sfRetroBg:
@@ -1213,6 +1217,8 @@ func (s Settings) focusedTextInputCursorPosition() int {
 		}
 	case sfOllamaURL:
 		return s.ollamaURLInput.Position()
+	case sfOllamaModel:
+		return s.ollamaModelInput.Position()
 	case sfSavePath:
 		return s.savePathInput.Position()
 	case sfRetroBg:
@@ -1228,8 +1234,10 @@ func (s Settings) focusedTextInputCursorPosition() int {
 func (s Settings) isPickerField() bool {
 	switch s.focusedField {
 	case sfProvider, sfDisplayDensity, sfPaneCorners, sfTagStyle, sfImages, sfTheme, sfThemeLight, sfThemeDark, sfDateFormat, sfSpellLang,
-		sfOpenAIModel, sfClaudeModel, sfGeminiModel, sfOllamaModel:
+		sfOpenAIModel, sfClaudeModel, sfGeminiModel:
 		return true
+	case sfOllamaModel:
+		return s.localPicker()
 	}
 	return false
 }
@@ -1237,6 +1245,20 @@ func (s Settings) isPickerField() bool {
 // ── Update ────────────────────────────────────────────────────────────────────
 
 func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
+	s, cmd, done := s.updateInner(msg, keys)
+	if !done {
+		if lookup := s.startLocalLookupIfNeeded(); lookup != nil {
+			cmd = tea.Batch(cmd, lookup)
+		}
+	}
+	return s, cmd, done
+}
+
+func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
+	if res, ok := msg.(LocalModelsMsg); ok {
+		s.applyLocalModels(res)
+		return s, nil, false
+	}
 	if _, ok := msg.(settingsSupportPulseMsg); ok {
 		if s.activeSection != ssSupport {
 			return s, nil, false
@@ -1389,6 +1411,21 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 	}
 
 	if s.activeSection == ssChangelog && s.handleChangelogKey(key.String()) {
+		return s, nil, false
+	}
+
+	if s.focusedField == sfOllamaModel && s.localPicker() {
+		n := len(s.localModels)
+		switch {
+		case keyMatches(key, keys.Left):
+			s.selectLocalModel((s.localModelIdx + n - 1) % n)
+		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) || keyMatches(key, keys.Right):
+			s.selectLocalModel((s.localModelIdx + 1) % n)
+		case keyMatches(key, keys.Down):
+			s.setFocusedField(s.nextField())
+		case keyMatches(key, keys.Up):
+			s.setFocusedField(s.prevField())
+		}
 		return s, nil, false
 	}
 
@@ -2014,6 +2051,7 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 			s.aiValidatePending = true
 			s.aiTestError = ""
 			s.aiTestOk = false
+			s.localProbed = false // look at the server's models again
 			cfg := s.draftAIConfig()
 			return s, validateAICredentialsCmd(cfg), false
 		case keyMatches(key, keys.Down):
@@ -2080,20 +2118,7 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 		}
 		return s, nil, false
 
-	case sfOllamaModel:
-		switch {
-		case keyMatches(key, keys.Left):
-			s.ollamaModelIdx = (s.ollamaModelIdx + len(ollamaModelLabels) - 1) % len(ollamaModelLabels)
-		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) || keyMatches(key, keys.Right):
-			s.ollamaModelIdx = (s.ollamaModelIdx + 1) % len(ollamaModelLabels)
-		case keyMatches(key, keys.Down):
-			s.setFocusedField(s.nextField())
-		case keyMatches(key, keys.Up):
-			s.setFocusedField(s.prevField())
-		}
-		return s, nil, false
-
-	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfAPIKey, sfOllamaURL, sfSavePath,
+	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfAPIKey, sfOllamaURL, sfOllamaModel, sfSavePath,
 		sfRetroBg, sfRetroFg, sfRetroAccent:
 		// Enter advances to next field; everything else goes to the text input.
 		if keyMatches(key, keys.Enter) {
@@ -2943,8 +2968,15 @@ func (b *settingsFormBuilder) addAISection() {
 		b.addBareInput(b.s.geminiInput, sfAPIKey)
 		b.addControl("Model", sfGeminiModel, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 24), geminiModelLabels[b.s.geminiModelIdx], b.s.focusedField == sfGeminiModel, b.chrome))
 	case 4:
-		b.addInput("Ollama URL", b.s.ollamaURLInput, sfOllamaURL)
-		b.addControl("Model", sfOllamaModel, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 24), ollamaModelLabels[b.s.ollamaModelIdx], b.s.focusedField == sfOllamaModel, b.chrome))
+		b.addInput("Server URL", b.s.ollamaURLInput, sfOllamaURL)
+		if b.s.localPicker() {
+			b.markAnchor(sfOllamaModel)
+			b.addLine(renderSoftRow("Model", b.s.focusedField == sfOllamaModel, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 40), b.s.localModels[b.s.localModelIdx], b.s.focusedField == sfOllamaModel, b.chrome), b.contentW, b.labelW, b.chrome))
+			b.addFieldHint(sfOllamaModel, b.s.fieldHint(sfOllamaModel))
+			b.addBlank()
+		} else {
+			b.addInput("Model", b.s.ollamaModelInput, sfOllamaModel)
+		}
 	}
 
 	b.addAITestConnection()
@@ -3641,7 +3673,7 @@ func (s Settings) fieldHint(field settingsField) string {
 		}
 		return "Only the active provider key is used."
 	case sfOllamaURL:
-		return "Local Ollama endpoint."
+		return "Ollama, llama.cpp, LM Studio or any OpenAI-compatible server. Leave blank to look on the usual ports."
 	case sfOpenAIModel:
 		return "← → or space to pick model"
 	case sfClaudeModel:
@@ -3649,7 +3681,7 @@ func (s Settings) fieldHint(field settingsField) string {
 	case sfGeminiModel:
 		return "← → or space to pick model"
 	case sfOllamaModel:
-		return "← → or space to pick model"
+		return s.localModelHint()
 	case sfSavePath:
 		return "Directory for exported markdown summaries."
 	case sfRetroBg, sfRetroFg, sfRetroAccent:

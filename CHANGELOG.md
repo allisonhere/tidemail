@@ -14,9 +14,20 @@ All notable changes to TideMail are documented in this file.
   the answer to private mail isn't sent unencrypted by accident. `Alt+E` turns
   it off for that reply. Needs a PGP plugin. Suggested by @deutschem1.
   ([#224](https://github.com/allisonhere/tidemail/issues/224))
+- Settings → AI: the **Ollama** provider is now **Local server**, and its
+  **Model** row lists the models your server has, with the loaded one chosen
+  if you have not picked one. It used to offer five fixed names, and saving
+  Settings replaced an `ollama_model` set in `config.toml` with `llama3.2`. If
+  no server answers you can type a model name. Suggested by @andreas-bulling.
+  ([#225](https://github.com/allisonhere/tidemail/issues/225))
 
 ### Added
 
+- Local AI servers other than Ollama. The **Local server** provider also works
+  with llama.cpp's `llama-server`, LM Studio and other servers that have the
+  OpenAI-compatible API. With the default **Server URL**, TideMail looks on
+  ports 11434, 8080 and 1234 and fills in the one that answers.
+  ([#225](https://github.com/allisonhere/tidemail/issues/225))
 - The buttons on the Settings Support and About pages are clickable with mouse
   support on: one click presses them.
 - **Settings → Support** has a **Star on GitHub** button beside the sponsor
@@ -95,6 +106,9 @@ All notable changes to TideMail are documented in this file.
   folder names, so "Tutti i messaggi" and other localized "All Mail" folders were
   not found. It now uses the server's own `\Archive` or `\All` marking first.
   ([#218](https://github.com/allisonhere/tidemail/issues/218))
+- **Test connection** for a local model no longer fails when the model was
+  pulled without a tag: `llama3.2` now matches the `llama3.2:latest` that Ollama
+  lists. When a model is missing, the error lists the ones the server has.
 
 ## v1.12.0
 
