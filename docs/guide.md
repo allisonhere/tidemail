@@ -1399,11 +1399,12 @@ TideMail asks for each password once per session:
 - **If the command fails**, for example because you cancelled the unlock
   prompt, background sync waits 30 seconds before it asks again. Saving or
   testing the account in the form always runs the command again.
-- **When you save or test the account in the form**, the TideMail screen
-  steps aside while the command runs, then comes back. A command that asks for
-  a passphrase on the terminal works there too, for example
+- **When you save or test the account in the form**, the command runs behind
+  the TideMail screen first. If it fails there, for example because it asks
+  for a passphrase on the terminal, the screen steps aside, the command runs
+  again with the terminal, and the screen comes back. So
   `openssl enc -d -aes-256-cbc -pbkdf2 -in pass.txt.enc` or
-  `gpg --decrypt pass.txt.gpg` with a terminal pinentry.
+  `gpg --decrypt pass.txt.gpg` with a terminal pinentry works there too.
 
 The command has two minutes to finish. A command that runs later in the
 session, after a rejected password, has no terminal, because the TideMail

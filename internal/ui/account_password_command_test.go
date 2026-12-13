@@ -90,15 +90,32 @@ func TestPasswordCommandSatisfiesPresetCredentialCheck(t *testing.T) {
 }
 
 func TestTestingAnAccountReportsAFailedPasswordCommand(t *testing.T) {
-	// The form hands the terminal to the commands (tea.Exec), then gives
-	// their error to the connect step, which reports it without connecting.
+	// After a quiet run fails, the form hands the terminal to the commands
+	// (tea.Exec), then gives their error to the connect step, which reports
+	// it without connecting.
+	config.SetPasswordCommandTerminal(false)
 	acfg := config.AccountConfig{PasswordCommand: "exit 1"}
 	err := formPasswordCommands{acfg: acfg}.Run()
 	if err == nil || !strings.Contains(err.Error(), "password command") {
 		t.Fatalf("want a password command error, got %v", err)
 	}
 	if _, plain := testAccountCmd(acfg)().(AccountTestedMsg); plain {
-		t.Fatal("a password command account must run its command through tea.Exec, not inside the TUI")
+		t.Fatal("a failed password command must be run again through tea.Exec, with the terminal")
+	}
+}
+
+// A command that needs no terminal must not make the TUI step aside: saving
+// an account that uses pass with gpg-agent should not flicker the screen.
+func TestAPasswordCommandThatWorksQuietlyKeepsTheTUI(t *testing.T) {
+	config.SetPasswordCommandTerminal(false)
+	acfg := config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: 1, User: "u", PasswordCommand: "echo quiet-secret-1"}
+	defer acfg.ForgetCommandPasswords()
+	tested, ok := testAccountCmd(acfg)().(AccountTestedMsg)
+	if !ok {
+		t.Fatal("a command that printed its password quietly must not go through tea.Exec")
+	}
+	if tested.Err == nil || !strings.Contains(tested.Err.Error(), "IMAP connect failed") {
+		t.Fatalf("want the connection step reached, got %v", tested.Err)
 	}
 }
 

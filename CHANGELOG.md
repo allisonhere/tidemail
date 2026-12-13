@@ -128,7 +128,7 @@ All notable changes to TideMail are documented in this file.
 - Password commands that ask for a passphrase on the terminal, such as
   `openssl enc -d …` or `gpg --decrypt` with a terminal pinentry, no longer
   print their prompt over the TideMail screen and hang when you save or test
-  an account. The screen steps aside while the command runs, then comes back.
+  an account. The screen steps aside while such a command runs, then comes back.
   A command that runs later in the session, when it cannot ask, now fails at
   once with its error. Reported by @deutschem1.
   ([#223](https://github.com/allisonhere/tidemail/issues/223))

@@ -2772,15 +2772,28 @@ func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.C
 // the connection's timeout starts, so time spent at an unlock prompt does not
 // count against the server.
 //
-// A command may ask for a passphrase on the terminal ("openssl enc -d", gpg
-// with a curses pinentry), so the TUI steps aside while it runs, the way it
-// does for an external editor, and comes back when the command is done.
+// The commands run quietly first, behind the TUI and with no terminal: a
+// password manager with an agent or a graphical prompt answers there, and the
+// screen never flickers. A command that asks for a passphrase on the terminal
+// ("openssl enc -d", gpg with a curses pinentry) fails at once without one, so
+// after any failure the TUI steps aside, the way it does for an external
+// editor, the commands run again with the terminal, and the TUI comes back.
 func withFormPasswordCommands(acfg config.AccountConfig, connect func(error) tea.Msg) tea.Cmd {
 	if acfg.AuthMethod == config.AuthOAuth2 || !acfg.HasPasswordCommand() {
 		return func() tea.Msg { return connect(nil) }
 	}
-	// Bubble Tea calls this back off the event loop, so connect may block.
-	return tea.Exec(formPasswordCommands{acfg: acfg}, connect)
+	return func() tea.Msg {
+		acfg.ForgetCommandPasswords()
+		_, err := acfg.IMAPPassword()
+		if err == nil {
+			_, err = acfg.SMTPAuthPassword()
+		}
+		if err == nil {
+			return connect(nil)
+		}
+		// Bubble Tea calls connect back off the event loop, so it may block.
+		return tea.Exec(formPasswordCommands{acfg: acfg}, connect)()
+	}
 }
 
 // formPasswordCommands is the tea.ExecCommand that runs an account's password

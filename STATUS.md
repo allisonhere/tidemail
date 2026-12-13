@@ -30,8 +30,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   `smtp_password_command`) to read its passwords from a password manager
   (`pass show mail/work`, `rbw get`, `op read …`), like msmtp's `passwordeval`.
   The command runs when a connection needs the password (before the TUI
-  starts, and with the TUI stepped aside when the account form saves or
-  tests, so terminal prompts work), never at config load. A command that runs
+  starts, and with the TUI stepped aside when a save or test in the account
+  form needs it, so terminal prompts work), never at config load. A command that runs
   while the TUI owns the terminal has no terminal, and fails fast if it needs
   one. The first line of
   its output is cached in memory for the session, shared by concurrent
