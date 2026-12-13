@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/allisonhere/tidemail/internal/ai"
 	"github.com/allisonhere/tidemail/internal/autodiscover"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
@@ -305,6 +306,14 @@ type AISummaryFetchedMsg struct {
 // AIValidateDoneMsg is sent after settings triggers an async AI credential check.
 type AIValidateDoneMsg struct {
 	Err error
+}
+
+// LocalModelsMsg is the answer to a lookup of the local model server's models,
+// started by Settings → AI. Key is the server URL the lookup was for.
+type LocalModelsMsg struct {
+	Key    string
+	Server ai.LocalServer
+	Err    error
 }
 
 type UpdateCheckedMsg struct {
