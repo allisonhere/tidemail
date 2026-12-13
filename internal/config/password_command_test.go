@@ -265,11 +265,11 @@ func TestCommandsOffTheTerminalCannotOpenIt(t *testing.T) {
 	passwordCommandTimeout = 5 * time.Second
 	t.Cleanup(func() { passwordCommandTimeout = old })
 	start := time.Now()
-	pw, err := RunPasswordCommand(`read answer </dev/tty; echo "got-$answer"`)
+	_, _ = RunPasswordCommand(`read answer </dev/tty; echo "got-$answer"`)
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("a command waiting on the terminal took %v to fail", took)
 	}
-	if pw, err = RunPasswordCommand(`if (: </dev/tty) 2>/dev/null; then echo has-tty; else echo no-tty; fi`); err != nil || pw != "no-tty" {
+	if pw, err := RunPasswordCommand(`if (: </dev/tty) 2>/dev/null; then echo has-tty; else echo no-tty; fi`); err != nil || pw != "no-tty" {
 		t.Fatalf("command still has a controlling terminal: %q, %v", pw, err)
 	}
 }
