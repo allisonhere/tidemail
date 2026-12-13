@@ -57,6 +57,18 @@ man page, desktop entry, and icon, and adds `secret-tool`, `xdg-open`, and
 `nix develop` opens a shell with Go, gopls, golangci-lint, and delve for
 working on TideMail.
 
+### openSUSE
+
+TideMail is in the openSUSE Tumbleweed repository:
+
+```bash
+sudo zypper install tidemail
+```
+
+The package includes the man page, desktop entry, and icon. Update it with
+`sudo zypper update tidemail` (or a normal `zypper dup`), not the in-app
+updater.
+
 ### Windows (experimental)
 
 Download `tidemail-windows-x86_64.zip` (or `tidemail-windows-aarch64.zip` on
@@ -1963,7 +1975,9 @@ footer's state line; turning encryption on adds a reminder that the subject is
 not encrypted. The `⌥S Sign` and `⌥E Encrypt` toggles at the right of that line
 show `●` when on and `○` when off, and stay visible beside long messages. If you see no message, the
 key never reached TideMail; use the palette instead. They start off for new
-messages and are restored when you reopen a saved draft. When you press send, the plugin signs or encrypts first (your
+messages and are restored when you reopen a saved draft. A reply or reply all to an
+encrypted message starts with Encrypt on, and the footer says
+`PGP encrypt: on, the original was encrypted`; `Alt+E` turns it off for that reply. When you press send, the plugin signs or encrypts first (your
 passphrase prompt may appear then), and only then is the message queued, so
 the Outbox, retries and the copy in your Sent folder all hold the protected
 form. **If anything goes wrong, nothing is sent**: a recipient you have no key
@@ -2103,6 +2117,12 @@ in [themes.md](themes.md#your-own-themes).
 
 Press `S` to open Settings.
 
+Move with `↑`/`↓` or `j`/`k`, and `Tab` for the next row. A text row, such as
+**Browser command** or **Ollama URL**, is only highlighted until you press
+`Enter`; then it takes typing. `Enter` keeps what you typed and `Esc` puts the
+old value back. Moving to another row (`↑`/`↓`, `Tab`) or `Ctrl+S` also keeps
+it. Clicking a text row opens it straight away.
+
 Under **Display**, **Pane header bars** controls the title-and-shortcut row above
 each pane. When disabled, those rows disappear to make more room for content;
 the focused pane's title and shortcuts appear in the bottom status line instead.
@@ -2152,7 +2172,8 @@ Dialogs take mouse input too:
   moves three rows in most lists, including Go to folder, Move to, Schedule send, Outbox,
   plugin lists, and TideContacts. Help categories are clickable, and the wheel
   scrolls whichever Help pane is under the pointer.
-- In Settings, click a section or field to focus it. Toggles flip on the first
+- In Settings, click a section or field to focus it. A text row opens for
+  typing on the first click. Toggles flip on the first
   click. Pickers cycle and actions run on a further click. The buttons on the
   Support and About pages (Buy me a coffee, Copy link, Star on GitHub, Support
   Tidemail, Repository, Issues) press on the first click. Account and contact
@@ -2204,7 +2225,7 @@ selection while it's enabled.
   packaged install, the package manager owns updates, so this page names the
   package manager and shows its update command instead.
 - Changelog: read the release notes bundled with your installed version, newest first, offline. Scroll with `j`/`k` or the arrow keys, page with `PgUp`/`PgDn`, and jump with `g`/`G` (or `Home`/`End`); `Esc` or `←` returns to the sections list
-- AI: OpenAI, Claude, Gemini, or Ollama summary settings. Claude offers `claude-haiku-5-5` (the default: fast and cheap, plenty for summaries and grammar), `claude-sonnet-5-5`, and `claude-opus-5-5`; **Test connection** checks the key against the model you picked, and a failed grammar check names the provider's reason in the compose footer
+- AI: OpenAI, Claude, Gemini, or **Local server** summary settings. Claude offers `claude-haiku-5-5` (the default: fast and cheap, plenty for summaries and grammar), `claude-sonnet-5-5`, and `claude-opus-5-5`; **Local server** is a model running on your own machine: Ollama, or any server with the OpenAI-compatible API such as llama.cpp's `llama-server` or LM Studio. TideMail asks the server at **Server URL** which models it has and lists them in **Model** (`←`/`→` or space to pick), choosing the one that is loaded if you have not picked one. With the default URL it looks on ports 11434 (Ollama), 8080 (llama.cpp) and 1234 (LM Studio) and fills in the one that answers. If no server answers, or it has no models, **Model** is a text field and you can type a name; a model set as `ollama_model` in `config.toml` is always kept. In `config.toml` the provider is still `ollama`, with `ollama_url` and `ollama_model`; **Test connection** checks the key against the model you picked, and a failed grammar check names the provider's reason in the compose footer
 - Filters: your filters at a glance, the **Run filters on new mail** switch, and buttons to open **Manage filters**, build a filter by hand, or describe one in English (see [Filters](#filters)); and **Retention**, which moves old mail out of a folder on a schedule, with its own **Run retention policies** switch (see [Retention](#retention))
 - Advanced: logs and feed max body size
 - Support: an animated neon café scene with a midnight blue and violet backdrop, cyan buttons, and pink and lilac lights (swaying string lights, a steaming mug, Pac-Man chasing a coffee cup). On the first pass, he catches the coffee near the center of the counter in a slow, expanding neon explosion whose dots fade to white, hops upward, and falls into smaller gravity-driven bounces until he settles. A broom sweeps him off the right edge and the counter stays empty until you reopen the page. Choose the Buy me a coffee or Copy link button with Up/Down and press Enter; Ctrl+C also copies the link, and Esc returns to Settings sections. Beside them (under them in a narrow pane), **Star on GitHub** opens the repository for people who are not able to sponsor: a star is free and helps other people find TideMail

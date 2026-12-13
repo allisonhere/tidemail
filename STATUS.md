@@ -177,7 +177,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   not underlined while typing; correspondents' names, local parts and domains from the mail cache
   are accepted; suggestions use `tidespell` v0.2.0 scored ranking (edit distance, typing patterns,
   phonetics, frequency tiers).
-- **AI**: summaries and grammar across OpenAI, Claude, Gemini, and Ollama. Mail rules
+- **AI**: summaries and grammar across OpenAI, Claude, Gemini, and a local server (Ollama, or an
+  OpenAI-compatible one such as llama.cpp; Settings lists the server's models). Mail rules
   are AI-generated once into reviewed JSON, then matched locally and deterministically —
   no per-message AI cost.
 - **Maximized compose**: `Alt+M` maximizes/restores the panel across the full terminal; new sessions and reopened drafts start compact.
@@ -301,7 +302,7 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 - **PGP via plugin** (experimental): a plugin with the `message_raw` and
   `message_compose` permissions decrypts/verifies received mail (`D`, offered in the
   reading pane and key hints, memory only) and signs/encrypts outgoing mail (`Alt+S`/`Alt+E` in
-  compose; PGP/MIME, fails closed). The `pgp` plugin in the plugins repository uses
+  compose; PGP/MIME, fails closed; replies to encrypted mail start with Encrypt on). The `pgp` plugin in the plugins repository uses
   GnuPG. Not yet: attachments inside encrypted mail, encrypted-mail search,
   CLI sending, key management.
 - **Settings**: theme, display density, pane corners, pane header bars, Needs You / Waiting on Them sidebar rows, modal

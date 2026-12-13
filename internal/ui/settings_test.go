@@ -34,7 +34,7 @@ func TestSettingsTextInputsAcceptMovementRunes(t *testing.T) {
 	s.setFocusedPane(settingsPaneDetail)
 	s.focusedField = sfBrowser
 	s.browserInput.SetValue("")
-	s.applyFocus()
+	s.startTextEdit() // a text row takes typing once enter opens it
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}}, DefaultKeys)
 
@@ -51,8 +51,8 @@ func TestSettingsTextInputsAcceptHAtCursorStart(t *testing.T) {
 	s.setFocusedPane(settingsPaneDetail)
 	s.focusedField = sfBrowser
 	s.browserInput.SetValue("")
+	s.startTextEdit() // a text row takes typing once enter opens it
 	s.browserInput.CursorStart()
-	s.applyFocus()
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}}, DefaultKeys)
 
@@ -69,7 +69,7 @@ func TestSettingsTextInputsAcceptOpenBracket(t *testing.T) {
 	s.setFocusedPane(settingsPaneDetail)
 	s.focusedField = sfBrowser
 	s.browserInput.SetValue("")
-	s.applyFocus()
+	s.startTextEdit() // a text row takes typing once enter opens it
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}, DefaultKeys)
 
@@ -473,6 +473,7 @@ func TestSettingsTextInputLeftArrowStaysInDetailWhenCursorCanMoveLeft(t *testing
 	s.setFocusedPane(settingsPaneDetail)
 	s.setFocusedField(sfBrowser)
 	s.browserInput.SetValue("abc")
+	s.startTextEdit() // a text row takes typing once enter opens it
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyLeft}, DefaultKeys)
 
@@ -514,6 +515,7 @@ func TestSettingsSavedAPIKeyTypingEditsExistingValue(t *testing.T) {
 	s.setActiveSection(ssAI)
 	s.setFocusedPane(settingsPaneDetail)
 	s.setFocusedField(sfAPIKey)
+	s.startTextEdit() // a text row takes typing once enter opens it
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}}, DefaultKeys)
 
@@ -531,6 +533,7 @@ func TestSettingsSavedAPIKeyPasteEditsExistingValue(t *testing.T) {
 	s.setActiveSection(ssAI)
 	s.setFocusedPane(settingsPaneDetail)
 	s.setFocusedField(sfAPIKey)
+	s.startTextEdit() // a text row takes typing once enter opens it
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("sk-new"), Paste: true}, DefaultKeys)
 
@@ -548,6 +551,7 @@ func TestSettingsSavedAPIKeyNavigationPreservesExistingValue(t *testing.T) {
 	s.setActiveSection(ssAI)
 	s.setFocusedPane(settingsPaneDetail)
 	s.setFocusedField(sfAPIKey)
+	s.startTextEdit() // a text row takes typing once enter opens it
 	s.openaiInput.CursorStart()
 
 	next, _, _ := s.Update(tea.KeyMsg{Type: tea.KeyRight}, DefaultKeys)
@@ -1918,7 +1922,7 @@ func TestSettingsDownloadDirIsTypedAndSaved(t *testing.T) {
 	s.setFocusedPane(settingsPaneDetail)
 	s.focusedField = sfDownloadDir
 	s.downloadDirInput.SetValue("")
-	s.applyFocus()
+	s.startTextEdit() // a text row takes typing once enter opens it
 
 	for _, r := range "~/mail" {
 		s, _, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}, DefaultKeys)
@@ -1970,5 +1974,75 @@ func TestSettingsGeneralHoldsDownloadDirAndTheBehaviorRows(t *testing.T) {
 		if slices.Contains(display, f) {
 			t.Errorf("Display should no longer hold field %v", f)
 		}
+	}
+}
+
+// A highlighted text row does not take typing: j and k move past it like any
+// other row (issue #225). Enter opens it, enter again keeps the edit, esc
+// puts the old value back, and moving on keeps what was typed.
+func TestSettingsTextRowsOpenWithEnter(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.AI.Provider = "ollama"
+	cfg.AI.OllamaURL = "http://localhost:11434"
+	s := newSettings(cfg, settingsUpdateState{})
+	s.setActiveSection(ssAI)
+	s.setFocusedPane(settingsPaneDetail)
+	s.setFocusedField(sfOllamaURL)
+	key := func(k tea.KeyMsg) { s, _, _ = s.Update(k, DefaultKeys) }
+	runes := func(r string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(r)} }
+
+	key(runes("j"))
+	if s.ollamaURLInput.Value() != "http://localhost:11434" || s.focusedField == sfOllamaURL {
+		t.Fatalf("j typed into the closed row or did not move: %q, field %v", s.ollamaURLInput.Value(), s.focusedField)
+	}
+	key(runes("k"))
+	if s.focusedField != sfOllamaURL || s.ollamaURLInput.Value() != "http://localhost:11434" {
+		t.Fatalf("k did not move back: field %v, %q", s.focusedField, s.ollamaURLInput.Value())
+	}
+	if !s.focusedTextRow() || s.isTextInput() {
+		t.Fatal("the row should be highlighted, not open")
+	}
+
+	key(tea.KeyMsg{Type: tea.KeyEnter})
+	if !s.isTextInput() {
+		t.Fatal("enter should open the row")
+	}
+	key(runes("x"))
+	key(tea.KeyMsg{Type: tea.KeyEsc})
+	if s.isTextInput() || s.ollamaURLInput.Value() != "http://localhost:11434" || s.focusedPane != settingsPaneDetail {
+		t.Fatalf("esc should undo and stay on the row: %q open=%v pane %v", s.ollamaURLInput.Value(), s.isTextInput(), s.focusedPane)
+	}
+
+	key(tea.KeyMsg{Type: tea.KeyEnter})
+	key(tea.KeyMsg{Type: tea.KeyBackspace})
+	key(runes("9"))
+	key(tea.KeyMsg{Type: tea.KeyEnter})
+	if s.isTextInput() || s.ollamaURLInput.Value() != "http://localhost:11439" {
+		t.Fatalf("enter should keep the edit: %q open=%v", s.ollamaURLInput.Value(), s.isTextInput())
+	}
+
+	key(tea.KeyMsg{Type: tea.KeyEnter})
+	key(runes("0"))
+	key(tea.KeyMsg{Type: tea.KeyDown})
+	if s.isTextInput() || s.ollamaURLInput.Value() != "http://localhost:114390" {
+		t.Fatalf("moving on should keep the edit and close the row: %q open=%v", s.ollamaURLInput.Value(), s.isTextInput())
+	}
+	if got := s.ApplyTo(cfg).AI.OllamaURL; got != "http://localhost:114390" {
+		t.Fatalf("saved URL %q", got)
+	}
+}
+
+func TestSettingsTextRowHints(t *testing.T) {
+	chrome := newManagerChrome(120, CatppuccinMocha, false)
+	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
+	s.setActiveSection(ssGeneral)
+	s.setFocusedPane(settingsPaneDetail)
+	s.setFocusedField(sfBrowser)
+	if h := ansi.Strip(s.viewHints(120, chrome)); !strings.Contains(h, "enter") || !strings.Contains(h, "edit") {
+		t.Fatalf("closed text row hints: %q", h)
+	}
+	s.startTextEdit()
+	if h := ansi.Strip(s.viewHints(120, chrome)); !strings.Contains(h, "done") || !strings.Contains(h, "undo") {
+		t.Fatalf("open text row hints: %q", h)
 	}
 }

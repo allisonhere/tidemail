@@ -169,40 +169,28 @@ func geminiErrorBody(code int, body []byte) string {
 }
 
 func validateOllama(ctx context.Context, baseURL, model string) error {
-	base := strings.TrimSpace(baseURL)
+	base := normalizeLocalURL(baseURL)
 	if base == "" {
-		base = "http://localhost:11434"
+		base = defaultLocalURL
 	}
-	base = strings.TrimSuffix(base, "/")
 	model = strings.TrimSpace(model)
 	if model == "" {
 		model = "llama3.2"
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/tags", nil)
+	srv, err := probeLocal(ctx, base)
 	if err != nil {
-		return err
+		return fmt.Errorf("local model server at %s: %w", base, err)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("ollama: %w", err)
+	if srv.Has(model) {
+		return nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("ollama: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	// A llama.cpp server runs the one model it was started with and ignores
+	// the name in the request.
+	if srv.Kind == LocalKindOpenAI && len(srv.Models) <= 1 {
+		return nil
 	}
-	var result struct {
-		Models []struct {
-			Name string `json:"name"`
-		} `json:"models"`
+	if len(srv.Models) == 0 {
+		return fmt.Errorf("%s at %s has no models; pull one first, for example: ollama pull %s", srv.KindLabel(), base, model)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return fmt.Errorf("ollama: %w", err)
-	}
-	for _, m := range result.Models {
-		if m.Name == model {
-			return nil
-		}
-	}
-	return fmt.Errorf("ollama: model %q not found on server", model)
+	return fmt.Errorf("model %q not found on the server; it has: %s", model, strings.Join(srv.Models, ", "))
 }

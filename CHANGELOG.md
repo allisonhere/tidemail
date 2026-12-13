@@ -8,8 +8,23 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- Settings: `j` and `k` no longer type into a text row such as **Ollama URL**.
+  A text row is highlighted until `Enter` opens it for typing; `Enter` keeps the
+  edit, `Esc` puts the old value back, and moving to another row keeps it. A
+  click still opens it at once. Reported by @andreas-bulling.
+  ([#225](https://github.com/allisonhere/tidemail/issues/225))
 - Deleting a filter now takes a second press of `d` on the same rule; any other
   key cancels.
+- Reply and reply all to a PGP-encrypted message start with **Encrypt** on, so
+  the answer to private mail isn't sent unencrypted by accident. `Alt+E` turns
+  it off for that reply. Needs a PGP plugin. Suggested by @deutschem1.
+  ([#224](https://github.com/allisonhere/tidemail/issues/224))
+- Settings → AI: the **Ollama** provider is now **Local server**, and its
+  **Model** row lists the models your server has, with the loaded one chosen
+  if you have not picked one. It used to offer five fixed names, and saving
+  Settings replaced an `ollama_model` set in `config.toml` with `llama3.2`. If
+  no server answers you can type a model name. Suggested by @andreas-bulling.
+  ([#225](https://github.com/allisonhere/tidemail/issues/225))
 
 ### Added
 
@@ -26,6 +41,11 @@ All notable changes to TideMail are documented in this file.
   never falls back to an old saved password. Thanks
   [@andreas-bulling](https://github.com/andreas-bulling).
   ([#223](https://github.com/allisonhere/tidemail/issues/223))
+- Local AI servers other than Ollama. The **Local server** provider also works
+  with llama.cpp's `llama-server`, LM Studio and other servers that have the
+  OpenAI-compatible API. With the default **Server URL**, TideMail looks on
+  ports 11434, 8080 and 1234 and fills in the one that answers.
+  ([#225](https://github.com/allisonhere/tidemail/issues/225))
 - The buttons on the Settings Support and About pages are clickable with mouse
   support on: one click presses them.
 - **Settings → Support** has a **Star on GitHub** button beside the sponsor
@@ -108,6 +128,9 @@ All notable changes to TideMail are documented in this file.
   on-premises Exchange. It used to fail with "504 5.7.4 Unrecognized
   authentication type". Reported by @andreas-bulling.
   ([#223](https://github.com/allisonhere/tidemail/issues/223))
+- **Test connection** for a local model no longer fails when the model was
+  pulled without a tag: `llama3.2` now matches the `llama3.2:latest` that Ollama
+  lists. When a model is missing, the error lists the ones the server has.
 
 ## v1.12.0
 
