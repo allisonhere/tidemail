@@ -33,6 +33,19 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Passwords from a password manager. In the account form, the **Password cmd**
+  row takes a command that prints the account's password, like msmtp's
+  `passwordeval`, for example `pass show mail/work`. **SMTP Pass cmd** under
+  Advanced does the same for a separate SMTP password. In `config.toml` they are
+  `password_command` and `smtp_password_command`. TideMail uses the first line
+  the command prints, so `pass`, `rbw`, `bw`, `op` and your own scripts all
+  work. It asks once per session, before the screen opens so terminal prompts
+  work, and asks again only if the server rejects the password. `tidemail`
+  commands that only read the local cache never run it. The password is kept in
+  memory only, never in the keychain or `config.toml`, and a failed command
+  never falls back to an old saved password. Thanks
+  [@andreas-bulling](https://github.com/andreas-bulling).
+  ([#223](https://github.com/allisonhere/tidemail/issues/223))
 - Local AI servers other than Ollama. The **Local server** provider also works
   with llama.cpp's `llama-server`, LM Studio and other servers that have the
   OpenAI-compatible API. With the default **Server URL**, TideMail looks on
@@ -116,6 +129,10 @@ All notable changes to TideMail are documented in this file.
   folder names, so "Tutti i messaggi" and other localized "All Mail" folders were
   not found. It now uses the server's own `\Archive` or `\All` marking first.
   ([#218](https://github.com/allisonhere/tidemail/issues/218))
+- Sending works on servers that offer `AUTH LOGIN` and not `AUTH PLAIN`, such as
+  on-premises Exchange. It used to fail with "504 5.7.4 Unrecognized
+  authentication type". Reported by @andreas-bulling.
+  ([#223](https://github.com/allisonhere/tidemail/issues/223))
 - **Test connection** for a local model no longer fails when the model was
   pulled without a tag: `llama3.2` now matches the `llama3.2:latest` that Ollama
   lists. When a model is missing, the error lists the ones the server has.

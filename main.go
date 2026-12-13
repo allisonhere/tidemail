@@ -135,6 +135,12 @@ func run() (code int, restartExec string) {
 	for _, warning := range config.IdentityWarnings(cfg) {
 		fmt.Fprintln(os.Stderr, "warning:", config.RedactSecrets(warning, cfg))
 	}
+	if !opts.prototypeForms {
+		warmPasswordCommands(cfg)
+	}
+	// From here the TUI owns the terminal: a password command that runs later
+	// (after a rejected password, say) must not read from it.
+	config.SetPasswordCommandTerminal(false)
 
 	if cfg.Display.Images != "off" {
 		// Terminals behind a multiplexer may support Kitty graphics without
@@ -341,4 +347,29 @@ func gitDescribeVersion() string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// warmPasswordCommands runs each account's password commands before the TUI
+// starts, while a terminal pinentry or password prompt can still use the
+// terminal. The results are cached, so the connections that follow do not run
+// them again. A command that answers quickly shows nothing; a slow one (an
+// unlock prompt) says which account it is for.
+func warmPasswordCommands(cfg config.Config) {
+	for _, a := range cfg.Accounts {
+		if a.AuthMethod == config.AuthOAuth2 || !a.HasPasswordCommand() {
+			continue
+		}
+		name := a.Name
+		slow := time.AfterFunc(400*time.Millisecond, func() {
+			fmt.Fprintf(os.Stderr, "Getting the password for %s from its password command…\n", name)
+		})
+		_, err := a.IMAPPassword()
+		if err == nil && a.SMTPPasswordCommand != "" {
+			_, err = a.SMTPAuthPassword()
+		}
+		slow.Stop()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %s: %s\n", name, config.RedactSecrets(err.Error(), cfg))
+		}
+	}
 }

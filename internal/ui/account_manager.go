@@ -270,6 +270,7 @@ const (
 	amFieldSMTPTLS
 	amFieldAuthMethod
 	amFieldPass
+	amFieldPassCmd
 	amFieldOAuthSignIn
 	amFieldOAuthCode
 	amFieldFrom
@@ -280,6 +281,7 @@ const (
 	amFieldSyncInterval
 	amFieldSMTPUser
 	amFieldSMTPPass
+	amFieldSMTPPassCmd
 	amFieldCount
 )
 
@@ -338,13 +340,17 @@ type AccountManager struct {
 	smtpUserInput textinput.Model
 	smtpPassInput textinput.Model
 	passInput     textinput.Model
-	fromInput     textinput.Model
-	aliasesInput  textinput.Model
-	syncInput     textinput.Model
-	sigArea       textarea.Model
-	sigHTMLInput  textinput.Model
-	sigPicker     pathPicker
-	pickReturn    amMode
+	// Commands that print the password (password_command and
+	// smtp_password_command), e.g. "pass show mail/work".
+	passCmdInput     textinput.Model
+	smtpPassCmdInput textinput.Model
+	fromInput        textinput.Model
+	aliasesInput     textinput.Model
+	syncInput        textinput.Model
+	sigArea          textarea.Model
+	sigHTMLInput     textinput.Model
+	sigPicker        pathPicker
+	pickReturn       amMode
 
 	// identities is the account's sending identities while the form is open.
 	// Edits stay here until the account is saved, and buildCfg writes them
@@ -431,6 +437,10 @@ func NewAccountManager(database *db.DB) AccountManager {
 	am.smtpUserInput = newAMInput("same as email / login", false)
 	am.smtpPassInput = newAMInput("same as password", true)
 	am.passInput = newAMInput("password", true)
+	am.passCmdInput = newAMInput("optional, e.g. pass show mail/work", false)
+	am.passCmdInput.CharLimit = 1024
+	am.smtpPassCmdInput = newAMInput("optional, e.g. pass show mail/smtp", false)
+	am.smtpPassCmdInput.CharLimit = 1024
 	am.fromInput = newAMInput("Your Name <you@example.com>", false)
 	am.aliasesInput = newAMInput("Name <alias@example.com>,", false)
 	am.syncInput = newAMInput("0 = push", false)
@@ -494,6 +504,8 @@ func (am *AccountManager) focusField(f amField) {
 	am.smtpUserInput.Blur()
 	am.smtpPassInput.Blur()
 	am.passInput.Blur()
+	am.passCmdInput.Blur()
+	am.smtpPassCmdInput.Blur()
 	am.fromInput.Blur()
 	am.syncInput.Blur()
 	am.sigArea.Blur()
@@ -521,6 +533,10 @@ func (am *AccountManager) focusField(f amField) {
 		am.smtpPassInput.Focus()
 	case amFieldPass:
 		am.passInput.Focus()
+	case amFieldPassCmd:
+		am.passCmdInput.Focus()
+	case amFieldSMTPPassCmd:
+		am.smtpPassCmdInput.Focus()
 	case amFieldOAuthCode:
 		am.oauthCodeInput.Focus()
 	case amFieldFrom:
@@ -555,6 +571,16 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.smtpUserInput.SetValue(acfg.SMTPUser)
 	am.smtpPassInput.SetValue(acfg.SMTPPassword)
 	am.passInput.SetValue(acfg.Password)
+	am.passCmdInput.SetValue(acfg.PasswordCommand)
+	am.smtpPassCmdInput.SetValue(acfg.SMTPPasswordCommand)
+	// A password a command printed is not the account's to edit: the field
+	// stays empty and the command runs again on save or test.
+	if acfg.PasswordCommand != "" {
+		am.passInput.SetValue("")
+	}
+	if acfg.SMTPPasswordCommand != "" {
+		am.smtpPassInput.SetValue("")
+	}
 	am.fromInput.SetValue(acfg.From)
 	am.aliasesInput.SetValue(acfg.Aliases)
 	am.identities = slices.Clone(acfg.Identities)
@@ -597,6 +623,9 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		Signature:         strings.TrimSpace(am.sigArea.Value()),
 		SignatureHTMLFile: strings.TrimSpace(am.sigHTMLInput.Value()),
 		Identities:        slices.Clone(am.identities),
+
+		PasswordCommand:     strings.TrimSpace(am.passCmdInput.Value()),
+		SMTPPasswordCommand: strings.TrimSpace(am.smtpPassCmdInput.Value()),
 	}
 	if preset, ok := providerPresets[am.provider]; ok {
 		cfg.IMAPHost = preset.IMAPHost
@@ -1002,6 +1031,10 @@ func (am *AccountManager) updateFocusedInput(msg tea.Msg) tea.Cmd {
 		am.smtpPassInput, cmd = am.smtpPassInput.Update(msg)
 	case amFieldPass:
 		am.passInput, cmd = am.passInput.Update(msg)
+	case amFieldPassCmd:
+		am.passCmdInput, cmd = am.passCmdInput.Update(msg)
+	case amFieldSMTPPassCmd:
+		am.smtpPassCmdInput, cmd = am.smtpPassCmdInput.Update(msg)
 	case amFieldOAuthCode:
 		am.oauthCodeInput, cmd = am.oauthCodeInput.Update(msg)
 	case amFieldFrom:
@@ -1188,8 +1221,8 @@ func (am AccountManager) updateForm(msg tea.Msg, keys KeyMap) (AccountManager, t
 			if am.focusedField == amFieldOAuthCode {
 				return am.submitOAuthCode()
 			}
-			if am.focusedField == amFieldSyncInterval || am.focusedField == amFieldSMTPPass {
-				// submit — SMTP Password is the last row; Sync kept its own submit-on-enter too.
+			if am.focusedField == amFieldSyncInterval || am.focusedField == amFieldSMTPPassCmd {
+				// submit — SMTP Pass cmd is the last row; Sync kept its own submit-on-enter too.
 				return am.submitForm()
 			}
 			am.advanceField(1)
@@ -1225,6 +1258,9 @@ func (am AccountManager) submitForm() (AccountManager, tea.Cmd, bool) {
 	am.clearInvalidField()
 	am.busy = true
 	am.busyMsg = "CONNECTING TO IMAP..."
+	if acfg.PasswordCommand != "" || acfg.SMTPPasswordCommand != "" {
+		am.busyMsg = "RUNNING PASSWORD COMMAND, THEN CONNECTING..."
+	}
 	am.statusMsg = am.duplicateNameWarning(acfg)
 	return am, saveAccountCmd(acfg, am.editAccountID, color), false
 }
@@ -1237,6 +1273,9 @@ func (am AccountManager) testForm() (AccountManager, tea.Cmd, bool) {
 	am.clearInvalidField()
 	am.busy = true
 	am.busyMsg = "TESTING ACCOUNT..."
+	if acfg.PasswordCommand != "" || acfg.SMTPPasswordCommand != "" {
+		am.busyMsg = "RUNNING PASSWORD COMMAND, THEN TESTING..."
+	}
 	am.statusMsg = ""
 	return am, testAccountCmd(acfg), false
 }
@@ -1928,7 +1967,7 @@ func validateAccountForConnect(acfg config.AccountConfig) formFailure {
 	if acfg.SMTPPort < 1 || acfg.SMTPPort > 65535 {
 		return fail(amFieldSMTPPort, "SMTP PORT MUST BE 1-65535")
 	}
-	if (acfg.Provider == "Gmail" || acfg.Provider == "Outlook") && acfg.Password == "" && acfg.RefreshToken == "" {
+	if (acfg.Provider == "Gmail" || acfg.Provider == "Outlook") && acfg.Password == "" && acfg.PasswordCommand == "" && acfg.RefreshToken == "" {
 		// The Auth row, not one of the two credentials under it: either an app
 		// password or a completed sign-in satisfies this.
 		return fail(amFieldAuthMethod, "SIGN IN WITH "+strings.ToUpper(oauthVendor(acfg.Provider))+" (CTRL+O) OR ENTER AN APP PASSWORD")
@@ -2000,6 +2039,7 @@ func (am *AccountManager) advanceField(delta int) {
 		f := amField(next)
 		skip := (f == amFieldAuthMethod && !am.providerSupportsOAuth()) ||
 			(f == amFieldPass && oauthMode) ||
+			(f == amFieldPassCmd && oauthMode) ||
 			(f == amFieldOAuthSignIn && !oauthMode) ||
 			(f == amFieldOAuthCode && (!oauthMode || !am.oauthAwaitingCode))
 		if skip {
@@ -2032,6 +2072,8 @@ func (am *AccountManager) resetForm() {
 	am.smtpUserInput.Reset()
 	am.smtpPassInput.Reset()
 	am.passInput.Reset()
+	am.passCmdInput.Reset()
+	am.smtpPassCmdInput.Reset()
 	am.fromInput.Reset()
 	am.aliasesInput.Reset()
 	am.identities = nil
@@ -2368,11 +2410,24 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 		addLine(lipgloss.JoinHorizontal(lipgloss.Left, hintLeft, hintRight))
 	}
 
+	// The Password cmd row follows the Password row wherever it appears.
+	passCmdRows := func() {
+		cmdSet := strings.TrimSpace(am.passCmdInput.Value()) != ""
+		if cmdSet {
+			addHint("Not used: the command below supplies the password", am.focusedField == amFieldPass)
+		}
+		addControl(amFieldPassCmd, row("Password cmd", am.passCmdInput, amFieldPassCmd))
+		if am.focusedField == amFieldPassCmd {
+			addHint("Prints the password (e.g. from pass); never saved", true)
+		}
+	}
+
 	addSection("Credentials")
 
 	if !am.providerSupportsOAuth() {
 		// Providers without an OAuth path: app password only.
 		addControl(amFieldPass, row("Password", passInput, amFieldPass))
+		passCmdRows()
 		if am.pausedGoogleOAuthAccount() {
 			addHint("This account uses Google sign-in, which is paused.", am.focusedField == amFieldPass)
 			addHint("Enter a Google App Password to switch.", am.focusedField == amFieldPass)
@@ -2403,6 +2458,7 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 
 		if !am.useOAuth {
 			addControl(amFieldPass, row("Password", passInput, amFieldPass))
+			passCmdRows()
 			if authFocused {
 				if am.provider == "Outlook" {
 					addHint("Outlook.com dropped password login.", true)
@@ -2517,6 +2573,13 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	addControl(amFieldSMTPPass, row("SMTP Password", am.smtpPassInput, amFieldSMTPPass))
 	addHint("Overrides the account's password for SMTP only; empty reuses it", am.focusedField == amFieldSMTPPass)
 	addHint("A separate SMTP or app password · ignored with OAuth", am.focusedField == amFieldSMTPPass)
+	if strings.TrimSpace(am.smtpPassCmdInput.Value()) != "" {
+		addHint("Not used: the command below supplies the SMTP password", am.focusedField == amFieldSMTPPass)
+	}
+	addControl(amFieldSMTPPassCmd, row("SMTP Pass cmd", am.smtpPassCmdInput, amFieldSMTPPassCmd))
+	if am.focusedField == amFieldSMTPPassCmd {
+		addHint("Prints the SMTP password; never saved", true)
+	}
 
 	statusLine := am.renderStatusBar(width, chrome)
 	if am.busyMsg != "" {
@@ -2680,6 +2743,9 @@ func (am AccountManager) viewConfirmDelete(width int, chrome managerChrome) stri
 
 func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.Cmd {
 	return func() tea.Msg {
+		if err := runFormPasswordCommands(acfg); err != nil {
+			return AccountSavedMsg{AccountCfg: acfg, Err: err}
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 
@@ -2697,8 +2763,28 @@ func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.C
 	}
 }
 
+// runFormPasswordCommands runs the account's password commands afresh for a
+// save or test from the form: a person who just fixed the entry in their
+// password manager must not get an earlier failure, or an old password, back
+// from the cache. It runs before the connection's timeout starts, so time
+// spent at an unlock prompt does not count against the server.
+func runFormPasswordCommands(acfg config.AccountConfig) error {
+	if acfg.AuthMethod == config.AuthOAuth2 || !acfg.HasPasswordCommand() {
+		return nil
+	}
+	acfg.ForgetCommandPasswords()
+	if _, err := acfg.IMAPPassword(); err != nil {
+		return err
+	}
+	_, err := acfg.SMTPAuthPassword()
+	return err
+}
+
 func testAccountCmd(acfg config.AccountConfig) tea.Cmd {
 	return func() tea.Msg {
+		if err := runFormPasswordCommands(acfg); err != nil {
+			return AccountTestedMsg{Err: err}
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 

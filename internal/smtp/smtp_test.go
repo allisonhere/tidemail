@@ -875,3 +875,85 @@ type fakeLocalConn struct {
 }
 
 func (c fakeLocalConn) LocalAddr() net.Addr { return c.addr }
+
+// TestSendSTARTTLS_AuthFallsBackToLOGIN guards issue #223: Exchange and some
+// older servers offer AUTH LOGIN without PLAIN and answer AUTH PLAIN with
+// "504 5.7.4 Unrecognized authentication type".
+func TestSendSTARTTLS_AuthFallsBackToLOGIN(t *testing.T) {
+	server, clientConn := net.Pipe()
+
+	var mech, user, pass string
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer server.Close()
+		buf := make([]byte, 1024)
+		read := func() string {
+			n, _ := server.Read(buf)
+			return strings.TrimSpace(string(buf[:n]))
+		}
+		decode := func(s string) string {
+			b, _ := base64.StdEncoding.DecodeString(s)
+			return string(b)
+		}
+		write := func(s string) { server.Write([]byte(s + "\r\n")) } //nolint:errcheck
+
+		write("220 localhost ESMTP")
+		read()
+		write("250-Hello\r\n250 AUTH GSSAPI NTLM login")
+		mech = read()
+		if mech != "AUTH LOGIN" {
+			write("504 5.7.4 Unrecognized authentication type")
+			return
+		}
+		write("334 " + base64.StdEncoding.EncodeToString([]byte("Username:")))
+		user = decode(read())
+		write("334 " + base64.StdEncoding.EncodeToString([]byte("Password:")))
+		pass = decode(read())
+		write("235 2.7.0 Authentication successful")
+		read()
+		write("250 OK")
+		read()
+		write("250 OK")
+		read()
+		write("354 Start mail input")
+		read()
+		write("250 OK")
+	}()
+
+	oldDial := smtpDial
+	oldClient := smtpNewClient
+	defer func() {
+		smtpDial = oldDial
+		smtpNewClient = oldClient
+	}()
+	smtpDial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return clientConn, nil
+	}
+	smtpNewClient = func(conn net.Conn, host string) (*smtp.Client, error) {
+		return smtp.NewClient(conn, host)
+	}
+
+	err := sendSTARTTLS(context.Background(), "localhost:587", config.AccountConfig{
+		User:     "me@example.com",
+		Password: "s3cret",
+	}, "me@example.com", []string{"bob@x"}, []byte("Subject: Hello\r\n\r\nBody"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-done
+
+	if mech != "AUTH LOGIN" || user != "me@example.com" || pass != "s3cret" {
+		t.Fatalf("got mechanism %q, user %q, password %q; want AUTH LOGIN with the account's credentials", mech, user, pass)
+	}
+}
+
+func TestPasswordAuthLOGINNeverSendsPasswordWithoutTLS(t *testing.T) {
+	a := &passwordAuth{user: "me@example.com", password: "s3cret", host: "mail.example.com"}
+	if _, _, err := a.Start(&smtp.ServerInfo{Name: "mail.example.com", TLS: false, Auth: []string{"LOGIN"}}); err == nil {
+		t.Fatal("LOGIN over an unencrypted connection must be refused")
+	}
+	if _, _, err := a.Start(&smtp.ServerInfo{Name: "other.example.com", TLS: true, Auth: []string{"LOGIN"}}); err == nil {
+		t.Fatal("LOGIN to a host other than the configured one must be refused")
+	}
+}

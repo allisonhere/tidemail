@@ -25,6 +25,18 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   removed when the field is cleared or the account is deleted, and not used with
   OAuth.
 
+- **Password commands**: an account can set a **Password cmd** and an **SMTP
+  Pass cmd** in the account form (`password_command` and
+  `smtp_password_command`) to read its passwords from a password manager
+  (`pass show mail/work`, `rbw get`, `op read …`), like msmtp's `passwordeval`.
+  The command runs when a connection needs the password (before the TUI
+  starts, so terminal prompts work), never at config load. The first line of
+  its output is cached in memory for the session, shared by concurrent
+  connections, and dropped when the server rejects it. It is never written to
+  the keychain or the config file. A failure is reported in the connection
+  error, kept for 30 seconds against prompt loops, with no fallback to a stale
+  saved password.
+
 - **HTML signature file**: an account can point at an `.html` file used as the
   signature in the HTML part (text signature stays the plain part), with a
   file-browser key (`Alt+F`) in the account form. The file is vetted (HTML only,
@@ -113,7 +125,7 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   synced message's row, server flags, search entry, and attachments replace
   atomically, so a failure part-way cannot strand it without its attachments.
 - **SMTP send**: plain, STARTTLS, and direct TLS (port 465). Auth is app-password over
-  PLAIN, or XOAUTH2 for OAuth Gmail accounts. Reply/reply-all/forward threading headers; display
+  PLAIN (LOGIN when the server offers LOGIN and not PLAIN), or XOAUTH2 for OAuth Gmail accounts. Reply/reply-all/forward threading headers; display
   name preserved in `From:`. Delivered mail is appended to the account's discovered
   Sent folder for providers that do not file SMTP submissions themselves; Gmail is
   skipped to avoid duplicate copies.
@@ -335,7 +347,7 @@ Exchange Online mailboxes. `internal/auth` holds per-provider device-code +
 authorization-code (paste-back) flows over a shared access-token cache with
 refresh-token rotation (`internal/auth/oauth.go`), and the `IsAuthFailure` /
 `IsTokenRevoked` classifiers that drive the "press M to re-authenticate" hint.
-SASL support is XOAUTH2 and PLAIN only — no NTLM/GSSAPI, so an on-prem Exchange
+SASL support is XOAUTH2, PLAIN and SMTP LOGIN only — no NTLM/GSSAPI, so an on-prem Exchange
 server with basic auth disabled is out of reach (basic-auth on-prem works via the
 Custom provider).
 

@@ -553,7 +553,9 @@ func (m Model) anyAccountNeedsKeychain() bool {
 			if a.RefreshToken == "" {
 				return true
 			}
-		} else if a.Password == "" {
+		} else if a.Password == "" && a.PasswordCommand == "" {
+			// An account with a password command gets its password from the
+			// command, not the keychain; a failure there is reported apart.
 			return true
 		}
 	}

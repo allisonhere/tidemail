@@ -62,6 +62,17 @@ func (c *Client) Connect(ctx context.Context) error {
 	if (c.cfg.UsesGoogleOAuth2() || c.cfg.UsesMicrosoftOAuth2()) && !c.cfg.IMAPTLS {
 		return fmt.Errorf("OAuth requires an encrypted IMAP connection; enable IMAP TLS")
 	}
+	// Run a password command before dialing, not between the greeting and
+	// LOGIN: an unlock prompt can take longer than a server waits on an idle
+	// connection. The result is cached, so this is free after the first time.
+	var password string
+	if !c.cfg.UsesGoogleOAuth2() && !c.cfg.UsesMicrosoftOAuth2() {
+		pw, err := c.cfg.IMAPPassword()
+		if err != nil {
+			return err
+		}
+		password = pw
+	}
 	addr := fmt.Sprintf("%s:%d", c.cfg.IMAPHost, c.cfg.IMAPPort)
 	dialer := &net.Dialer{}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
@@ -117,8 +128,13 @@ func (c *Client) Connect(ctx context.Context) error {
 		clear()
 	} else {
 		clear := c.applyDeadline(ctx)
-		loginErr = client.Login(c.cfg.User, c.cfg.Password).Wait()
+		loginErr = client.Login(c.cfg.User, password).Wait()
 		clear()
+		if loginErr != nil {
+			// A rotated password: the next connection asks the password
+			// command again.
+			c.cfg.ForgetIMAPPasswordCommand()
+		}
 	}
 	if loginErr != nil {
 		client.Close()

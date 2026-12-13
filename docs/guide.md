@@ -1343,6 +1343,61 @@ secrets in `%USERPROFILE%\.config\tidemail\config.toml`.
 
 If you expose an app password, revoke it and create a new one.
 
+**Reading passwords from a password manager.** Instead of storing a password,
+an account can name a command that prints it, like msmtp's `passwordeval`. In
+the account form, type the command in the **Password cmd** row under
+**Password**, for example `pass show mail/work`, and leave **Password** empty.
+If SMTP uses a separate password, use the **SMTP Pass cmd** row under
+Advanced. In `config.toml` these are `password_command` and
+`smtp_password_command`:
+
+```toml
+[[account]]
+name = "Work"
+user = "me@example.com"
+password_command = "pass show mail/work"
+smtp_password_command = "pass show mail/work-smtp"   # optional
+```
+
+TideMail runs the command with `sh -c` (`cmd /C` on Windows) and uses the
+first line it prints, so `pass show` works as it is, notes included. Any tool
+with a command line works the same way: `rbw get`, `bw get password`,
+`op read op://Private/Mail/password`, `secret-tool lookup …`, or a script of
+your own.
+
+TideMail asks for each password once per session:
+
+- **When TideMail starts**, it runs the commands before the screen opens, so a
+  terminal pinentry or password prompt works normally. If it takes a moment,
+  TideMail says which account it is waiting for.
+- **`tidemail` commands** run a password command only when they connect to
+  the server, for example to send. Commands that read the local cache, such as
+  `tidemail messages` or `tidemail accounts list`, never run it, so an AI agent
+  that reads your mail does not wake your password manager.
+- **The password is kept in memory** for the rest of the session. Connections
+  that start together share one run, so you see one unlock prompt, not one for
+  each connection.
+- **If the server rejects the password**, TideMail forgets it and runs the
+  command again at the next connection. A password you change in your password
+  manager is picked up without a restart.
+- **If the command fails**, for example because you cancelled the unlock
+  prompt, background sync waits 30 seconds before it asks again. Saving or
+  testing the account in the form always runs the command again.
+
+The command has two minutes to finish. A command that runs later in the
+session, after a rejected password, cannot use the terminal, because the
+TideMail screen is using it. A graphical pinentry still works then.
+
+The command takes precedence over a saved password. The password it prints is
+never written to the keychain or `config.toml`. If the command fails or prints
+nothing, TideMail does not fall back to an old saved password: the account's
+connection error gives the command's error, and the account cannot connect
+until you fix the command (press `M` and edit the account). A failed SMTP
+password command also does not fall back to the account password. While a
+command is set, the form never shows the password it printed, and the
+**Password** row is not used. Password commands have no effect with OAuth
+sign-in.
+
 **Typing a password in a window of its own (optional).** On the account form,
 press `Alt+P` on the Password row to enter the password in your desktop's
 native dialog (`zenity` or `kdialog`, whichever is installed) instead of the
@@ -1410,8 +1465,8 @@ Outlook provider — it does not authenticate against Microsoft's cloud. Use the
 - Password: your normal mailbox password
 
 On-premises Exchange still accepts basic auth over TLS — Microsoft only removed it
-from Exchange Online. TideMail speaks XOAUTH2 and PLAIN only, so it cannot connect
-to an on-prem server whose admin has disabled basic auth and requires NTLM or
+from Exchange Online. TideMail speaks XOAUTH2, PLAIN and (for SMTP) LOGIN only, so it
+cannot connect to an on-prem server whose admin has disabled basic auth and requires NTLM or
 Kerberos (GSSAPI).
 
 ## Configuration files
@@ -1483,7 +1538,9 @@ submission server authenticates against a different backend. TideMail keeps it
 in the system keychain under its own per-account entry (like `password`), only
 writing it to `config.toml` when no keychain is available. Emptying the row and
 saving removes it from the keychain, and deleting the account removes it too.
-It has no effect with OAuth sign-in.
+It has no effect with OAuth sign-in. To read the SMTP password from a password
+manager instead, use the **SMTP Pass cmd** row below it
+(`smtp_password_command`); see [Passwords and API keys](#passwords-and-api-keys).
 
 `from` is the **From** row in the account form. Give it an address —
 `alice@example.com` or `Alice <alice@example.com>` — or leave it blank to send

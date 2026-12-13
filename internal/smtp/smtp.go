@@ -162,6 +162,14 @@ func Send(ctx context.Context, cfg config.AccountConfig, msg OutgoingMessage) er
 
 	raw := buildRaw(from, msg)
 
+	// Run a password command before dialing, not between EHLO and AUTH: an
+	// unlock prompt can take longer than a server waits on an idle connection.
+	if !cfg.UsesGoogleOAuth2() && !cfg.UsesMicrosoftOAuth2() {
+		if _, err := cfg.SMTPAuthPassword(); err != nil {
+			return err
+		}
+	}
+
 	addr := fmt.Sprintf("%s:%d", cfg.SMTPHost, cfg.SMTPPort)
 
 	if cfg.SMTPPort == 465 {
@@ -195,9 +203,71 @@ func (a *xoauth2Auth) Next(fromServer []byte, more bool) ([]byte, error) {
 	return nil, nil
 }
 
+// passwordAuth authenticates with a password over PLAIN, or over LOGIN when
+// the server offers LOGIN and not PLAIN. Exchange and some older servers do
+// that, and answer AUTH PLAIN with "504 5.7.4 Unrecognized authentication type".
+type passwordAuth struct {
+	user, password, host string
+	loginStep            int
+	useLogin             bool
+}
+
+func (a *passwordAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	var plain, login bool
+	for _, mech := range server.Auth {
+		switch strings.ToUpper(mech) {
+		case "PLAIN":
+			plain = true
+		case "LOGIN":
+			login = true
+		}
+	}
+	if plain || !login {
+		a.useLogin = false
+		return smtp.PlainAuth("", a.user, a.password, a.host).Start(server)
+	}
+	// Same rules as net/smtp's PlainAuth: never send the password in the
+	// clear, and never to a host other than the one configured.
+	if !server.TLS && !isLocalhost(server.Name) {
+		return "", nil, errors.New("unencrypted connection")
+	}
+	if server.Name != a.host {
+		return "", nil, errors.New("wrong host name")
+	}
+	a.useLogin = true
+	a.loginStep = 0
+	return "LOGIN", nil, nil
+}
+
+func (a *passwordAuth) Next(fromServer []byte, more bool) ([]byte, error) {
+	if !a.useLogin {
+		if more {
+			return nil, errors.New("unexpected server challenge")
+		}
+		return nil, nil
+	}
+	if !more {
+		return nil, nil
+	}
+	// The server asks "Username:" and then "Password:". The prompt text
+	// varies between servers, so go by order.
+	a.loginStep++
+	switch a.loginStep {
+	case 1:
+		return []byte(a.user), nil
+	case 2:
+		return []byte(a.password), nil
+	}
+	return nil, fmt.Errorf("unexpected server challenge: %s", fromServer)
+}
+
+func isLocalhost(name string) bool {
+	return name == "localhost" || name == "127.0.0.1" || name == "::1"
+}
+
 // smtpAuth returns the smtp.Auth for the given config: XOAUTH2 for Gmail /
 // Outlook accounts with a refresh token, otherwise app password over PLAIN
-// (Gmail requires an app password + 2FA).
+// or LOGIN (Gmail requires an app password + 2FA).
 func smtpAuth(ctx context.Context, cfg config.AccountConfig, host string) (smtp.Auth, error) {
 	var tok string
 	var err error
@@ -207,7 +277,11 @@ func smtpAuth(ctx context.Context, cfg config.AccountConfig, host string) (smtp.
 	case cfg.UsesMicrosoftOAuth2():
 		tok, err = auth.MSAccessToken(ctx, cfg.ClientID, cfg.SessionKey(), cfg.RefreshToken)
 	default:
-		return smtp.PlainAuth("", cfg.SMTPLoginUser(), cfg.SMTPLoginPassword(), host), nil
+		pw, err := cfg.SMTPAuthPassword()
+		if err != nil {
+			return nil, err
+		}
+		return &passwordAuth{user: cfg.SMTPLoginUser(), password: pw, host: host}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("oauth2: %w", err)
@@ -256,6 +330,8 @@ func sendSTARTTLS(ctx context.Context, addr string, cfg config.AccountConfig, fr
 		return fmt.Errorf("smtp auth: %w", err)
 	}
 	if err := client.Auth(auth); err != nil {
+		// A rotated password: the next send asks the password command again.
+		cfg.ForgetSMTPPasswordCommand()
 		return fmt.Errorf("auth: %w", err)
 	}
 
@@ -301,6 +377,8 @@ func sendTLS(ctx context.Context, addr string, cfg config.AccountConfig, from st
 		return fmt.Errorf("smtp auth: %w", err)
 	}
 	if err := client.Auth(auth); err != nil {
+		// A rotated password: the next send asks the password command again.
+		cfg.ForgetSMTPPasswordCommand()
 		return fmt.Errorf("auth: %w", err)
 	}
 

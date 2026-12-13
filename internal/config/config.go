@@ -476,6 +476,11 @@ type AccountConfig struct {
 	SMTPTLS    bool   `toml:"smtp_tls"`
 	User       string `toml:"user"`
 	Password   string `toml:"password"`
+	// PasswordCommand, when set, is run through the shell when a connection
+	// needs the password, and the first line it prints is the password (like
+	// msmtp's passwordeval), e.g. "pass show mail/work". It takes precedence
+	// over Password; see password_command.go.
+	PasswordCommand string `toml:"password_command,omitempty"`
 	// SMTPUser overrides User as the SMTP login only; IMAP always logs in as
 	// User. Some providers (e.g. Microsoft 365 shared mailboxes accessed by
 	// delegation) accept the shared address for IMAP but require the SMTP
@@ -487,7 +492,9 @@ type AccountConfig struct {
 	// it. Empty means SMTP reuses Password. Like Password it is kept in the
 	// system keychain rather than config.toml when one is available.
 	SMTPPassword string `toml:"smtp_password,omitempty"`
-	From         string `toml:"from"`
+	// SMTPPasswordCommand is PasswordCommand for the SMTP password only.
+	SMTPPasswordCommand string `toml:"smtp_password_command,omitempty"`
+	From                string `toml:"from"`
 	// Aliases are additional sending identities on this account's SMTP connection.
 	Aliases string `toml:"aliases,omitempty"`
 	// Identities are further sending addresses, each with optional signatures
@@ -535,6 +542,7 @@ func (a AccountConfig) SMTPLoginUser() string {
 
 // SMTPLoginPassword returns the password to authenticate SMTP with:
 // SMTPPassword when set, otherwise Password. IMAP always uses Password.
+// Connections use SMTPAuthPassword, which also runs password commands.
 func (a AccountConfig) SMTPLoginPassword() string {
 	if a.SMTPPassword != "" {
 		return a.SMTPPassword
@@ -999,6 +1007,10 @@ func secretValues(cfg Config) []string {
 		add(account.SMTPPassword)
 		add(account.RefreshToken)
 		add(account.ClientSecret)
+	}
+	// Passwords printed by password commands live only in their cache.
+	for _, pw := range cachedCommandPasswords() {
+		add(pw)
 	}
 	return secrets
 }
