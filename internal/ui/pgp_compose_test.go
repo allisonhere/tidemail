@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/allisonhere/tidemail/internal/config"
+	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/plugin"
 	"github.com/allisonhere/tidemail/internal/smtp"
 )
@@ -231,6 +232,74 @@ func TestHumanPGPError(t *testing.T) {
 		}
 		if strings.HasPrefix(got, "Not sent:") && len(got) > 95 {
 			t.Errorf("%q is %d characters; the status row is one line", got, len(got))
+		}
+	}
+}
+
+// Issue #224: a reply to an encrypted message starts with encryption on, so
+// the answer to private mail is not sent in the clear by accident.
+func TestReplyToEncryptedMessageStartsEncrypted(t *testing.T) {
+	m := pgpSendModel(t, `{}`)
+	acc, err := m.db.AddAccount("", "A", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mb, err := m.db.UpsertMailbox(db.Mailbox{AccountID: acc, Name: "INBOX", DisplayName: "Inbox", Delimiter: "."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []db.Message{
+		{MailboxID: mb, UID: 1, Subject: "mime", From: "a@example.test", HasAttachment: true,
+			AttachmentData: []db.Attachment{{Filename: "ATT00001", ContentType: "application/pgp-encrypted", Data: []byte("Version: 1")}}},
+		{MailboxID: mb, UID: 2, Subject: "inline", From: "a@example.test", BodyText: armoredForTest},
+		{MailboxID: mb, UID: 3, Subject: "signed", From: "a@example.test", HasAttachment: true,
+			AttachmentData: []db.Attachment{{Filename: "signature.asc", ContentType: "application/pgp-signature", Data: []byte("sig")}}},
+		{MailboxID: mb, UID: 4, Subject: "plain", From: "a@example.test", BodyText: "hello"},
+	} {
+		if err := m.db.UpsertMessage(msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msgs, err := m.db.ListMessages(mb)
+	if err != nil || len(msgs) != 4 {
+		t.Fatalf("messages: %v %d", err, len(msgs))
+	}
+	want := map[string]bool{"mime": true, "inline": true, "signed": false, "plain": false}
+	for _, msg := range msgs {
+		for name, c := range map[string]ComposeModel{
+			"reply":     NewReply(msg, config.AccountConfig{}, nil, nil),
+			"reply all": NewReplyAll(msg, config.AccountConfig{}, nil, nil),
+		} {
+			got := m.protectReply(c, msg)
+			if got.pgpEncrypt != want[msg.Subject] {
+				t.Errorf("%s to %q: encrypt = %v, want %v", name, msg.Subject, got.pgpEncrypt, want[msg.Subject])
+			}
+			if got.pgpSign {
+				t.Errorf("%s to %q turned signing on", name, msg.Subject)
+			}
+			if want[msg.Subject] && !strings.Contains(got.StatusMsg(), "original was encrypted") {
+				t.Errorf("%s to %q should say why encryption is on, got %q", name, msg.Subject, got.StatusMsg())
+			}
+		}
+	}
+
+	// Alt+E still turns it off for this one message.
+	for _, msg := range msgs {
+		if msg.Subject != "mime" {
+			continue
+		}
+		c := m.protectReply(NewReply(msg, config.AccountConfig{}, nil, nil), msg)
+		if c = c.togglePGP("encrypt"); c.pgpEncrypt {
+			t.Error("alt+e should turn encryption off again")
+		}
+	}
+
+	// Without a PGP plugin the reply could not be sent or the toggle turned
+	// off, so it stays off.
+	m.SetPlugins(nil, "", nil)
+	for _, msg := range msgs {
+		if m.protectReply(NewReply(msg, config.AccountConfig{}, nil, nil), msg).pgpEncrypt {
+			t.Errorf("reply to %q: encrypt is on with no PGP plugin", msg.Subject)
 		}
 	}
 }

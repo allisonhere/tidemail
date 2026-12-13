@@ -1906,7 +1906,9 @@ footer's state line; turning encryption on adds a reminder that the subject is
 not encrypted. The `⌥S Sign` and `⌥E Encrypt` toggles at the right of that line
 show `●` when on and `○` when off, and stay visible beside long messages. If you see no message, the
 key never reached TideMail; use the palette instead. They start off for new
-messages and are restored when you reopen a saved draft. When you press send, the plugin signs or encrypts first (your
+messages and are restored when you reopen a saved draft. A reply or reply all to an
+encrypted message starts with Encrypt on, and the footer says
+`PGP encrypt: on, the original was encrypted`; `Alt+E` turns it off for that reply. When you press send, the plugin signs or encrypts first (your
 passphrase prompt may appear then), and only then is the message queued, so
 the Outbox, retries and the copy in your Sent folder all hold the protected
 form. **If anything goes wrong, nothing is sent**: a recipient you have no key
