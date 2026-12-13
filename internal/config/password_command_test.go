@@ -255,3 +255,46 @@ func TestSMTPPasswordClearedIgnoresCommandAccounts(t *testing.T) {
 		t.Fatal("an account that reads its SMTP password from a command has not cleared it")
 	}
 }
+
+// Once the TUI owns the terminal, a command that wants to prompt on it must
+// fail at once. With the terminal still reachable it would print its prompt
+// over the screen and stop on its first read until the timeout (#223).
+func TestCommandsOffTheTerminalCannotOpenIt(t *testing.T) {
+	freshCommandCache(t)
+	old := passwordCommandTimeout
+	passwordCommandTimeout = 5 * time.Second
+	t.Cleanup(func() { passwordCommandTimeout = old })
+	start := time.Now()
+	pw, err := RunPasswordCommand(`read answer </dev/tty; echo "got-$answer"`)
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("a command waiting on the terminal took %v to fail", took)
+	}
+	if pw, err = RunPasswordCommand(`if (: </dev/tty) 2>/dev/null; then echo has-tty; else echo no-tty; fi`); err != nil || pw != "no-tty" {
+		t.Fatalf("command still has a controlling terminal: %q, %v", pw, err)
+	}
+}
+
+func TestCommandPasswordOnTerminalRunsAfreshAndCaches(t *testing.T) {
+	freshCommandCache(t)
+	cmd, runs := countingCommand(t, "s3cret")
+	if _, err := CommandPassword(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if pw, err := CommandPasswordOnTerminal(cmd); err != nil || pw != "s3cret" {
+		t.Fatalf("CommandPasswordOnTerminal = %q, %v", pw, err)
+	}
+	if got := runs(); got != 2 {
+		t.Fatalf("ran %d times, want 2: the form must not reuse a cached result", got)
+	}
+	if pw, err := CommandPassword(cmd); err != nil || pw != "s3cret" || runs() != 2 {
+		t.Fatalf("the connection must reuse the form's result: %q, %v, %d runs", pw, err, runs())
+	}
+}
+
+func TestRunCommandPasswordsOnTerminalNamesTheFailingCommand(t *testing.T) {
+	freshCommandCache(t)
+	a := AccountConfig{PasswordCommand: "echo ok", SMTPPasswordCommand: "exit 3"}
+	if err := a.RunCommandPasswordsOnTerminal(); err == nil || !strings.Contains(err.Error(), "SMTP password command") {
+		t.Fatalf("want the SMTP command blamed, got %v", err)
+	}
+}

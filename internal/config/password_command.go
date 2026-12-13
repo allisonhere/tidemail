@@ -41,7 +41,11 @@ var failedCommandRetryAfter = 30 * time.Second
 
 // commandTerminal lets password commands use the terminal: standard input and
 // standard error are passed through, so a terminal pinentry or a password
-// prompt works. TideMail turns it off before the TUI takes over the terminal.
+// prompt works. TideMail turns it off before the TUI takes over the terminal:
+// from then on a command runs with no terminal at all, so one that wants to
+// prompt fails at once instead of writing over the screen and waiting for
+// keys the TUI is reading. The account form, which can hand the terminal
+// over for a moment, uses CommandPasswordOnTerminal.
 var commandTerminal atomic.Bool
 
 func init() { commandTerminal.Store(true) }
@@ -90,6 +94,26 @@ func CommandPassword(command string) (string, error) {
 	commandCache.Unlock()
 
 	r.pw, r.err = RunPasswordCommand(command)
+	r.at = time.Now()
+	close(r.done)
+	return r.pw, r.err
+}
+
+// CommandPasswordOnTerminal runs command afresh with the terminal to prompt
+// on, whatever SetPasswordCommandTerminal says, and caches what it prints for
+// the connections that follow. The caller must own the terminal for the
+// length of the call: the TUI has to have released it.
+func CommandPasswordOnTerminal(command string) (string, error) {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return "", errors.New("empty command")
+	}
+	r := &commandResult{done: make(chan struct{})}
+	commandCache.Lock()
+	commandCache.m[command] = r
+	commandCache.Unlock()
+
+	r.pw, r.err = runPasswordCommand(command, true)
 	r.at = time.Now()
 	close(r.done)
 	return r.pw, r.err
@@ -190,6 +214,23 @@ func (a AccountConfig) ForgetCommandPasswords() {
 	}
 }
 
+// RunCommandPasswordsOnTerminal runs the account's password commands afresh
+// with the terminal to prompt on, and caches the results. See
+// CommandPasswordOnTerminal.
+func (a AccountConfig) RunCommandPasswordsOnTerminal() error {
+	if a.PasswordCommand != "" {
+		if _, err := CommandPasswordOnTerminal(a.PasswordCommand); err != nil {
+			return fmt.Errorf("password command: %w", err)
+		}
+	}
+	if a.SMTPPasswordCommand != "" && strings.TrimSpace(a.SMTPPasswordCommand) != strings.TrimSpace(a.PasswordCommand) {
+		if _, err := CommandPasswordOnTerminal(a.SMTPPasswordCommand); err != nil {
+			return fmt.Errorf("SMTP password command: %w", err)
+		}
+	}
+	return nil
+}
+
 // RunPasswordCommand runs command through the shell (sh -c, or cmd /C on
 // Windows) and returns the first line of its standard output, the way msmtp's
 // passwordeval and pass's own output work: "pass show mail/work" prints the
@@ -198,6 +239,10 @@ func (a AccountConfig) ForgetCommandPasswords() {
 // Errors never quote standard output, which carries the secret; they may
 // quote a short piece of standard error to say what went wrong.
 func RunPasswordCommand(command string) (string, error) {
+	return runPasswordCommand(command, commandTerminal.Load())
+}
+
+func runPasswordCommand(command string, terminal bool) (string, error) {
 	command = strings.TrimSpace(command)
 	if command == "" {
 		return "", errors.New("empty command")
@@ -213,13 +258,13 @@ func RunPasswordCommand(command string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if commandTerminal.Load() && term.IsTerminal(int(os.Stdin.Fd())) {
+	if terminal && term.IsTerminal(int(os.Stdin.Fd())) {
 		// A prompt on the terminal needs the terminal's input and the
 		// foreground process group, so the command stays in TideMail's group.
 		cmd.Stdin = os.Stdin
 		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
 	} else {
-		killProcessGroupOnCancel(cmd)
+		detachFromTerminal(cmd)
 	}
 	// After a kill, stop waiting for output pipes a stray child still holds.
 	cmd.WaitDelay = time.Second

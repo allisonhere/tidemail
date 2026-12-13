@@ -1399,10 +1399,18 @@ TideMail asks for each password once per session:
 - **If the command fails**, for example because you cancelled the unlock
   prompt, background sync waits 30 seconds before it asks again. Saving or
   testing the account in the form always runs the command again.
+- **When you save or test the account in the form**, the TideMail screen
+  steps aside while the command runs, then comes back. A command that asks for
+  a passphrase on the terminal works there too, for example
+  `openssl enc -d -aes-256-cbc -pbkdf2 -in pass.txt.enc` or
+  `gpg --decrypt pass.txt.gpg` with a terminal pinentry.
 
 The command has two minutes to finish. A command that runs later in the
-session, after a rejected password, cannot use the terminal, because the
-TideMail screen is using it. A graphical pinentry still works then.
+session, after a rejected password, has no terminal, because the TideMail
+screen is using it. A command that needs to ask on the terminal fails at once
+then, and the account shows its error: press `M`, open the account and press
+**Test** or save it to enter the passphrase, or restart TideMail. A graphical
+pinentry still works at any time.
 
 The command takes precedence over a saved password. The password it prints is
 never written to the keychain or `config.toml`. If the command fails or prints

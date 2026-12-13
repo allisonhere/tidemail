@@ -90,11 +90,29 @@ func TestPasswordCommandSatisfiesPresetCredentialCheck(t *testing.T) {
 }
 
 func TestTestingAnAccountReportsAFailedPasswordCommand(t *testing.T) {
+	// The form hands the terminal to the commands (tea.Exec), then gives
+	// their error to the connect step, which reports it without connecting.
+	acfg := config.AccountConfig{PasswordCommand: "exit 1"}
+	err := formPasswordCommands{acfg: acfg}.Run()
+	if err == nil || !strings.Contains(err.Error(), "password command") {
+		t.Fatalf("want a password command error, got %v", err)
+	}
+	if _, plain := testAccountCmd(acfg)().(AccountTestedMsg); plain {
+		t.Fatal("a password command account must run its command through tea.Exec, not inside the TUI")
+	}
+}
+
+func TestFormPasswordCommandResultIsCachedForTheConnection(t *testing.T) {
+	acfg := config.AccountConfig{PasswordCommand: "echo form-secret-1"}
+	defer acfg.ForgetCommandPasswords()
+	if err := (formPasswordCommands{acfg: acfg}).Run(); err != nil {
+		t.Fatal(err)
+	}
+	// Were it not cached, the connection would run the command a second time
+	// inside the TUI, where it cannot prompt.
 	config.SetPasswordCommandTerminal(false)
-	msg := testAccountCmd(config.AccountConfig{PasswordCommand: "exit 1"})()
-	tested, ok := msg.(AccountTestedMsg)
-	if !ok || tested.Err == nil || !strings.Contains(tested.Err.Error(), "password command") {
-		t.Fatalf("want a password command error before connecting, got %#v", msg)
+	if pw, err := acfg.IMAPPassword(); err != nil || pw != "form-secret-1" {
+		t.Fatalf("IMAPPassword = %q, %v", pw, err)
 	}
 }
 

@@ -125,6 +125,14 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Password commands that ask for a passphrase on the terminal, such as
+  `openssl enc -d …` or `gpg --decrypt` with a terminal pinentry, no longer
+  print their prompt over the TideMail screen and hang when you save or test
+  an account. The screen steps aside while the command runs, then comes back.
+  A command that runs later in the session, when it cannot ask, now fails at
+  once with its error. Reported by @deutschem1.
+  ([#223](https://github.com/allisonhere/tidemail/issues/223))
+
 - Newsletter calls to action such as "Read the story →" and "Get the deal →" are
   now buttons in the reader, and Ctrl+click opens them in a terminal that supports
   hyperlinks. They used to be plain text because they were styled as text links or

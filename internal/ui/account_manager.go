@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/mail"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -2742,8 +2744,8 @@ func (am AccountManager) viewConfirmDelete(width int, chrome managerChrome) stri
 // ── Async commands ────────────────────────────────────────────────────────────
 
 func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.Cmd {
-	return func() tea.Msg {
-		if err := runFormPasswordCommands(acfg); err != nil {
+	return withFormPasswordCommands(acfg, func(err error) tea.Msg {
+		if err != nil {
 			return AccountSavedMsg{AccountCfg: acfg, Err: err}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -2760,29 +2762,48 @@ func saveAccountCmd(acfg config.AccountConfig, editID int64, color string) tea.C
 			return AccountSavedMsg{AccountCfg: acfg, Err: fmt.Errorf("list mailboxes: %w", err)}
 		}
 		return AccountSavedMsg{AccountCfg: acfg, EditID: editID, Color: color, MailboxInfo: infos}
-	}
+	})
 }
 
-// runFormPasswordCommands runs the account's password commands afresh for a
-// save or test from the form: a person who just fixed the entry in their
-// password manager must not get an earlier failure, or an old password, back
-// from the cache. It runs before the connection's timeout starts, so time
-// spent at an unlock prompt does not count against the server.
-func runFormPasswordCommands(acfg config.AccountConfig) error {
+// withFormPasswordCommands runs the account's password commands afresh for a
+// save or test from the form, then calls connect with their error: a person
+// who just fixed the entry in their password manager must not get an earlier
+// failure, or an old password, back from the cache. The commands run before
+// the connection's timeout starts, so time spent at an unlock prompt does not
+// count against the server.
+//
+// A command may ask for a passphrase on the terminal ("openssl enc -d", gpg
+// with a curses pinentry), so the TUI steps aside while it runs, the way it
+// does for an external editor, and comes back when the command is done.
+func withFormPasswordCommands(acfg config.AccountConfig, connect func(error) tea.Msg) tea.Cmd {
 	if acfg.AuthMethod == config.AuthOAuth2 || !acfg.HasPasswordCommand() {
-		return nil
+		return func() tea.Msg { return connect(nil) }
 	}
-	acfg.ForgetCommandPasswords()
-	if _, err := acfg.IMAPPassword(); err != nil {
-		return err
-	}
-	_, err := acfg.SMTPAuthPassword()
-	return err
+	// Bubble Tea calls this back off the event loop, so connect may block.
+	return tea.Exec(formPasswordCommands{acfg: acfg}, connect)
 }
+
+// formPasswordCommands is the tea.ExecCommand that runs an account's password
+// commands while the TUI has let go of the terminal.
+type formPasswordCommands struct{ acfg config.AccountConfig }
+
+func (c formPasswordCommands) Run() error {
+	name := strings.TrimSpace(c.acfg.Name)
+	if name == "" {
+		name = "this account"
+	}
+	fmt.Fprintf(os.Stderr, "Getting the password for %s from its password command…\n", name)
+	return c.acfg.RunCommandPasswordsOnTerminal()
+}
+
+// The commands read the terminal itself: see config.CommandPasswordOnTerminal.
+func (formPasswordCommands) SetStdin(io.Reader)  {}
+func (formPasswordCommands) SetStdout(io.Writer) {}
+func (formPasswordCommands) SetStderr(io.Writer) {}
 
 func testAccountCmd(acfg config.AccountConfig) tea.Cmd {
-	return func() tea.Msg {
-		if err := runFormPasswordCommands(acfg); err != nil {
+	return withFormPasswordCommands(acfg, func(err error) tea.Msg {
+		if err != nil {
 			return AccountTestedMsg{Err: err}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -2799,7 +2820,7 @@ func testAccountCmd(acfg config.AccountConfig) tea.Cmd {
 			return AccountTestedMsg{Err: fmt.Errorf("list mailboxes: %w", err)}
 		}
 		return AccountTestedMsg{MailboxCount: len(infos)}
-	}
+	})
 }
 
 func deleteAccountCmd(accountID int64, configID, accountName string) tea.Cmd {
