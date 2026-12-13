@@ -1384,8 +1384,8 @@ your own.
 TideMail asks for each password once per session:
 
 - **When TideMail starts**, it runs the commands before the screen opens, so a
-  terminal pinentry or password prompt works normally. If it takes a moment,
-  TideMail says which account it is waiting for.
+  terminal pinentry or password prompt works normally. TideMail first says
+  which account the password is for, so you know whose prompt follows.
 - **`tidemail` commands** run a password command only when they connect to
   the server, for example to send. Commands that read the local cache, such as
   `tidemail messages` or `tidemail accounts list`, never run it, so an AI agent
