@@ -356,7 +356,7 @@ func (m Model) startRetentionForm(p db.RetentionPolicy) Model {
 			}
 		}
 		f.source.SetValue(p.Mailbox)
-		f.age.SetValue(retention.FormatAge(p.Days))
+		f.age.SetValue(retention.PolicyAge(p).String())
 		for i, a := range retActions {
 			if a.kind == p.Action {
 				f.action = i
@@ -424,14 +424,15 @@ func (m Model) retentionPolicyFromForm() (db.RetentionPolicy, error) {
 	if err != nil {
 		return db.RetentionPolicy{}, err
 	}
-	days, err := retention.ParseAge(f.age.Value())
+	age, err := retention.ParseAge(f.age.Value())
 	if err != nil {
 		return db.RetentionPolicy{}, err
 	}
 	p := db.RetentionPolicy{
-		ID: m.filterManager.ret.editID, AccountID: accountID, Mailbox: source.Name, Days: days,
+		ID: m.filterManager.ret.editID, AccountID: accountID, Mailbox: source.Name,
 		Action: retActions[f.action].kind, ProtectStarred: f.starred, ProtectUnread: f.unread, Enabled: true,
 	}
+	age.Set(&p)
 	if p.Action == db.RetentionMove {
 		target, err := m.retentionFolder(accountID, f.target.Value())
 		if err != nil {
@@ -660,8 +661,9 @@ func (m Model) retentionFormNotes(width int, chrome managerChrome) []string {
 		return padStyled(muted.Render("  "+truncate(s, max(1, width-4))), width, chrome.baseBg)
 	}
 	notes := []string{row(strings.Repeat("─", max(1, width-4)))}
-	if days, err := retention.ParseAge(f.age.Value()); err == nil {
-		notes = append(notes, row(fmt.Sprintf("Mail that arrived more than %d days ago moves; it is measured from the day the server received it.", days)))
+	if age, err := retention.ParseAge(f.age.Value()); err == nil {
+		cutoff := retention.CutoffDate(retention.Cutoff(time.Now(), age))
+		notes = append(notes, row(fmt.Sprintf("Mail received more than %s ago (before %s, by today's date) moves; it is measured from the day the server received it.", age.Words(), cutoff)))
 	} else {
 		notes = append(notes, row("Age: "+err.Error()))
 	}
@@ -817,13 +819,13 @@ func (m Model) retentionPreviewLines(width int, chrome managerChrome) []string {
 	title := m.retentionScope(pr.policy) + " " + retention.Describe(pr.policy)
 	var b strings.Builder
 	b.WriteString(title + "\n\n")
-	age := retention.FormatAge(pr.policy.Days)
+	age := retention.PolicyAge(pr.policy).Words()
 	switch pr.phase {
 	case retLoading:
 		b.WriteString("Counting on the server…")
 	case retReady:
 		pv := pr.pv
-		fmt.Fprintf(&b, "%d messages in %s are older than %s.\n", pv.Total, mailboxLabel(pv.Source), age)
+		fmt.Fprintf(&b, "%d messages in %s are older than %s (received before %s).\n", pv.Total, mailboxLabel(pv.Source), age, retention.CutoffDate(pv.Cutoff))
 		if pv.Protected > 0 {
 			fmt.Fprintf(&b, "%d are starred or unread, so they stay.\n", pv.Protected)
 		}

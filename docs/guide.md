@@ -557,7 +557,11 @@ Find it on the **Retention** tab of **Manage filters** (press `Tab`), or under
 
 - **Account** and **Folder**: the folder to clear out; it lists the account's
   folders as you type.
-- **Older than**: `14d`, `4w`, `6m` or `1y`. Whole days; a month is 30 days.
+- **Older than**: `14d`, `4w`, `6m` or `1y`. Days and weeks count days; months
+  and years are calendar months, so `6m` on 11 December means received before
+  11 June. The form shows that date as you type. A policy saved before months
+  were calendar months keeps its age in days and shows it as days, such as
+  `180d`; edit it to `6m` to switch.
 - **Then**: move to Trash, to Archive, or to a folder you pick. It must be a
   different folder, and it must exist.
 - **Keep**: starred mail and unread mail stay where they are. Both are on by
@@ -570,7 +574,8 @@ server for the old mail, so it covers messages TideMail never downloaded; an
 account with no server uses what is cached.
 
 Saving a policy shows a preview first: how many messages are older than the age,
-how many stay because they are starred or unread, and how many would move.
+with the exact day it counts back to ("received before 11 Jun 2026") so you can
+check the numbers with your server's own tools, how many stay because they are starred or unread, and how many would move.
 `Enter` or `y` moves them now and lets the policy run on its own from then on.
 Until you agree it never runs by itself, and changing its folder, age,
 destination, or protections asks again.

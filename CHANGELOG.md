@@ -8,6 +8,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- Retention: `6m` and `1y` now mean calendar months and years, not 180 and
+  365 days. The policy form and the preview show the exact cutoff day
+  ("received before 11 Jun 2026"), so the counts can be checked against server
+  tools. Policies saved earlier keep their age in days. Suggested by @cm4rs.
+  ([#216](https://github.com/allisonhere/tidemail/issues/216))
 - Settings: `j` and `k` no longer type into a text row such as **Ollama URL**.
   A text row is highlighted until `Enter` opens it for typing; `Enter` keeps the
   edit, `Esc` puts the old value back, and moving to another row keeps it. A
