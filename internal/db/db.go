@@ -505,6 +505,10 @@ func (db *DB) migrate() error {
 	if err := db.ensureIntegerColumn("messages", "search_only"); err != nil {
 		return err
 	}
+	// A retention age in calendar months ("6m", "1y"); 0 means Days is the age.
+	if err := db.ensureIntegerColumn("retention_policies", "months"); err != nil {
+		return err
+	}
 	if err := db.ensureIntegerColumn("mailbox_prefs", "unified"); err != nil {
 		return err
 	}

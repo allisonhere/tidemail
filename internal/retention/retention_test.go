@@ -71,31 +71,69 @@ func uids(from, to uint32) []uint32 {
 }
 
 func TestParseAndFormatAge(t *testing.T) {
-	for in, want := range map[string]int{"14": 14, "14d": 14, "2w": 14, " 6M ": 180, "1y": 365, "30D": 30} {
+	for in, want := range map[string]Age{
+		"14": {Days: 14}, "14d": {Days: 14}, "2w": {Days: 14}, "30D": {Days: 30},
+		" 6M ": {Months: 6}, "1y": {Months: 12}, "18m": {Months: 18}, "10y": {Months: 120},
+	} {
 		if got, err := ParseAge(in); err != nil || got != want {
-			t.Errorf("ParseAge(%q) = %d, %v; want %d", in, got, err, want)
+			t.Errorf("ParseAge(%q) = %+v, %v; want %+v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "d", "0d", "-3d", "1.5w", "abc", "99y", "3h"} {
+	for _, bad := range []string{"", "d", "0d", "-3d", "1.5w", "abc", "99y", "11y", "121m", "3h", "0m"} {
 		if _, err := ParseAge(bad); err == nil {
 			t.Errorf("ParseAge(%q) should fail", bad)
 		}
 	}
-	for days, want := range map[int]string{1: "1d", 14: "2w", 30: "1m", 90: "3m", 365: "1y", 45: "45d", 21: "3w"} {
-		if got := FormatAge(days); got != want {
-			t.Errorf("FormatAge(%d) = %q, want %q", days, got, want)
+	for _, c := range []struct {
+		age          Age
+		short, words string
+	}{
+		{Age{Days: 1}, "1d", "1 day"}, {Age{Days: 14}, "2w", "2 weeks"}, {Age{Days: 45}, "45d", "45 days"},
+		{Age{Days: 180}, "180d", "180 days"}, {Age{Days: 21}, "3w", "3 weeks"},
+		{Age{Months: 1}, "1m", "1 month"}, {Age{Months: 6}, "6m", "6 months"},
+		{Age{Months: 12}, "1y", "1 year"}, {Age{Months: 24}, "2y", "2 years"}, {Age{Months: 18}, "18m", "18 months"},
+	} {
+		if got := c.age.String(); got != c.short {
+			t.Errorf("%+v.String() = %q, want %q", c.age, got, c.short)
 		}
-		if back, err := ParseAge(FormatAge(days)); err != nil || back != days {
-			t.Errorf("FormatAge(%d) does not read back: %d, %v", days, back, err)
+		if got := c.age.Words(); got != c.words {
+			t.Errorf("%+v.Words() = %q, want %q", c.age, got, c.words)
+		}
+		if back, err := ParseAge(c.age.String()); err != nil || back != c.age {
+			t.Errorf("%+v does not read back: %+v, %v", c.age, back, err)
 		}
 	}
 }
 
-func TestCutoffIsAWholeDayInUTC(t *testing.T) {
+// The cutoff counts back on the user's own calendar and is a whole day.
+func TestCutoffIsAWholeDayOnTheLocalCalendar(t *testing.T) {
 	now := time.Date(2026, 12, 10, 23, 59, 0, 0, time.FixedZone("x", -8*3600)) // 2026-12-11 07:59 UTC
-	got := Cutoff(now, 14)
-	if want := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+	got := Cutoff(now, Age{Days: 14})
+	if want := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
 		t.Fatalf("Cutoff = %v, want %v", got, want)
+	}
+	if s := CutoffDate(got); s != "26 Nov 2026" {
+		t.Fatalf("CutoffDate = %q", s)
+	}
+}
+
+// Issue #216: "6m" is six calendar months, not 180 days.
+func TestMonthAgesAreCalendarMonths(t *testing.T) {
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.FixedZone("CEST", 2*3600))
+	if got, want := Cutoff(now, Age{Months: 6}), time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("6 months before 11 Dec = %v, want 11 Jun", got)
+	}
+	if got, want := Cutoff(now, Age{Months: 12}), time.Date(2025, 12, 11, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("1 year before 11 Dec 2026 = %v", got)
+	}
+	// A policy saved before months existed keeps counting days.
+	if got := PolicyAge(db.RetentionPolicy{Days: 180}); got != (Age{Days: 180}) {
+		t.Fatalf("old policy age = %+v", got)
+	}
+	var p db.RetentionPolicy
+	Age{Months: 6}.Set(&p)
+	if p.Months != 6 || p.Days != 182 || PolicyAge(p) != (Age{Months: 6}) {
+		t.Fatalf("Set(6m) = days %d months %d", p.Days, p.Months)
 	}
 }
 

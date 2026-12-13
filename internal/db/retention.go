@@ -16,10 +16,14 @@ const (
 // RetentionPolicy moves mail out of one folder once it is Days old. It never
 // deletes: the mail goes to another folder, where the user decides.
 type RetentionPolicy struct {
-	ID             int64
-	AccountID      int64
-	Mailbox        string // the folder's server name
+	ID        int64
+	AccountID int64
+	Mailbox   string // the folder's server name
+	// Days is the age in days. Months, when above 0, is the age in calendar
+	// months instead ("6m" is six months, "1y" twelve) and Days then holds
+	// about as many days, for the range check and older TideMail versions.
 	Days           int
+	Months         int
 	Action         string
 	Target         string // RetentionMove only: the destination folder's name
 	ProtectStarred bool
@@ -53,7 +57,7 @@ func ValidateRetentionPolicy(p RetentionPolicy) error {
 		return fmt.Errorf("choose an account")
 	case strings.TrimSpace(p.Mailbox) == "":
 		return fmt.Errorf("choose a folder")
-	case p.Days < 1 || p.Days > 3650:
+	case p.Days < 1 || p.Days > 3650 || p.Months < 0 || p.Months > 120:
 		return fmt.Errorf("age must be between 1 day and 10 years")
 	}
 	switch p.Action {
@@ -80,7 +84,7 @@ func b2i(b bool) int {
 
 // ListRetentionPolicies returns every policy, oldest first.
 func (db *DB) ListRetentionPolicies() ([]RetentionPolicy, error) {
-	rows, err := db.Query(`SELECT id, account_id, mailbox, days, action, target, protect_starred, protect_unread,
+	rows, err := db.Query(`SELECT id, account_id, mailbox, days, months, action, target, protect_starred, protect_unread,
 		enabled, confirmed, last_run, last_more, created_at FROM retention_policies ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -91,7 +95,7 @@ func (db *DB) ListRetentionPolicies() ([]RetentionPolicy, error) {
 		var p RetentionPolicy
 		var starred, unread, enabled, confirmed, more int
 		var last, created int64
-		if err := rows.Scan(&p.ID, &p.AccountID, &p.Mailbox, &p.Days, &p.Action, &p.Target, &starred, &unread, &enabled, &confirmed, &last, &more, &created); err != nil {
+		if err := rows.Scan(&p.ID, &p.AccountID, &p.Mailbox, &p.Days, &p.Months, &p.Action, &p.Target, &starred, &unread, &enabled, &confirmed, &last, &more, &created); err != nil {
 			return nil, err
 		}
 		p.ProtectStarred, p.ProtectUnread, p.Enabled, p.Confirmed, p.LastMore = starred != 0, unread != 0, enabled != 0, confirmed != 0, more != 0
@@ -113,21 +117,21 @@ func (db *DB) UpsertRetentionPolicy(p RetentionPolicy) (int64, error) {
 	}
 	if p.ID == 0 {
 		res, err := db.Exec(`INSERT INTO retention_policies
-			(account_id, mailbox, days, action, target, protect_starred, protect_unread, enabled, confirmed, last_run, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`,
-			p.AccountID, p.Mailbox, p.Days, p.Action, p.Target, b2i(p.ProtectStarred), b2i(p.ProtectUnread), b2i(p.Enabled), time.Now().Unix())
+			(account_id, mailbox, days, months, action, target, protect_starred, protect_unread, enabled, confirmed, last_run, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`,
+			p.AccountID, p.Mailbox, p.Days, p.Months, p.Action, p.Target, b2i(p.ProtectStarred), b2i(p.ProtectUnread), b2i(p.Enabled), time.Now().Unix())
 		if err != nil {
 			return 0, err
 		}
 		return res.LastInsertId()
 	}
-	_, err := db.Exec(`UPDATE retention_policies SET account_id = ?, mailbox = ?, days = ?, action = ?, target = ?,
+	_, err := db.Exec(`UPDATE retention_policies SET account_id = ?, mailbox = ?, days = ?, months = ?, action = ?, target = ?,
 		protect_starred = ?, protect_unread = ?, enabled = ?,
-		confirmed = CASE WHEN account_id = ? AND mailbox = ? AND days = ? AND action = ? AND target = ?
+		confirmed = CASE WHEN account_id = ? AND mailbox = ? AND days = ? AND months = ? AND action = ? AND target = ?
 			AND protect_starred = ? AND protect_unread = ? THEN confirmed ELSE 0 END
 		WHERE id = ?`,
-		p.AccountID, p.Mailbox, p.Days, p.Action, p.Target, b2i(p.ProtectStarred), b2i(p.ProtectUnread), b2i(p.Enabled),
-		p.AccountID, p.Mailbox, p.Days, p.Action, p.Target, b2i(p.ProtectStarred), b2i(p.ProtectUnread), p.ID)
+		p.AccountID, p.Mailbox, p.Days, p.Months, p.Action, p.Target, b2i(p.ProtectStarred), b2i(p.ProtectUnread), b2i(p.Enabled),
+		p.AccountID, p.Mailbox, p.Days, p.Months, p.Action, p.Target, b2i(p.ProtectStarred), b2i(p.ProtectUnread), p.ID)
 	return p.ID, err
 }
 

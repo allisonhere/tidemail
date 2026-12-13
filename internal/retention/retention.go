@@ -37,53 +37,110 @@ type Mail interface {
 	MoveMessages(ctx context.Context, mailbox string, uids []uint32, target string) error
 }
 
-// ParseAge reads an age such as "14", "14d", "2w", "6m" or "1y" as days. A
-// month counts 30 days and a year 365; IMAP compares whole days, so nothing
-// shorter than a day exists.
-func ParseAge(s string) (int, error) {
+// Age is how old mail must be before a policy moves it: a number of days, or
+// of calendar months when Months is above 0. "6m" is six calendar months, so
+// mail received before the same day six months ago, not 180 days.
+type Age struct {
+	Days   int
+	Months int
+}
+
+// ParseAge reads an age such as "14", "14d", "2w", "6m" or "1y". Days and weeks
+// count days; months and years count calendar months (a year is 12). IMAP
+// compares whole days, so nothing shorter than a day exists.
+func ParseAge(s string) (Age, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if s == "" {
-		return 0, fmt.Errorf("enter an age such as 14d, 4w or 6m")
+		return Age{}, fmt.Errorf("enter an age such as 14d, 4w or 6m")
 	}
-	unit := 1
+	unit, months := 1, false
 	switch s[len(s)-1] {
 	case 'd':
 		s = s[:len(s)-1]
 	case 'w':
 		unit, s = 7, s[:len(s)-1]
 	case 'm':
-		unit, s = 30, s[:len(s)-1]
+		months, s = true, s[:len(s)-1]
 	case 'y':
-		unit, s = 365, s[:len(s)-1]
+		unit, months, s = 12, true, s[:len(s)-1]
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 1 {
-		return 0, fmt.Errorf("enter an age such as 14d, 4w or 6m")
+		return Age{}, fmt.Errorf("enter an age such as 14d, 4w or 6m")
+	}
+	if months {
+		if n*unit > 120 {
+			return Age{}, fmt.Errorf("age must be at most 10 years")
+		}
+		return Age{Months: n * unit}, nil
 	}
 	if n*unit > 3650 {
-		return 0, fmt.Errorf("age must be at most 10 years")
+		return Age{}, fmt.Errorf("age must be at most 10 years")
 	}
-	return n * unit, nil
+	return Age{Days: n * unit}, nil
 }
 
-// FormatAge writes days the way ParseAge reads them, in the largest whole unit.
-func FormatAge(days int) string {
+// PolicyAge is a policy's age.
+func PolicyAge(p db.RetentionPolicy) Age {
+	if p.Months > 0 {
+		return Age{Months: p.Months}
+	}
+	return Age{Days: p.Days}
+}
+
+// Set puts the age on a policy. A month age also stores about as many days,
+// for the range check and for older TideMail versions that read only days.
+func (a Age) Set(p *db.RetentionPolicy) {
+	p.Months, p.Days = a.Months, a.Days
+	if a.Months > 0 {
+		p.Days = max(1, a.Months*365/12)
+	}
+}
+
+// String writes the age the way ParseAge reads it, in the largest whole unit.
+func (a Age) String() string {
 	switch {
-	case days >= 365 && days%365 == 0:
-		return fmt.Sprintf("%dy", days/365)
-	case days >= 30 && days%30 == 0:
-		return fmt.Sprintf("%dm", days/30)
-	case days >= 7 && days%7 == 0:
-		return fmt.Sprintf("%dw", days/7)
+	case a.Months > 0 && a.Months%12 == 0:
+		return fmt.Sprintf("%dy", a.Months/12)
+	case a.Months > 0:
+		return fmt.Sprintf("%dm", a.Months)
+	case a.Days >= 7 && a.Days%7 == 0:
+		return fmt.Sprintf("%dw", a.Days/7)
 	}
-	return fmt.Sprintf("%dd", days)
+	return fmt.Sprintf("%dd", a.Days)
 }
 
-// Cutoff is the day before which mail counts as old: IMAP's BEFORE compares
-// whole days, so this is a date and mail dated earlier is older than days.
-func Cutoff(now time.Time, days int) time.Time {
-	d := now.UTC().AddDate(0, 0, -days)
+// Words is the age in plain words: "6 months", "1 year", "2 weeks", "45 days".
+func (a Age) Words() string {
+	plural := func(n int, unit string) string {
+		if n == 1 {
+			return "1 " + unit
+		}
+		return fmt.Sprintf("%d %ss", n, unit)
+	}
+	switch {
+	case a.Months > 0 && a.Months%12 == 0:
+		return plural(a.Months/12, "year")
+	case a.Months > 0:
+		return plural(a.Months, "month")
+	case a.Days >= 7 && a.Days%7 == 0:
+		return plural(a.Days/7, "week")
+	}
+	return plural(a.Days, "day")
+}
+
+// Cutoff is the day before which mail counts as old, counted back on the
+// calendar of now's zone (the user's own day). IMAP's BEFORE compares whole
+// days, so this is a date, held as midnight UTC so it names the same day
+// everywhere: mail received on an earlier day is older than the age.
+func Cutoff(now time.Time, a Age) time.Time {
+	d := now.AddDate(0, -a.Months, -a.Days)
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// CutoffDate writes a cutoff as a date, such as "14 Jun 2026".
+func CutoffDate(cutoff time.Time) string {
+	return cutoff.Format("2 Jan 2006")
 }
 
 // Due reports whether a policy should run on its own now. A policy the user has
@@ -151,9 +208,10 @@ func Resolve(database *db.DB, p db.RetentionPolicy) (Folders, error) {
 // Preview says what a run would do now, without moving anything.
 type Preview struct {
 	Folders
-	Total     int // mail older than the policy's age
-	Eligible  int // of it, what the policy would move
-	Protected int // of it, what is starred or unread and so stays
+	Cutoff    time.Time // mail received before this day is old (see Cutoff)
+	Total     int       // mail older than the policy's age
+	Eligible  int       // of it, what the policy would move
+	Protected int       // of it, what is starred or unread and so stays
 	Capped    bool
 }
 
@@ -164,15 +222,15 @@ func Check(ctx context.Context, database *db.DB, mail Mail, p db.RetentionPolicy
 	if err != nil {
 		return Preview{}, err
 	}
-	pv := Preview{Folders: folders}
+	pv := Preview{Folders: folders, Cutoff: Cutoff(now, PolicyAge(p))}
 	if mail == nil {
-		ids, total, err := database.RetentionCandidates(folders.Source.ID, Cutoff(now, p.Days), p.ProtectStarred, p.ProtectUnread)
+		ids, total, err := database.RetentionCandidates(folders.Source.ID, pv.Cutoff, p.ProtectStarred, p.ProtectUnread)
 		if err != nil {
 			return pv, err
 		}
 		pv.Total, pv.Eligible = total, len(ids)
 	} else {
-		older, err := mail.SearchOlder(ctx, folders.Source.Name, Cutoff(now, p.Days), p.ProtectStarred, p.ProtectUnread)
+		older, err := mail.SearchOlder(ctx, folders.Source.Name, pv.Cutoff, p.ProtectStarred, p.ProtectUnread)
 		if err != nil {
 			return pv, err
 		}
@@ -215,7 +273,7 @@ func run(ctx context.Context, database *db.DB, mail Mail, p db.RetentionPolicy, 
 	if limit <= 0 {
 		limit = ScheduledCap
 	}
-	cutoff := Cutoff(now, p.Days)
+	cutoff := Cutoff(now, PolicyAge(p))
 
 	if mail == nil {
 		ids, total, err := database.RetentionCandidates(folders.Source.ID, cutoff, p.ProtectStarred, p.ProtectUnread)
@@ -283,5 +341,5 @@ func Describe(p db.RetentionPolicy) string {
 	case db.RetentionMove:
 		where = p.Target
 	}
-	return fmt.Sprintf("%s → %s after %s", p.Mailbox, where, FormatAge(p.Days))
+	return fmt.Sprintf("%s → %s after %s", p.Mailbox, where, PolicyAge(p))
 }

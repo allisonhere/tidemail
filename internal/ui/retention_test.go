@@ -7,6 +7,7 @@ import (
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/retention"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -107,7 +108,9 @@ func TestMakingAPolicyPreviewsThenMovesOnAgreement(t *testing.T) {
 	}
 	chrome := newManagerChrome(78, m.styles.Theme, m.styles.PlainUI)
 	view := m.renderFilterManager(78, 24, chrome)
-	for _, want := range []string{"older than 2w", "1 are starred or unread, so they stay", "1 would move to Trash"} {
+	// Issue #216: the preview names the exact day, to check against server tools.
+	cutoff := retention.CutoffDate(retention.Cutoff(time.Now(), retention.Age{Days: 14}))
+	for _, want := range []string{"older than 2 weeks", "(received before " + cutoff + ")", "1 are starred or unread, so they stay", "1 would move to Trash"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("preview missing %q:\n%s", want, view)
 		}

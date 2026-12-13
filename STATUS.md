@@ -219,9 +219,9 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   command palette. A rule can be built by hand in a form, with a live match count
   and no AI, or described in English; `e` edits a rule in the form (replaced in
   place), `E` rewords it with the AI, and `d` deletes only on a second press. Attachments open with the default application on `Alt+O` (private temporary copy, removed on exit; only ordinary documents, images and media open without asking, risky or disguised files need a `y`, and encrypted mail is refused). Retention (second tab in Manage filters, and
-  Settings → Filters) moves mail older than N days out of a folder to Trash, Archive or
+  Settings → Filters) moves mail older than N days, weeks or calendar months out of a folder to Trash, Archive or
   a folder, by IMAP internal date via `UID SEARCH BEFORE`, keeping starred and unread
-  by default; a policy is previewed and confirmed before it runs on its own, runs
+  by default; a policy is previewed (with its exact cutoff day) and confirmed before it runs on its own, runs
   while TideMail is open (at most 500 messages a run), logs every run, and never
   deletes. Unread-only filtering, command palette, desktop
   notifications; on Linux, a new-mail notification offers Mark Read,
