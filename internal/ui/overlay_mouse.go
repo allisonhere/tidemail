@@ -408,6 +408,10 @@ func (m Model) clickSettings(id string) (tea.Model, tea.Cmd, bool) {
 	case toggle:
 		next, cmd := m.update(tea.KeyMsg{Type: tea.KeyEnter})
 		return next, cmd, true
+	case m.settings.focusedTextRow():
+		// A click on a text row opens it for typing, as it always has.
+		m.settings.startTextEdit()
+		return m, nil, true
 	case !wasFocused, m.settings.isTextInput():
 		return m, nil, true
 	case m.settings.isPickerField():

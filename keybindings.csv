@@ -63,6 +63,7 @@ Command,":,ctrl+p",":/ctrl+p",command palette,global
 AccountManager,M,M,accounts,global
 ThemePicker,T,T,theme picker,global
 Settings,S,S,settings,global
+SettingsEditText,enter,enter,"open the highlighted text row for typing; enter keeps, esc undoes",settings
 SupportCopyLink,ctrl+c,ctrl+c,copy selected support link,settings support
 Outbox,O,O,outbox,global
 UpdateInstall,U,U,install update,main

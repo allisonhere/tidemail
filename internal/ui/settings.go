@@ -421,11 +421,17 @@ type Settings struct {
 	savePathInput       textinput.Model
 	markReadOnSummarize bool
 
-	activeSection      settingsSection
-	focusedPane        settingsPaneFocus
-	detailHeight       int // height of the detail pane, set during View
-	sectionField       [settingsSectionCount]settingsField
-	focusedField       settingsField
+	activeSection settingsSection
+	focusedPane   settingsPaneFocus
+	detailHeight  int // height of the detail pane, set during View
+	sectionField  [settingsSectionCount]settingsField
+	focusedField  settingsField
+	// textEditing is true while the focused text row takes typing. A text
+	// row only highlights until enter (or a click) opens it, so j and k move
+	// past it like any other row; enter keeps the edit and esc puts the old
+	// value back. textEditOrig is that old value.
+	textEditing        bool
+	textEditOrig       string
 	aboutGradientFrame int
 	changelogScroll    int // first visible line of Settings → Changelog
 	changelogPage      int // visible lines, recorded when drawn, for paging
@@ -721,6 +727,9 @@ func (s *Settings) takeAction() settingsAction {
 }
 
 func (s *Settings) setFocusedField(field settingsField) {
+	if field != s.focusedField {
+		s.endTextEdit(true)
+	}
 	s.focusedField = field
 	s.sectionField[s.activeSection] = field
 	s.applyFocus()
@@ -751,6 +760,9 @@ func (s Settings) draftAIConfig() config.AIConfig {
 
 func (s *Settings) setFocusedPane(pane settingsPaneFocus) {
 	prev := s.focusedPane
+	if pane != settingsPaneDetail || prev != pane {
+		s.endTextEdit(true)
+	}
 	s.focusedPane = pane
 	if pane == settingsPaneDetail && prev != settingsPaneDetail {
 		field := sfBackToSections
@@ -836,7 +848,7 @@ func (s *Settings) applyFocus() {
 	s.ollamaModelInput.Blur()
 	s.savePathInput.Blur()
 
-	if s.focusedPane != settingsPaneDetail {
+	if s.focusedPane != settingsPaneDetail || !s.textEditing {
 		return
 	}
 
@@ -1076,18 +1088,100 @@ func (s Settings) prevField() settingsField {
 	return fields[len(fields)-1]
 }
 
+// isTextInput reports whether the focused text row is open for typing.
 func (s Settings) isTextInput() bool {
-	if s.focusedPane != settingsPaneDetail {
-		return false
-	}
-	switch s.focusedField {
+	return s.focusedPane == settingsPaneDetail && s.textEditing && s.isTextField(s.focusedField)
+}
+
+// isTextField reports whether field is a typed row (text or number). The
+// local server's Model row is one when there is no model list to pick from.
+func (s Settings) isTextField(field settingsField) bool {
+	switch field {
 	case sfOllamaModel:
 		return !s.localPicker()
-	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfAPIKey, sfOllamaURL, sfSavePath,
+	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfOllamaURL, sfSavePath,
 		sfRetroBg, sfRetroFg, sfRetroAccent:
 		return true
+	case sfAPIKey:
+		return s.providerIdx >= 1 && s.providerIdx <= 3
 	}
 	return false
+}
+
+// focusedTextRow reports whether the highlighted row is a text row that is
+// not open yet: enter opens it.
+func (s Settings) focusedTextRow() bool {
+	return s.focusedPane == settingsPaneDetail && !s.textEditing && s.isTextField(s.focusedField)
+}
+
+// inputFor is the text input behind a text row.
+func (s *Settings) inputFor(field settingsField) *textinput.Model {
+	switch field {
+	case sfBrowser:
+		return &s.browserInput
+	case sfDownloadDir:
+		return &s.downloadDirInput
+	case sfReadingWidth:
+		return &s.readingWidthInput
+	case sfSendMaxAttempts:
+		return &s.sendMaxAttemptsInput
+	case sfSendDelay:
+		return &s.sendDelayInput
+	case sfFeedMaxBody:
+		return &s.feedMaxBodyInput
+	case sfAPIKey:
+		switch s.providerIdx {
+		case 1:
+			return &s.openaiInput
+		case 2:
+			return &s.claudeInput
+		case 3:
+			return &s.geminiInput
+		}
+	case sfOllamaURL:
+		return &s.ollamaURLInput
+	case sfOllamaModel:
+		if !s.localPicker() {
+			return &s.ollamaModelInput
+		}
+	case sfSavePath:
+		return &s.savePathInput
+	case sfRetroBg:
+		return &s.retroBgInput
+	case sfRetroFg:
+		return &s.retroFgInput
+	case sfRetroAccent:
+		return &s.retroAccentInput
+	}
+	return nil
+}
+
+// startTextEdit opens the focused text row for typing.
+func (s *Settings) startTextEdit() {
+	in := s.inputFor(s.focusedField)
+	if in == nil || s.focusedPane != settingsPaneDetail {
+		return
+	}
+	s.textEditing = true
+	s.textEditOrig = in.Value()
+	in.CursorEnd()
+	s.applyFocus()
+}
+
+// endTextEdit closes the open text row. keep=false puts back the value it
+// had when it was opened.
+func (s *Settings) endTextEdit(keep bool) {
+	if !s.textEditing {
+		return
+	}
+	if !keep {
+		if in := s.inputFor(s.focusedField); in != nil {
+			in.SetValue(s.textEditOrig)
+		}
+	}
+	s.textEditing = false
+	s.textEditOrig = ""
+	s.applyFocus()
 }
 
 func (s Settings) updateFocusedTextInput(msg tea.Msg) (Settings, tea.Cmd, bool) {
@@ -1320,11 +1414,25 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 	}
 
 	key := msg.(tea.KeyMsg)
+	// An open text row: enter keeps the edit, esc puts the old value back,
+	// and typing goes into it. Arrows, tab and ctrl+s keep the edit and go
+	// on as usual.
 	if s.isTextInput() {
 		switch key.Type {
-		case tea.KeyRunes, tea.KeySpace, tea.KeyBackspace, tea.KeyDelete, tea.KeyEnter:
+		case tea.KeyEnter:
+			s.endTextEdit(true)
+			return s, nil, false
+		case tea.KeyEsc:
+			s.endTextEdit(false)
+			return s, nil, false
+		case tea.KeyRunes, tea.KeySpace, tea.KeyBackspace, tea.KeyDelete:
 			return s.updateFocusedTextInput(msg)
 		}
+	}
+	// A highlighted text row opens with enter.
+	if s.focusedTextRow() && key.Type == tea.KeyEnter {
+		s.startTextEdit()
+		return s, nil, false
 	}
 
 	// Global: ctrl+s saves immediately. Esc from detail keeps edits in the
@@ -3094,6 +3202,23 @@ func (s Settings) viewHints(width int, chrome managerChrome) string {
 			"enter", "select",
 			"^c", "copy link",
 			"↑↓", "action",
+			"esc", "sections",
+		)
+	}
+	if s.isTextInput() {
+		return renderSoftHints(width, chrome,
+			"enter", "done",
+			"esc", "undo",
+			"↑↓", "field",
+			"^s", "save",
+		)
+	}
+	if s.focusedTextRow() {
+		return renderSoftHints(width, chrome,
+			"enter", "edit",
+			"↑↓", "field",
+			"tab", "next",
+			"^s", "save",
 			"esc", "sections",
 		)
 	}

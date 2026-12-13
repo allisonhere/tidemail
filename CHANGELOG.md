@@ -8,6 +8,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- Settings: `j` and `k` no longer type into a text row such as **Ollama URL**.
+  A text row is highlighted until `Enter` opens it for typing; `Enter` keeps the
+  edit, `Esc` puts the old value back, and moving to another row keeps it. A
+  click still opens it at once. Reported by @andreas-bulling.
+  ([#225](https://github.com/allisonhere/tidemail/issues/225))
 - Deleting a filter now takes a second press of `d` on the same rule; any other
   key cancels.
 - Reply and reply all to a PGP-encrypted message start with **Encrypt** on, so
