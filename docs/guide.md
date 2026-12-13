@@ -1448,8 +1448,8 @@ Outlook provider — it does not authenticate against Microsoft's cloud. Use the
 - Password: your normal mailbox password
 
 On-premises Exchange still accepts basic auth over TLS — Microsoft only removed it
-from Exchange Online. TideMail speaks XOAUTH2 and PLAIN only, so it cannot connect
-to an on-prem server whose admin has disabled basic auth and requires NTLM or
+from Exchange Online. TideMail speaks XOAUTH2, PLAIN and (for SMTP) LOGIN only, so it
+cannot connect to an on-prem server whose admin has disabled basic auth and requires NTLM or
 Kerberos (GSSAPI).
 
 ## Configuration files

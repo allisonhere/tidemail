@@ -104,6 +104,10 @@ All notable changes to TideMail are documented in this file.
   folder names, so "Tutti i messaggi" and other localized "All Mail" folders were
   not found. It now uses the server's own `\Archive` or `\All` marking first.
   ([#218](https://github.com/allisonhere/tidemail/issues/218))
+- Sending works on servers that offer `AUTH LOGIN` and not `AUTH PLAIN`, such as
+  on-premises Exchange. It used to fail with "504 5.7.4 Unrecognized
+  authentication type". Reported by @andreas-bulling.
+  ([#223](https://github.com/allisonhere/tidemail/issues/223))
 
 ## v1.12.0
 

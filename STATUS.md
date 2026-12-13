@@ -125,7 +125,7 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   synced message's row, server flags, search entry, and attachments replace
   atomically, so a failure part-way cannot strand it without its attachments.
 - **SMTP send**: plain, STARTTLS, and direct TLS (port 465). Auth is app-password over
-  PLAIN, or XOAUTH2 for OAuth Gmail accounts. Reply/reply-all/forward threading headers; display
+  PLAIN (LOGIN when the server offers LOGIN and not PLAIN), or XOAUTH2 for OAuth Gmail accounts. Reply/reply-all/forward threading headers; display
   name preserved in `From:`. Delivered mail is appended to the account's discovered
   Sent folder for providers that do not file SMTP submissions themselves; Gmail is
   skipped to avoid duplicate copies.
@@ -346,7 +346,7 @@ Exchange Online mailboxes. `internal/auth` holds per-provider device-code +
 authorization-code (paste-back) flows over a shared access-token cache with
 refresh-token rotation (`internal/auth/oauth.go`), and the `IsAuthFailure` /
 `IsTokenRevoked` classifiers that drive the "press M to re-authenticate" hint.
-SASL support is XOAUTH2 and PLAIN only — no NTLM/GSSAPI, so an on-prem Exchange
+SASL support is XOAUTH2, PLAIN and SMTP LOGIN only — no NTLM/GSSAPI, so an on-prem Exchange
 server with basic auth disabled is out of reach (basic-auth on-prem works via the
 Custom provider).
 

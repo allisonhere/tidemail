@@ -203,9 +203,71 @@ func (a *xoauth2Auth) Next(fromServer []byte, more bool) ([]byte, error) {
 	return nil, nil
 }
 
+// passwordAuth authenticates with a password over PLAIN, or over LOGIN when
+// the server offers LOGIN and not PLAIN. Exchange and some older servers do
+// that, and answer AUTH PLAIN with "504 5.7.4 Unrecognized authentication type".
+type passwordAuth struct {
+	user, password, host string
+	loginStep            int
+	useLogin             bool
+}
+
+func (a *passwordAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	var plain, login bool
+	for _, mech := range server.Auth {
+		switch strings.ToUpper(mech) {
+		case "PLAIN":
+			plain = true
+		case "LOGIN":
+			login = true
+		}
+	}
+	if plain || !login {
+		a.useLogin = false
+		return smtp.PlainAuth("", a.user, a.password, a.host).Start(server)
+	}
+	// Same rules as net/smtp's PlainAuth: never send the password in the
+	// clear, and never to a host other than the one configured.
+	if !server.TLS && !isLocalhost(server.Name) {
+		return "", nil, errors.New("unencrypted connection")
+	}
+	if server.Name != a.host {
+		return "", nil, errors.New("wrong host name")
+	}
+	a.useLogin = true
+	a.loginStep = 0
+	return "LOGIN", nil, nil
+}
+
+func (a *passwordAuth) Next(fromServer []byte, more bool) ([]byte, error) {
+	if !a.useLogin {
+		if more {
+			return nil, errors.New("unexpected server challenge")
+		}
+		return nil, nil
+	}
+	if !more {
+		return nil, nil
+	}
+	// The server asks "Username:" and then "Password:". The prompt text
+	// varies between servers, so go by order.
+	a.loginStep++
+	switch a.loginStep {
+	case 1:
+		return []byte(a.user), nil
+	case 2:
+		return []byte(a.password), nil
+	}
+	return nil, fmt.Errorf("unexpected server challenge: %s", fromServer)
+}
+
+func isLocalhost(name string) bool {
+	return name == "localhost" || name == "127.0.0.1" || name == "::1"
+}
+
 // smtpAuth returns the smtp.Auth for the given config: XOAUTH2 for Gmail /
 // Outlook accounts with a refresh token, otherwise app password over PLAIN
-// (Gmail requires an app password + 2FA).
+// or LOGIN (Gmail requires an app password + 2FA).
 func smtpAuth(ctx context.Context, cfg config.AccountConfig, host string) (smtp.Auth, error) {
 	var tok string
 	var err error
@@ -219,7 +281,7 @@ func smtpAuth(ctx context.Context, cfg config.AccountConfig, host string) (smtp.
 		if err != nil {
 			return nil, err
 		}
-		return smtp.PlainAuth("", cfg.SMTPLoginUser(), pw, host), nil
+		return &passwordAuth{user: cfg.SMTPLoginUser(), password: pw, host: host}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("oauth2: %w", err)
