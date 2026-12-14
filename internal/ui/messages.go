@@ -156,7 +156,8 @@ func (m *Model) renderMessagesPane() string {
 					sender = waitingFor
 				}
 			}
-			if mixedAccounts {
+			// Search rows already carry "[account / folder]" in their title.
+			if mixedAccounts && !m.searchActive() {
 				fixed := lipgloss.Width(dot) + lipgloss.Width(star) + 4
 				if m.cfg.Display.ShowSender {
 					fixed += senderW + 1

@@ -90,3 +90,14 @@ func TestFolderLabelNarrowAndLong(t *testing.T) {
 		t.Fatalf("narrow pane kept the label at the subject's expense: %q", line)
 	}
 }
+
+// Search results already name each row's folder in the title
+// ("Subject [account / folder]"), so the folder label is not repeated there.
+func TestSearchResultsHaveNoFolderLabel(t *testing.T) {
+	m := folderLabelModel(t)
+	m.searchMode = true
+	m.searchQuery = "constraints"
+	if line := lineContaining(t, listPane(m), "Generic constraints"); strings.Contains(line, "golang  ") {
+		t.Fatalf("search row repeats the folder as a label: %q", line)
+	}
+}
