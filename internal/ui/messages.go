@@ -147,7 +147,7 @@ func (m *Model) renderMessagesPane() string {
 			}
 			// The attachment column rides on the star column, so every layout
 			// that measures the star keeps subjects aligned.
-			star += m.attachmentMarker(m.rowHasFileAttachment(msg2, thread))
+			star = withAttachmentMarker(star, m.attachmentMarker(m.rowHasFileAttachment(msg2, thread)))
 			var sender string
 			senderW := 0
 			if m.cfg.Display.ShowSender {

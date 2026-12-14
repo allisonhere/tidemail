@@ -36,8 +36,8 @@ All notable changes to TideMail are documented in this file.
 - Message rows mark messages that carry a file attachment: `@` next to the
   star, or a paperclip when you use a Nerd Font tag style. Embedded images and
   signature files don't count, so newsletters with a logo stay unmarked. The
-  column is always two cells wide, so subjects stay aligned. Suggested by
-  @cm4rs. ([#246](https://github.com/allisonhere/tidemail/issues/246))
+  marker takes one cell right after the star, so subjects stay aligned.
+  Suggested by @cm4rs. ([#246](https://github.com/allisonhere/tidemail/issues/246))
 - Unified Inbox, Needs You, Waiting on Them and Snoozed: a message that is not
   in an Inbox shows its folder's name, in a muted color, just before its date,
   so you can tell mail from a folder included in the Unified Inbox, such as

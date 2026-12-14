@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"unicode/utf8"
+
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 )
@@ -62,18 +64,26 @@ func (m *Model) rowHasFileAttachment(msg db.Message, thread messageThread) bool 
 	return m.messageHasFileAttachment(msg)
 }
 
-// attachmentMarker is the two-cell column after the star. The paperclip is a
+// attachmentMarker is the one-cell attachment column. The paperclip is a
 // Nerd Font glyph, so it is used only when the user already runs a Nerd Font
 // tag style; everyone else gets @, which every font has.
 func (m *Model) attachmentMarker(has bool) string {
 	switch {
 	case !has:
-		return "  "
+		return " "
 	case !m.styles.PlainUI && m.iconsEnabled() && m.nerdFontStyle():
-		return "\uf0c6 "
+		return "\uf0c6"
 	default:
-		return "@ "
+		return "@"
 	}
+}
+
+// withAttachmentMarker puts marker right after the star's own cell, ahead of
+// the star column's trailing cell (a space, or the conversation chevron), so
+// rows read "★@ Subject" and "★@▸Subject".
+func withAttachmentMarker(star, marker string) string {
+	_, size := utf8.DecodeRuneInString(star)
+	return star[:size] + marker + star[size:]
 }
 
 // nerdFontStyle reports whether the user picked a tag look that already

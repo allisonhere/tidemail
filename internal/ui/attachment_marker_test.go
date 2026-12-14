@@ -111,3 +111,19 @@ func TestAttachmentMarkerOnCollapsedThread(t *testing.T) {
 		t.Fatal("single message without an attachment shows a marker")
 	}
 }
+
+// The marker sits right after the star's cell, keeping the star column's
+// trailing cell (a space, or the conversation chevron) before the sender.
+func TestAttachmentMarkerSitsAfterStar(t *testing.T) {
+	for _, c := range []struct{ star, marker, want string }{
+		{"★ ", "@", "★@ "},
+		{"  ", "@", " @ "},
+		{"★▸", "@", "★@▸"},
+		{"* ", " ", "*  "},
+		{"★ ", "\uf0c6", "★\uf0c6 "},
+	} {
+		if got := withAttachmentMarker(c.star, c.marker); got != c.want {
+			t.Errorf("withAttachmentMarker(%q, %q) = %q, want %q", c.star, c.marker, got, c.want)
+		}
+	}
+}
