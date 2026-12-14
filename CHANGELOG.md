@@ -131,6 +131,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Reader: a URL too long for the reading pane wraps onto several lines, and
+  Ctrl+click on any piece now opens the whole address. It used to open only
+  the part on the first line, or nothing from the later lines; `o` on the
+  focus line had the same problem. Reported by @git-dimiz.
+  ([#243](https://github.com/allisonhere/tidemail/issues/243))
 - Contacts: in the new and edit contact form, `↑` and `Shift+Tab` now go to
   the previous field; `↑` used to move down like `↓`. `j` and `k` type as
   letters instead of moving between fields, so a name such as "Jakob" can be

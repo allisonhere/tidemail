@@ -458,8 +458,11 @@ that names a different site than the link goes to (for example "paypal.com" over
 link to another domain) is marked with `!`.
 
 Button-style links in HTML bodies, such as `[Confirm your email]`, are terminal
-hyperlinks (OSC 8), like URLs in plain-text bodies, so a terminal that supports
-them can open the destination with its own Ctrl+click. Newsletter calls to action
+hyperlinks (OSC 8), like URLs written out in plain-text and HTML bodies, so a
+terminal that supports them can open the destination with its own Ctrl+click. A
+URL too long for the reading pane wraps onto several lines, and every piece of
+it links to the whole address; with the focus line on any piece, `o` opens the
+whole address too. Newsletter calls to action
 count as buttons too: a text link that ends in an arrow, such as `[Read the story →]`,
 and a link that fills a coloured table cell, such as `[Read the full story →]`.
 Headline links and ordinary links inside sentences stay plain text. A button points at the same

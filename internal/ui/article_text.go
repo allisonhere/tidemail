@@ -420,9 +420,10 @@ func styleWithLinks(text string, base lipgloss.Style, th Theme, plainUI bool) st
 			b.WriteString(base.Render(text[last:span[0]]))
 		}
 		raw := text[span[0]:span[1]]
-		// The OSC 8 wrapper goes outside the SGR styling so the styled run stays
-		// a single unbroken span; both are zero-width to lipgloss.Width.
-		b.WriteString(osc8Link(cleanDetectedURL(raw), link.Render(raw), plainUI))
+		// The hyperlink itself is added by linkWrappedURLs once the whole
+		// block is laid out, so a URL wrapped over several lines links its
+		// full address from every piece.
+		b.WriteString(link.Render(raw))
 		last = span[1]
 	}
 	if last < len(text) {
