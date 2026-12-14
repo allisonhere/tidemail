@@ -155,9 +155,10 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   bars can be shown or removed; when removed, the focused title and shortcuts
   move to the status line and each pane gains a content row.
   Global search uses a dedicated row above message subjects. Rows mark messages
-  with a file attachment (`@`, or a Nerd Font paperclip). Threaded view, HTML
-  rendering with inline raster images (Kitty graphics on Ghostty/Kitty/Rio,
-  text placeholders elsewhere; remote images blocked until `i`), attachment
+  with a file attachment (`@`, or a Nerd Font paperclip). Read mail you have
+  answered shows `r`; sending a reply sets `\Answered` on the original.
+  Threaded view, HTML rendering with inline raster images (Kitty graphics on
+  Ghostty/Kitty/Rio, text placeholders elsewhere; remote images blocked until `i`), attachment
   saving, message source view with copy (`Ctrl+O`), open HTML in the browser
   (`Ctrl+B`), labelled actionable links that keep the selected entry visible,
   full-URL copying, labelled `mailto:` actions, contacts manager. HTML LINKS

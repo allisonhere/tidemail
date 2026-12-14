@@ -192,6 +192,11 @@ func (m Model) handleOutboxSent(msg MessageSentMsg) (tea.Model, tea.Cmd) {
 	// Delivered: fetch the Sent folder so the stored copy (the earliest
 	// reliable record of the message) can start a Waiting on Them wait.
 	syncSent := m.syncSentAfterSendCmd(sentFrom)
+	if msg.Answered > 0 {
+		// The replied-to message is now \Answered in the cache: redraw the
+		// list so its row shows it.
+		syncSent = tea.Batch(syncSent, m.reloadReadMessagesCmd())
+	}
 	if msg.SentCopyErr != nil {
 		// The message was delivered — only the Sent-folder copy failed, so this
 		// is not an error state.

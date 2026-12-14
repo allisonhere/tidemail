@@ -158,7 +158,7 @@ func newOutboxRuntime(database *db.DB, sessions *imapClient.SessionPool, id int6
 			cleanupFn = func() error { return cleanup().(DraftDeletedMsg).Err }
 		}
 		r := mailapp.Deliver(context.Background(), database, sessions, id, account, true, cleanupFn)
-		return MessageSentMsg{PendingID: uint64(id), Skipped: r.Skipped, Err: r.Err, CleanupErr: r.CleanupErr, SentCopyErr: r.SentCopyErr}
+		return MessageSentMsg{PendingID: uint64(id), Skipped: r.Skipped, Err: r.Err, CleanupErr: r.CleanupErr, SentCopyErr: r.SentCopyErr, Answered: r.Answered}
 	}}
 }
 func serverFilesSentMail(account config.AccountConfig) bool {

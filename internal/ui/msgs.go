@@ -238,6 +238,9 @@ type MessageSentMsg struct {
 	// SentCopyErr reports a failure to place a copy in the server's Sent
 	// folder. The message was still delivered — this never means a failed send.
 	SentCopyErr error
+	// Answered counts the cached copies of the replied-to message that were
+	// marked \Answered, so the list can show them as replied.
+	Answered int
 }
 
 // SendQueuedMsg is emitted by the compose overlay when the user hits send;

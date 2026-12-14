@@ -10,6 +10,7 @@ import (
 
 	"github.com/allisonhere/tidemail/internal/db"
 	imapClient "github.com/allisonhere/tidemail/internal/imap"
+	"github.com/allisonhere/tidemail/internal/mailtag"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -116,6 +117,11 @@ func (m *Model) renderMessagesPane() string {
 			}
 			cursor := i == m.messageCursor
 			dot := m.messageRowPrefix(threadUnread == 0)
+			if threadUnread == 0 && mailtag.Has(msg2.Flags, `\Answered`) {
+				// A read message you replied to: r where the read dot goes, as
+				// in mutt. Unread mail keeps its unread marker (#247).
+				dot = answeredRowPrefix
+			}
 			if m.messageRowSelected(msg2, thread) {
 				dot = "✓ "
 				// When selected but not the cursor, tint the row with the theme's
@@ -747,6 +753,10 @@ func (m *Model) messageRowPrefix(read bool) string {
 	}
 	return "⬤ "
 }
+
+// answeredRowPrefix marks a read message that has been replied to. It is a
+// letter, not an arrow: "↩" already means "needs a reply" in the tag column.
+const answeredRowPrefix = "r "
 
 // messageRowStar returns the fixed-width star column that precedes the sender.
 // It deliberately contains no ANSI styling: an inline reset would interrupt the

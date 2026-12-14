@@ -38,6 +38,13 @@ All notable changes to TideMail are documented in this file.
   signature files don't count, so newsletters with a logo stay unmarked. The
   marker takes one cell right after the star, so subjects stay aligned.
   Suggested by @cm4rs. ([#246](https://github.com/allisonhere/tidemail/issues/246))
+- Replied-to mail is marked: a read message you have answered shows `r` in
+  the read-status column, as in mutt. Sending a reply sets the IMAP
+  `\Answered` flag on the original once the reply is delivered, in every
+  folder it is in, and mail answered from other clients shows up after the
+  next sync. The letter is deliberate: `↩` already means "needs a reply" in
+  the tag column. Suggested by @cm4rs.
+  ([#247](https://github.com/allisonhere/tidemail/issues/247))
 - Unified Inbox, Needs You, Waiting on Them and Snoozed: a message that is not
   in an Inbox shows its folder's name, in a muted color, just before its date,
   so you can tell mail from a folder included in the Unified Inbox, such as
