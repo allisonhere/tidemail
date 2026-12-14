@@ -145,6 +145,9 @@ func (m *Model) renderMessagesPane() string {
 				// Use the existing spacer after the star, not a new status gutter.
 				star = strings.TrimSuffix(star, " ") + chevron
 			}
+			// The attachment column rides on the star column, so every layout
+			// that measures the star keeps subjects aligned.
+			star += m.attachmentMarker(m.rowHasFileAttachment(msg2, thread))
 			var sender string
 			senderW := 0
 			if m.cfg.Display.ShowSender {
@@ -382,6 +385,7 @@ func (m *Model) applyFilterPreservingCollapsed(collapsed bool) {
 		}
 	}
 	m.filteredMessages = filtered
+	m.refreshFileAttachments()
 	m.sortFilteredStarred()
 	m.rebuildMessageThreads()
 	if idx := m.indexOfMessageSelection(selectedID, collapsed); idx >= 0 {

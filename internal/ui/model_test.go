@@ -935,7 +935,7 @@ func TestMailboxReloadKeepsScrollPositionAfterDelete(t *testing.T) {
 func TestSearchResultsReplaceCurrentMailboxListAndRenderContext(t *testing.T) {
 	cfg := config.DefaultConfig()
 	m := NewModel(nil, cfg, "dev", false)
-	m.width = 102
+	m.width = 106 // room for the attachment column (#246)
 	m.height = 20
 	m.focused = paneMessages
 	m.accounts = []db.Account{{ID: 1, Name: "Personal"}, {ID: 2, Name: "Work"}}

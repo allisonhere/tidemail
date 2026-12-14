@@ -62,8 +62,11 @@ func TestConversationRowColumnsMatchOrdinaryMessages(t *testing.T) {
 						if expanded {
 							chevron = "▾"
 						}
-						if got := rowTextColumn(t, parent, chevron); got != senderColumn-1 {
-							t.Fatalf("chevron at %d, want existing spacer %d", got, senderColumn-1)
+						// The chevron takes the star's spacer, which the two-cell
+						// attachment column (#246) now separates from the sender.
+						spacer := senderColumn - 1 - lipgloss.Width(m.attachmentMarker(false))
+						if got := rowTextColumn(t, parent, chevron); got != spacer {
+							t.Fatalf("chevron at %d, want existing spacer %d", got, spacer)
 						}
 						if got := rowTextColumn(t, parent, "Subject4"); got != subjectColumn {
 							t.Fatalf("subject shifted: %d, want %d", got, subjectColumn)

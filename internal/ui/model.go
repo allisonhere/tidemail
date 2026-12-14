@@ -231,6 +231,10 @@ type Model struct {
 	// position (Unread first) or stays listed (Unread only) until the reader
 	// loses focus or shows another message. See releaseHeldRead.
 	heldReadID int64
+	// fileAttachments caches, per message ID, whether a message with
+	// HasAttachment set carries a real file and not only inline images or a
+	// signature. Filled by refreshFileAttachments; rows read it.
+	fileAttachments map[int64]bool
 
 	pendingDestructiveActions []pendingDestructiveAction
 	nextDestructiveActionID   uint64
