@@ -205,3 +205,59 @@ func DecodeFilename(name string) string {
 	}
 	return name
 }
+
+// signatureContentTypes are parts that sign or wrap a message rather than
+// travel with it, so they don't count as a file attachment on a message row.
+var signatureContentTypes = []string{
+	"application/pgp-signature",
+	"application/pkcs7-signature",
+	"application/x-pkcs7-signature",
+	"application/pgp-encrypted",
+}
+
+// FileAttachmentFlags reports, for each of ids, whether the message carries a
+// file attachment: a stored part that is neither inline (an embedded image)
+// nor a signature. Pass only messages whose HasAttachment is set. A message
+// with no stored parts reports true, trusting its has_attachment flag.
+func (db *DB) FileAttachmentFlags(ids []int64) (map[int64]bool, error) {
+	out := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	sigMarks := strings.TrimSuffix(strings.Repeat("?,", len(signatureContentTypes)), ",")
+	for start := 0; start < len(ids); start += annotationBatchSize {
+		batch := ids[start:min(start+annotationBatchSize, len(ids))]
+		args := make([]any, 0, len(signatureContentTypes)+len(batch))
+		for _, t := range signatureContentTypes {
+			args = append(args, t)
+		}
+		for _, id := range batch {
+			args = append(args, id)
+		}
+		idMarks := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
+		// The NOT IN list comes before the IN list in the SQL, so the
+		// signature types lead args.
+		rows, err := db.Query(`
+			SELECT message_id, MAX(inline = 0 AND lower(content_type) NOT IN (`+sigMarks+`))
+			FROM attachments WHERE message_id IN (`+idMarks+`)
+			GROUP BY message_id`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("file attachment flags: %w", err)
+		}
+		for rows.Next() {
+			var id int64
+			var file int
+			if err := rows.Scan(&id, &file); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("scan file attachment flag: %w", err)
+			}
+			out[id] = file != 0
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
