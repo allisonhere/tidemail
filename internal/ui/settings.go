@@ -3005,8 +3005,7 @@ func (b *settingsFormBuilder) addToggle(label string, on bool, field settingsFie
 func (b *settingsFormBuilder) addInput(label string, input textinput.Model, field settingsField) {
 	focused := b.s.focusedField == field
 	rowFieldW := max(1, b.contentW-b.labelW)
-	controlW := max(1, rowFieldW-4)
-	fieldW := min(controlW, b.s.inputWidth(field, controlW))
+	fieldW := b.s.textRowWidth(field, b.contentW)
 	control := renderInsetControl(renderTextInput(input, fieldW, focused, false, b.chrome), rowFieldW, 2, b.chrome)
 	b.markAnchor(field)
 	b.addLine(renderSoftRow(label, focused, control, b.contentW, b.labelW, b.chrome))
@@ -3018,7 +3017,7 @@ func (b *settingsFormBuilder) addInput(label string, input textinput.Model, fiel
 
 func (b *settingsFormBuilder) addBareInput(input textinput.Model, field settingsField) {
 	focused := b.s.focusedField == field
-	inputW := max(1, b.contentW-4)
+	inputW := b.s.textRowWidth(field, b.contentW)
 	b.markAnchor(field)
 	b.addLine(renderInsetControl(renderTextInput(input, inputW, focused, false, b.chrome), b.contentW, 2, b.chrome))
 	b.addBlank()
@@ -3217,6 +3216,46 @@ func (s Settings) aiConnectionStatusLabel() string {
 		return "ok"
 	default:
 		return "ready"
+	}
+}
+
+// textRowWidth is the rendered width of a text row's input in a section body
+// contentW wide. The API key and summary path rows span the body (see
+// addBareInput); the rest sit beside their label (see addInput).
+func (s Settings) textRowWidth(field settingsField, contentW int) int {
+	switch field {
+	case sfAPIKey, sfSavePath:
+		return max(1, contentW-4)
+	}
+	controlW := max(1, contentW-formLabelWidth(contentW)-4)
+	return min(controlW, s.inputWidth(field, controlW))
+}
+
+// SetWidth tells the text rows how wide they render in an overlay of the
+// given width. The bubbles input only scrolls its text window (keeping the
+// cursor visible) while handling edits, using its own Width, so the stored
+// inputs need it up front; the render-time copy alone cannot scroll.
+func (s *Settings) SetWidth(overlayWidth int) {
+	_, contentW := settingsSplitWidths(overlayWidth)
+	for _, row := range []struct {
+		field settingsField
+		in    *textinput.Model
+	}{
+		{sfBrowser, &s.browserInput}, {sfDownloadDir, &s.downloadDirInput},
+		{sfReadingWidth, &s.readingWidthInput}, {sfSendMaxAttempts, &s.sendMaxAttemptsInput},
+		{sfSendDelay, &s.sendDelayInput}, {sfFeedMaxBody, &s.feedMaxBodyInput},
+		{sfAPIKey, &s.openaiInput}, {sfAPIKey, &s.claudeInput}, {sfAPIKey, &s.geminiInput},
+		{sfOllamaURL, &s.ollamaURLInput}, {sfOllamaModel, &s.ollamaModelInput},
+		{sfCompatURL, &s.compatURLInput}, {sfCompatKey, &s.compatKeyInput}, {sfCompatModel, &s.compatModelInput},
+		{sfSavePath, &s.savePathInput},
+		{sfRetroBg, &s.retroBgInput}, {sfRetroFg, &s.retroFgInput}, {sfRetroAccent, &s.retroAccentInput},
+	} {
+		textW := textInputWidth(*row.in, s.textRowWidth(row.field, contentW))
+		if row.in.Width == textW {
+			continue
+		}
+		row.in.Width = textW
+		row.in.SetCursor(row.in.Position())
 	}
 }
 

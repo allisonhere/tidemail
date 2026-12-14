@@ -90,7 +90,7 @@ func (m Model) handleSettingsPluginPane(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) settingsPluginPaneSize() (int, int, managerChrome) {
-	width := min(m.width-4, settingsOverlayMaxW)
+	width := settingsOverlayContentWidth(m.width)
 	height := min(m.height-4, 36)
 	chrome := newManagerChrome(width, m.styles.Theme, m.styles.PlainUI)
 	_, rightW := settingsSplitWidths(width)

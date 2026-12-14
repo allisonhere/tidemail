@@ -131,6 +131,14 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Text fields in the account form, the identity editor and Settings now scroll
+  as you type past their right edge, so the cursor and the end of the text stay
+  in view. A long **Password cmd** used to run off the field and hide the
+  cursor. Reported by @deutschem1.
+  ([#240](https://github.com/allisonhere/tidemail/issues/240))
+- The account form no longer limits passwords to 256 characters. A longer
+  password set in `config.toml` was cut short when the account was edited and
+  saved.
 - Password commands that ask for a passphrase on the terminal, such as
   `openssl enc -d …` or `gpg --decrypt` with a terminal pinentry, no longer
   print their prompt over the TideMail screen and hang when you save or test

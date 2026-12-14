@@ -141,3 +141,22 @@ func TestPasswordCommandAccountsDoNotBlameTheKeychain(t *testing.T) {
 		t.Fatal("an account whose password comes from a command does not need the keychain")
 	}
 }
+
+// The form sets no length limit on passwords: IMAP and SMTP don't define
+// one, so a long password must load, save and take typing unchanged.
+func TestAccountFormKeepsLongPasswords(t *testing.T) {
+	long := strings.Repeat("p4ss-w0rd!", 100) // 1000 characters
+	am := NewAccountManager(nil)
+	am.mode = amEdit
+	am.populateFormFrom(config.AccountConfig{ID: "a", Provider: "Custom", User: "me@example.com", Password: long, SMTPPassword: long + "s"})
+	cfg := am.buildCfg()
+	if cfg.Password != long || cfg.SMTPPassword != long+"s" {
+		t.Fatalf("long passwords were cut: %d and %d characters", len(cfg.Password), len(cfg.SMTPPassword))
+	}
+
+	am.focusField(amFieldPass)
+	am, _, _ = am.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("!")}, DefaultKeys)
+	if got := am.passInput.Value(); got != long+"!" {
+		t.Fatalf("typing past 1000 characters: got %d characters", len(got))
+	}
+}

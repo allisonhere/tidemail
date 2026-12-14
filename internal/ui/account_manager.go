@@ -439,6 +439,11 @@ func NewAccountManager(database *db.DB) AccountManager {
 	am.smtpUserInput = newAMInput("same as email / login", false)
 	am.smtpPassInput = newAMInput("same as password", true)
 	am.passInput = newAMInput("password", true)
+	// IMAP and SMTP set no password length limit, so neither does the form:
+	// a cap here would also silently cut a longer password loaded from the
+	// config, and saving would write the cut copy back.
+	am.smtpPassInput.CharLimit = 0
+	am.passInput.CharLimit = 0
 	am.passCmdInput = newAMInput("optional, e.g. pass show mail/work", false)
 	am.passCmdInput.CharLimit = 1024
 	am.smtpPassCmdInput = newAMInput("optional, e.g. pass show mail/smtp", false)
@@ -2294,8 +2299,34 @@ func compactServer(host string, port int, tls bool, tlsLabel string) string {
 	return host
 }
 
+// accountFormFieldWidth is the width of the input column in the account form
+// and identity editor, for a manager of the given width.
+func accountFormFieldWidth(width int) int {
+	return max(12, width-20)
+}
+
+// SetWidth tells the single-line fields how wide they render. The bubbles
+// input only scrolls its text window (keeping the cursor visible) while
+// handling edits, using its own Width, so the stored inputs need it up front;
+// the render-time copy alone cannot scroll.
+func (am *AccountManager) SetWidth(width int) {
+	textW := max(1, accountFormFieldWidth(width)-1) // the cursor cell at the end of the text
+	for _, in := range []*textinput.Model{
+		&am.nameInput, &am.imapHostInput, &am.imapPortInput, &am.smtpHostInput, &am.smtpPortInput,
+		&am.userInput, &am.smtpUserInput, &am.smtpPassInput, &am.passInput,
+		&am.passCmdInput, &am.smtpPassCmdInput, &am.fromInput, &am.aliasesInput, &am.syncInput,
+		&am.sigHTMLInput, &am.idFromInput, &am.idSigHTMLInput,
+	} {
+		if in.Width == textW {
+			continue
+		}
+		in.Width = textW
+		in.SetCursor(in.Position())
+	}
+}
+
 func (am AccountManager) viewForm(width, height int, chrome managerChrome) string {
-	fieldW := max(12, width-20)
+	fieldW := accountFormFieldWidth(width)
 	labelW := max(10, width-fieldW-2)
 	rail := func(focused bool) string { return softRail(chrome, focused, chrome.baseBg) }
 	row := func(label string, ti textinput.Model, field amField) string {
@@ -2646,7 +2677,8 @@ func formInputRow(chrome managerChrome, labelW, fieldW int, label string, ti tex
 	} else {
 		_ = ti.Cursor.SetMode(cursor.CursorHide)
 	}
-	ti.Width = fieldW
+	// Match SetWidth: the cursor cell after the text must fit inside the field.
+	ti.Width = max(1, fieldW-1)
 	left := softRail(chrome, focused, chrome.baseBg) + lipgloss.NewStyle().Background(chrome.baseBg).Foreground(labelFg).Width(max(1, labelW-2)).Padding(0, 1).Render(label)
 	var fieldView string
 	if focused {

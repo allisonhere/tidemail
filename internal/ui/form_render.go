@@ -96,13 +96,21 @@ func inputViewWithCursor(input textinput.Model, focused bool) string {
 	return input.View()
 }
 
+// textInputWidth is the bubbles Width for input drawn by renderTextInput in a
+// field width cells wide.
+func textInputWidth(input textinput.Model, width int) int {
+	return max(1, width-1-lipgloss.Width(input.Prompt))
+}
+
 func renderTextInput(input textinput.Model, width int, focused, masked bool, chrome managerChrome) string {
 	if width <= 0 {
 		return ""
 	}
-	// View is Width cells plus one for the cursor when it sits at the end; leave
-	// that cell inside the field or truncateStyled clips the cursor.
-	input.Width = max(1, width-1)
+	// View is the prompt, then Width cells, plus one for the cursor when it
+	// sits at the end; leave room for both inside the field or truncateStyled
+	// clips the cursor. Owners that size their stored inputs (see
+	// Settings.SetWidth) use textInputWidth so both agree.
+	input.Width = textInputWidth(input, width)
 	bg := chrome.surfaceBg
 	if focused {
 		bg = chrome.fieldBg

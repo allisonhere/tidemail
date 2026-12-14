@@ -14,6 +14,12 @@ import (
 // picker values however much room the terminal had.
 const settingsOverlayMaxW = 96
 
+// settingsOverlayContentWidth is the content width of the Settings overlay on a
+// terminal of the given width.
+func settingsOverlayContentWidth(termWidth int) int {
+	return min(termWidth-4, settingsOverlayMaxW)
+}
+
 func (m Model) renderOverlay(base string) string {
 	if m.overlay == overlayContextMenu {
 		return m.renderContextMenu(base)
@@ -151,7 +157,7 @@ func (m Model) renderOverlay(base string) string {
 		box = m.renderThemePicker(winW, winH)
 
 	case overlayAccountManager:
-		winW := min(m.width-4, 74)
+		winW := accountManagerOverlayWidth(m.width)
 		winH := min(m.height-4, 40)
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
 		inner := m.accountManager.View(winW, winH, m.styles)
@@ -315,7 +321,7 @@ func (m Model) renderOverlay(base string) string {
 		box = renderSoftPanelBox(inner, winW, "tidemail", "help", chrome)
 
 	case overlaySettings:
-		winW := min(m.width-4, settingsOverlayMaxW)
+		winW := settingsOverlayContentWidth(m.width)
 		winH := min(m.height-4, 36)
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
 		var detail func(int, int) string

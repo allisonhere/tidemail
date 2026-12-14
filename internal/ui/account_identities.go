@@ -417,7 +417,7 @@ func (am AccountManager) viewIdentities(width, height int, chrome managerChrome)
 }
 
 func (am AccountManager) viewIdentityEdit(width, height int, chrome managerChrome) string {
-	fieldW := max(12, width-20)
+	fieldW := accountFormFieldWidth(width)
 	labelW := max(10, width-fieldW-2)
 	blank := lipgloss.NewStyle().Background(chrome.baseBg).Width(width).Render("")
 	rows := []string{blank}

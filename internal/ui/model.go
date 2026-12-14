@@ -3928,6 +3928,11 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 	prevThemeIdx := m.settings.themeIdx
 	prevLight, prevDark := m.settings.themeLight, m.settings.themeDark
 	prevMouseSupport := m.cfg.Display.MouseSupport
+	if m.width > 0 {
+		// Keep the stored inputs' width in step with the rendered rows so
+		// long values scroll with the cursor.
+		m.settings.SetWidth(settingsOverlayContentWidth(m.width))
+	}
 	newS, cmd, done := m.settings.Update(msg, m.keys)
 	m.settings = newS
 	// The Light and Dark theme rows only change what is shown while
@@ -4111,8 +4116,19 @@ func (m Model) handleSummaryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// accountManagerOverlayWidth is the content width of the account manager
+// overlay on a terminal of the given width.
+func accountManagerOverlayWidth(termWidth int) int {
+	return min(termWidth-4, 74)
+}
+
 func (m Model) handleAccountManager(msg tea.Msg) (tea.Model, tea.Cmd) {
 	am := m.accountManager
+	if m.width > 0 {
+		// Keep the stored inputs' width in step with the rendered form so
+		// long values scroll with the cursor.
+		am.SetWidth(accountManagerOverlayWidth(m.width))
+	}
 	newAM, cmd, exit := am.Update(msg, m.keys)
 	m.accountManager = newAM
 	if exit {
