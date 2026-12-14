@@ -18,10 +18,16 @@ import (
 type Result struct {
 	Err, CleanupErr, SentCopyErr error
 	Skipped                      bool
+	// Answered counts the cached copies of the replied-to message marked
+	// \Answered; AnsweredErr reports a failure to mark them (the reply is
+	// delivered either way).
+	Answered    int
+	AnsweredErr error
 }
 type Delivery struct {
-	Send   func(context.Context, config.AccountConfig, smtp.OutgoingMessage) error
-	Append func(*db.DB, *imapClient.SessionPool, config.AccountConfig, smtp.OutgoingMessage) error
+	Send     func(context.Context, config.AccountConfig, smtp.OutgoingMessage) error
+	Append   func(*db.DB, *imapClient.SessionPool, config.AccountConfig, smtp.OutgoingMessage) error
+	Answered func(*db.DB, *imapClient.SessionPool, config.AccountConfig, string) (int, error)
 }
 
 func Enqueue(database *db.DB, cfg config.Config, account config.AccountConfig, msg smtp.OutgoingMessage, draft db.Draft, dueAt time.Time) (int64, error) {
@@ -171,6 +177,13 @@ func (d Delivery) Deliver(ctx context.Context, database *db.DB, sessions *imapCl
 			appendSent = AppendToSentFolder
 		}
 		result.SentCopyErr = appendSent(database, sessions, account, msg)
+		if strings.TrimSpace(msg.InReplyTo) != "" {
+			markAnswered := d.Answered
+			if markAnswered == nil {
+				markAnswered = MarkOriginalAnswered
+			}
+			result.Answered, result.AnsweredErr = markAnswered(database, sessions, account, msg.InReplyTo)
+		}
 		if item.DraftID != 0 {
 			if cleanup != nil {
 				result.CleanupErr = cleanup()
@@ -222,4 +235,45 @@ func AppendToSentFolder(database *db.DB, sessions *imapClient.SessionPool, acfg 
 	return sessions.Do(ctx, acfg, func(client *imapClient.Client) error {
 		return client.AppendSent(ctx, sent.Name, raw, msg.Date)
 	})
+}
+
+// MarkOriginalAnswered sets \Answered on every cached copy of the message a
+// just-delivered reply answers, on the server first and then in the cache, so
+// the message list shows it as replied. It returns how many copies it marked.
+// Errors are for reporting only: the reply is delivered either way.
+func MarkOriginalAnswered(database *db.DB, sessions *imapClient.SessionPool, acfg config.AccountConfig, inReplyTo string) (int, error) {
+	if database == nil || sessions == nil || strings.TrimSpace(acfg.IMAPHost) == "" || strings.TrimSpace(inReplyTo) == "" {
+		return 0, nil
+	}
+	accountID, err := database.AccountIDByConfigID(acfg.ID)
+	if err != nil {
+		return 0, err
+	}
+	copies, err := database.MessageCopies(accountID, inReplyTo)
+	if err != nil || len(copies) == 0 {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	marked := 0
+	var errs []error
+	for _, c := range copies {
+		writeCtx := ctx
+		if validity, err := database.MailboxUIDValidity(c.MailboxID); err == nil && validity != 0 {
+			// Refuse the write if the folder was renumbered since the UID was cached.
+			writeCtx = imapClient.WithUIDValidity(ctx, c.MailboxName, validity)
+		}
+		if err := sessions.Do(writeCtx, acfg, func(client *imapClient.Client) error {
+			return client.MarkAnswered(writeCtx, c.MailboxName, c.UID)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("mark %s answered: %w", c.MailboxName, err))
+			continue
+		}
+		if err := database.AddMessageFlag(c.ID, `\Answered`); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		marked++
+	}
+	return marked, errors.Join(errs...)
 }

@@ -259,3 +259,55 @@ func TestSubmissionAllowsAttachmentUploadBeyondThirtySeconds(t *testing.T) {
 	}}
 	_ = d.Deliver(context.Background(), database, nil, id, a, false, nil)
 }
+
+// A delivered reply marks the message it answers (#247); a failed send and a
+// message that answers nothing (a new message or a forward) do not.
+func TestDeliveryMarksTheAnsweredMessage(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		inReplyTo string
+		sendErr   error
+		want      []string
+	}{
+		{"reply", "orig@example.com", nil, []string{"orig@example.com"}},
+		{"new message", "", nil, nil},
+		{"failed reply", "orig@example.com", errors.New("rejected"), nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			database, err := db.OpenPath(filepath.Join(t.TempDir(), "mail.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { database.Close() })
+			a := config.AccountConfig{ID: "sender", Name: "Sender", User: "sender@example.com", From: "sender@example.com"}
+			id, err := Enqueue(database, config.Config{}, a, smtp.OutgoingMessage{To: []string{"to@example.com"}, Subject: "Re: subject", Body: "body", InReplyTo: c.inReplyTo}, db.Draft{}, time.Now().Add(-time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			d := Delivery{
+				Send:   func(context.Context, config.AccountConfig, smtp.OutgoingMessage) error { return c.sendErr },
+				Append: func(*db.DB, *imapClient.SessionPool, config.AccountConfig, smtp.OutgoingMessage) error { return nil },
+				Answered: func(_ *db.DB, _ *imapClient.SessionPool, _ config.AccountConfig, inReplyTo string) (int, error) {
+					got = append(got, inReplyTo)
+					return 1, nil
+				},
+			}
+			r := d.Deliver(context.Background(), database, nil, id, a, false, nil)
+			if len(got) != len(c.want) || (len(got) == 1 && got[0] != c.want[0]) {
+				t.Fatalf("marked %q, want %q", got, c.want)
+			}
+			if wantMarked := len(c.want); r.Answered != wantMarked {
+				t.Fatalf("Result.Answered = %d, want %d", r.Answered, wantMarked)
+			}
+		})
+	}
+}
+
+// Without a server session nothing is marked and nothing fails.
+func TestMarkOriginalAnsweredWithoutServer(t *testing.T) {
+	database, a, _ := fixture(t)
+	if n, err := MarkOriginalAnswered(database, nil, a, "orig@example.com"); n != 0 || err != nil {
+		t.Fatalf("got %d, %v", n, err)
+	}
+}
