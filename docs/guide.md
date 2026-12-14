@@ -234,10 +234,11 @@ tag ends). Images embedded in the message body and signature files don't
 count. A collapsed conversation shows the mark when any of its messages has an
 attachment.
 
-A read message you have replied to shows `r` where read mail shows its dot.
+A read message you have replied to shows `↪` where read mail shows its dot
+(`r` when icons are off).
 When a reply is sent, TideMail marks the original as answered on the server,
 in every folder it is in, so other mail clients see it too, and messages you
-answered from another client show `r` here after the next sync. An unread
+answered from another client show it here after the next sync. An unread
 message keeps its unread marker even if it has been answered.
 
 In the message list, press `Space` to select several messages. You can then

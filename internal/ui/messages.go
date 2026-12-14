@@ -118,9 +118,9 @@ func (m *Model) renderMessagesPane() string {
 			cursor := i == m.messageCursor
 			dot := m.messageRowPrefix(threadUnread == 0)
 			if threadUnread == 0 && mailtag.Has(msg2.Flags, `\Answered`) {
-				// A read message you replied to: r where the read dot goes, as
-				// in mutt. Unread mail keeps its unread marker (#247).
-				dot = answeredRowPrefix
+				// A read message you replied to takes the read dot's place.
+				// Unread mail keeps its unread marker (#247).
+				dot = m.answeredRowPrefix()
 			}
 			if m.messageRowSelected(msg2, thread) {
 				dot = "✓ "
@@ -754,9 +754,15 @@ func (m *Model) messageRowPrefix(read bool) string {
 	return "⬤ "
 }
 
-// answeredRowPrefix marks a read message that has been replied to. It is a
-// letter, not an arrow: "↩" already means "needs a reply" in the tag column.
-const answeredRowPrefix = "r "
+// answeredRowPrefix marks a read message that has been replied to: ↪ with
+// icons on, pointing away from the "↩" that means "needs a reply" in the tag
+// column, and r (as in mutt) with icons off or in the Plain UI.
+func (m *Model) answeredRowPrefix() string {
+	if m.styles.PlainUI || !m.iconsEnabled() {
+		return "r "
+	}
+	return "↪ "
+}
 
 // messageRowStar returns the fixed-width star column that precedes the sender.
 // It deliberately contains no ANSI styling: an inline reset would interrupt the

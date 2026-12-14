@@ -156,7 +156,7 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   move to the status line and each pane gains a content row.
   Global search uses a dedicated row above message subjects. Rows mark messages
   with a file attachment (`@`, or a Nerd Font paperclip). Read mail you have
-  answered shows `r`; sending a reply sets `\Answered` on the original.
+  answered shows `↪` (`r` without icons); sending a reply sets `\Answered` on the original.
   Threaded view, HTML rendering with inline raster images (Kitty graphics on
   Ghostty/Kitty/Rio, text placeholders elsewhere; remote images blocked until `i`), attachment
   saving, message source view with copy (`Ctrl+O`), open HTML in the browser

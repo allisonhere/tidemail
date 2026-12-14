@@ -68,23 +68,25 @@ func statusCell(t *testing.T, m Model, subject string) string {
 	return string(line[start : start+2])
 }
 
-// A read message you have replied to shows r where read mail shows its dot;
+// A read message you have replied to shows ↪ (r without icons) where read
+// mail shows its dot;
 // unread mail keeps the unread marker, which matters more (#247).
 func TestAnsweredMarkerInStatusColumn(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		mutate func(*config.Config)
 		read   string
+		marker string
 	}{
-		{"icons", func(*config.Config) {}, "· "},
-		{"no icons", func(c *config.Config) { c.Display.Icons = false }, "  "},
+		{"icons", func(*config.Config) {}, "· ", "↪ "},
+		{"no icons", func(c *config.Config) { c.Display.Icons = false }, "  ", "r "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := config.DefaultConfig()
 			c.mutate(&cfg)
 			m := answeredModel(t, cfg)
-			if got := statusCell(t, m, "Replied already"); got != "r " {
-				t.Fatalf("answered row status = %q, want %q", got, "r ")
+			if got := statusCell(t, m, "Replied already"); got != c.marker {
+				t.Fatalf("answered row status = %q, want %q", got, c.marker)
 			}
 			if got := statusCell(t, m, "Just read"); got != c.read {
 				t.Fatalf("read row status = %q, want %q", got, c.read)
@@ -128,8 +130,8 @@ func TestSentReplyReloadsListToShowAnswered(t *testing.T) {
 		t.Fatal("sending a reply that marked its original did not reload the list")
 	}
 	updated, _ := m.Update(*loaded)
-	if got := statusCell(t, updated.(Model), "Just read"); got != "r " {
-		t.Fatalf("replied-to row status = %q, want %q", got, "r ")
+	if got := statusCell(t, updated.(Model), "Just read"); got != "↪ " {
+		t.Fatalf("replied-to row status = %q, want %q", got, "↪ ")
 	}
 }
 
