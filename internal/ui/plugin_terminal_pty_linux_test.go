@@ -90,6 +90,9 @@ type execHarness struct {
 
 func (h execHarness) Init() tea.Cmd { return h.cmd }
 func (h execHarness) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if r, ok := msg.(terminalReturnedMsg); ok {
+		msg = r.msg // the model's wrapper for results of a terminal handoff
+	}
 	if c, ok := msg.(pluginTerminalClosedMsg); ok {
 		h.closed <- c
 		return h, tea.Quit

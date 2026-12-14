@@ -702,6 +702,9 @@ func (m Model) Init() tea.Cmd {
 // ── Update ───────────────────────────────────────────────────────────────────
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if returned, ok := msg.(terminalReturnedMsg); ok {
+		return m.handleTerminalReturned(returned)
+	}
 	if closed, ok := msg.(advancedCRMClosedMsg); ok {
 		if closed.err != nil {
 			m.setStatus(closed.err.Error(), true)

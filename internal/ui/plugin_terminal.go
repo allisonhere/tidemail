@@ -66,9 +66,9 @@ func (m Model) runPluginTerminal(pluginID, approved string) (tea.Model, tea.Cmd)
 		m.setStatus(m.displayPluginError(err), true)
 		return m, m.clearStatusCmd()
 	}
-	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+	return m, tea.ExecProcess(cmd, afterTerminalHandoff(func(err error) tea.Msg {
 		return pluginTerminalClosedMsg{PluginID: pluginID, Err: err}
-	})
+	}))
 }
 
 // handlePluginTerminalClosed reports how the program ended and puts TideMail's
