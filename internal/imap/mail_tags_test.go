@@ -147,3 +147,34 @@ func TestMailTagRejectedOrUnconfirmedWrites(t *testing.T) {
 		})
 	}
 }
+
+// MarkAnswered sets \Answered on the server (#247) without touching the other
+// flags, and refuses a write after UIDVALIDITY changed.
+func TestMarkAnswered(t *testing.T) {
+	port, cleanup := startTestServer(t)
+	defer cleanup()
+	uid := appendTestMessage(t, port, "INBOX", true)
+	ctx := context.Background()
+	client := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: port, User: "testuser", Password: "testpass"})
+	if err := client.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, validity, err := client.ServerState(ctx, "INBOX")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.MarkAnswered(WithUIDValidity(ctx, "INBOX", validity+1), "INBOX", uid); err == nil {
+		t.Fatal("accepted stale UIDVALIDITY")
+	}
+	if err := client.MarkAnswered(WithUIDValidity(ctx, "INBOX", validity), "INBOX", uid); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := client.ServerState(ctx, "INBOX")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mailtag.Has(state[0].Flags, `\Answered`) || !mailtag.Has(state[0].Flags, `\Seen`) {
+		t.Fatalf("flags = %q, want \\Answered added and \\Seen kept", state[0].Flags)
+	}
+}

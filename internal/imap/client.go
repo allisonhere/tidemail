@@ -533,6 +533,24 @@ func (c *Client) MarkFlagged(ctx context.Context, mailboxName string, uid uint32
 	return c.conn.Store(imap.UIDSetNum(imap.UID(uid)), flags, nil).Close()
 }
 
+// MarkAnswered adds \Answered to a message, as mail clients do when a reply
+// to it is sent. Pass the cached UIDVALIDITY with WithUIDValidity so a
+// renumbered folder is refused rather than flagging the wrong message.
+func (c *Client) MarkAnswered(ctx context.Context, mailboxName string, uid uint32) error {
+	if err := validateUIDs([]uint32{uid}); err != nil {
+		return err
+	}
+	if c.conn == nil {
+		return fmt.Errorf("not connected")
+	}
+	defer c.applyDeadline(ctx)()
+	if err := c.selectForUIDWrite(ctx, mailboxName); err != nil {
+		return err
+	}
+	flags := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagAnswered}}
+	return c.conn.Store(imap.UIDSetNum(imap.UID(uid)), flags, nil).Close()
+}
+
 func (c *Client) markDeletedAndExpunge(uidSet imap.UIDSet) error {
 	flags := &imap.StoreFlags{
 		Op:     imap.StoreFlagsAdd,
