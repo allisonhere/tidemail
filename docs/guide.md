@@ -228,6 +228,12 @@ have to press `s`.
 Use the three panes to choose an account or folder, select a message, and read
 its contents. Press `Tab` or `Shift+Tab` to move between panes.
 
+A message with a file attachment shows `@` next to its star in the message
+list (a paperclip when you use a Nerd Font tag style, **Tag icons** or round
+tag ends). Images embedded in the message body and signature files don't
+count. A collapsed conversation shows the mark when any of its messages has an
+attachment.
+
 In the message list, press `Space` to select several messages. You can then
 archive them with `a`, delete them with `d`, move them with `m`, or mark them as
 read. Press `A` to select every message in the current view.
@@ -638,7 +644,8 @@ deleting, and moving messages still work. In the left pane:
   message that is not in an Inbox shows its folder's name (its last part, such
   as `golang` for `Lists/golang`) before its date; Inbox messages, and your sent
   mail in Waiting on Them, have no label. Waiting on Them and Snoozed gather
-  mail from every folder, so their rows can name any folder.
+  mail from every folder, so their rows can name any folder. Search results
+  already show `[account / folder]` after the subject, so they have no label.
   Push accounts (`sync_minutes = 0`) watch only the
   Inbox, so an account with an included folder also checks for new mail every
   5 minutes. This is useful on WEB.DE, GMX and Mail.com, which put mail from

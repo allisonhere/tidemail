@@ -154,7 +154,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 - **Three-pane UI**: accounts sidebar, message list, message content. Pane header
   bars can be shown or removed; when removed, the focused title and shortcuts
   move to the status line and each pane gains a content row.
-  Global search uses a dedicated row above message subjects. Threaded view, HTML
+  Global search uses a dedicated row above message subjects. Rows mark messages
+  with a file attachment (`@`, or a Nerd Font paperclip). Threaded view, HTML
   rendering with inline raster images (Kitty graphics on Ghostty/Kitty/Rio,
   text placeholders elsewhere; remote images blocked until `i`), attachment
   saving, message source view with copy (`Ctrl+O`), open HTML in the browser
