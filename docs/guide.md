@@ -635,8 +635,10 @@ deleting, and moving messages still work. In the left pane:
   nothing changes on the server. Included folders are marked `(in Unified)` in
   the sidebar, and "Remove from Unified Inbox" takes one out again. The Inbox
   itself is always included. In the Unified Inbox and the other mixed views, a
-  message from an included folder shows the folder's name (its last part, such
-  as `golang` for `Lists/golang`) before its date; Inbox messages have no label.
+  message that is not in an Inbox shows its folder's name (its last part, such
+  as `golang` for `Lists/golang`) before its date; Inbox messages, and your sent
+  mail in Waiting on Them, have no label. Waiting on Them and Snoozed gather
+  mail from every folder, so their rows can name any folder.
   Push accounts (`sync_minutes = 0`) watch only the
   Inbox, so an account with an included folder also checks for new mail every
   5 minutes. This is useful on WEB.DE, GMX and Mail.com, which put mail from
