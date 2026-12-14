@@ -156,6 +156,13 @@ func (m *Model) renderMessagesPane() string {
 					sender = waitingFor
 				}
 			}
+			if mixedAccounts {
+				fixed := lipgloss.Width(dot) + lipgloss.Width(star) + 4
+				if m.cfg.Display.ShowSender {
+					fixed += senderW + 1
+				}
+				age = m.withFolderLabel(m.mixedViewFolderLabel(msg2), age, style, w, fixed)
+			}
 			rows = append(rows, m.renderMessageRow(style, dot, star, sender, m.cfg.Display.ShowSender, senderW, subject, tags, age, w, tree))
 		}
 

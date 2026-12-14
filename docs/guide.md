@@ -631,7 +631,10 @@ deleting, and moving messages still work. In the left pane:
   background sync, as if it were an inbox. The setting is local to TideMail;
   nothing changes on the server. Included folders are marked `(in Unified)` in
   the sidebar, and "Remove from Unified Inbox" takes one out again. The Inbox
-  itself is always included. Push accounts (`sync_minutes = 0`) watch only the
+  itself is always included. In the Unified Inbox and the other mixed views, a
+  message from an included folder shows the folder's name (its last part, such
+  as `golang` for `Lists/golang`) before its date; Inbox messages have no label.
+  Push accounts (`sync_minutes = 0`) watch only the
   Inbox, so an account with an included folder also checks for new mail every
   5 minutes. This is useful on WEB.DE, GMX and Mail.com, which put mail from
   senders not in your address book into a separate `Unbekannt` folder.
@@ -2253,7 +2256,8 @@ selection while it's enabled.
   header, and the border) when that mailbox is selected directly, and tints
   each of its messages in mixed views — Unified Inbox, Needs You, Waiting on
   Them, and Snoozed — so you can still tell accounts apart at a glance when
-  browsing across all of them.
+  browsing across all of them. (The folder a message comes from is shown on
+  its row when it is not the Inbox; see "Include in Unified Inbox".)
 - Updates: check, install, restart, or copy a manual install command. On a
   packaged install, the package manager owns updates, so this page names the
   package manager and shows its update command instead.

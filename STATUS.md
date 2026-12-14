@@ -144,7 +144,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 - **Folder management**: nested folder tree with collapse; create, rename, and delete real IMAP
   folders from the sidebar (`n`/`r`/`d`, subtree-aware, system folders protected); local hide,
   reorder, Unified Inbox inclusion and walk in/out of parents (`H`, `Shift+J`/`K`, `>`/`<`,
-  palette/right-click "Include in Unified Inbox") stored in `mailbox_prefs`.
+  palette/right-click "Include in Unified Inbox") stored in `mailbox_prefs`. Mixed views
+  label each row from an included folder with that folder's short name.
   Empty Trash/Junk (right-click or palette) counts the folder on the server with
   `UID SEARCH ALL` and, after confirmation (twice from 1,000), deletes exactly those UIDs
   with `STORE \Deleted` + `UID EXPUNGE` in batches, under the counted UIDVALIDITY.

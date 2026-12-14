@@ -33,6 +33,13 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Unified Inbox, Needs You, Waiting on Them and Snoozed: a message from a folder
+  included in the Unified Inbox shows the folder's name, in a muted color, just
+  before its date, so you can tell `Lists/golang` mail from Inbox mail. Inbox
+  rows have no label, nor do your sent messages in Waiting on Them, so with no
+  folders included the list looks as before. On a narrow pane the label is
+  left out rather than the subject. Suggested by @cm4rs.
+  ([#245](https://github.com/allisonhere/tidemail/issues/245))
 - **OpenAI-compatible** AI provider: point TideMail at any server with the
   OpenAI API, such as OpenRouter, 9Router, LiteLLM, vLLM or a company gateway.
   **Preset** fills in known addresses. The API key is optional and kept in the
