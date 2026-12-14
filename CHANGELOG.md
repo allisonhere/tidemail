@@ -131,6 +131,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Mouse support now keeps working after TideMail hands the terminal to another
+  program: a password command that asks for a passphrase when you save or
+  test an account, a plugin's terminal program, or the advanced contacts app.
+  Clicks and the wheel used to stop until mouse support was turned off and on
+  again in Settings. Reported by @deutschem1.
+  ([#244](https://github.com/allisonhere/tidemail/issues/244))
 - Password commands that ask for a passphrase on the terminal, such as
   `openssl enc -d …` or `gpg --decrypt` with a terminal pinentry, no longer
   print their prompt over the TideMail screen and hang when you save or test

@@ -439,7 +439,7 @@ func (m Model) openTideContactsAdvanced(useDemo bool) tea.Cmd {
 		args = append(args, "--demo")
 	}
 	cmd := advancedCRMCommand(path, args)
-	return tea.ExecProcess(cmd, func(err error) tea.Msg { return advancedCRMClosedMsg{err} })
+	return tea.ExecProcess(cmd, afterTerminalHandoff(func(err error) tea.Msg { return advancedCRMClosedMsg{err} }))
 }
 
 // TideMail's renderer uses SerializedStdout, an io.Writer wrapper. Letting

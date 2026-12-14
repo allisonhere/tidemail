@@ -2792,7 +2792,7 @@ func withFormPasswordCommands(acfg config.AccountConfig, connect func(error) tea
 			return connect(nil)
 		}
 		// Bubble Tea calls connect back off the event loop, so it may block.
-		return tea.Exec(formPasswordCommands{acfg: acfg}, connect)()
+		return tea.Exec(formPasswordCommands{acfg: acfg}, afterTerminalHandoff(connect))()
 	}
 }
 
