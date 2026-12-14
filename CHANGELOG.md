@@ -139,6 +139,17 @@ All notable changes to TideMail are documented in this file.
 - The account form no longer limits passwords to 256 characters. A longer
   password set in `config.toml` was cut short when the account was edited and
   saved.
+- Reader: a URL too long for the reading pane wraps onto several lines, and
+  Ctrl+click on any piece now opens the whole address. It used to open only
+  the part on the first line, or nothing from the later lines; `o` on the
+  focus line had the same problem. Reported by @git-dimiz.
+  ([#243](https://github.com/allisonhere/tidemail/issues/243))
+- Contacts: in the new and edit contact form, `↑` and `Shift+Tab` now go to
+  the previous field; `↑` used to move down like `↓`. `j` and `k` type as
+  letters instead of moving between fields, so a name such as "Jakob" can be
+  entered. Reported by @deutschem1.
+  ([#241](https://github.com/allisonhere/tidemail/issues/241),
+  [#242](https://github.com/allisonhere/tidemail/issues/242))
 - Password commands that ask for a passphrase on the terminal, such as
   `openssl enc -d …` or `gpg --decrypt` with a terminal pinentry, no longer
   print their prompt over the TideMail screen and hang when you save or test

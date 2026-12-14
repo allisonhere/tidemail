@@ -303,18 +303,37 @@ func (m Model) focusedLineLink() (string, bool) {
 	}
 	// Visible text wins elsewhere: what the reader sees is what they meant to open.
 	if links := extractActionableLinks(m.contentLines[m.contentFocusLine], ""); len(links) > 0 {
+		// Unless that text is the first piece of a URL wrapped onto the next
+		// line: then the line's hyperlink (see linkWrappedURLs) holds the
+		// whole address.
+		if target := m.focusedLineHyperlink(); target != "" && urlRunsToLineEnd(m.contentLines[m.contentFocusLine]) {
+			return target, true
+		}
 		return links[0], true
 	}
 	// Otherwise fall back to a hyperlink the terminal can see but ansi.Strip
 	// removed. Reddit digest titles and their [Read post] action carry their
 	// URL only there. Checked separately because a caller may have set
 	// contentLines without the parallel slice.
-	if m.contentFocusLine < len(m.contentLineLinks) {
-		if link := cleanDetectedURL(m.contentLineLinks[m.contentFocusLine]); link != "" {
-			return link, true
-		}
+	if link := m.focusedLineHyperlink(); link != "" {
+		return link, true
 	}
 	return "", false
+}
+
+// focusedLineHyperlink is the OSC 8 target on the focus line, if any.
+func (m Model) focusedLineHyperlink() string {
+	if m.contentFocusLine < len(m.contentLineLinks) {
+		return cleanDetectedURL(m.contentLineLinks[m.contentFocusLine])
+	}
+	return ""
+}
+
+// urlRunsToLineEnd reports whether line's only URL is its last text, as when
+// wrapping cut it off.
+func urlRunsToLineEnd(line string) bool {
+	matches := urlRe.FindAllStringIndex(line, -1)
+	return len(matches) == 1 && matches[0][1] == len(strings.TrimRight(line, " "))
 }
 
 // viewportContentKey builds the cache key for the reading pane. It covers the

@@ -41,7 +41,11 @@ func formatArticleBody(content string, width int, th Theme, plainUI bool) string
 	if len(out) == 0 {
 		return ""
 	}
-	return strings.Join(out, "\n\n")
+	body := strings.Join(out, "\n\n")
+	if !plainUI {
+		body = linkWrappedURLs(body, detectBodyURLs(content))
+	}
+	return body
 }
 
 func formatSummaryBody(content string, width int, plainUI bool) string {
@@ -550,6 +554,11 @@ func renderHTMLBodyWithImages(html string, width int, th Theme, plainUI, filterL
 		rendered = ansi.Hardwrap(rendered, width, false)
 	}
 	rendered = hyperlinkButtonLabels(rendered, buttons, plainUI || filterLinks)
+	if !plainUI && !filterLinks {
+		// glamour wraps long URLs at hyphens and slashes; link every piece to
+		// the whole address.
+		rendered = linkWrappedURLs(rendered, detectBodyURLs(unescapeMarkdown(markdown)))
+	}
 	if len(images) > 0 {
 		return rendered, images
 	}
