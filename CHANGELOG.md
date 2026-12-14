@@ -131,6 +131,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Contacts: in the new and edit contact form, `↑` and `Shift+Tab` now go to
+  the previous field; `↑` used to move down like `↓`. `j` and `k` type as
+  letters instead of moving between fields, so a name such as "Jakob" can be
+  entered. Reported by @deutschem1.
+  ([#241](https://github.com/allisonhere/tidemail/issues/241),
+  [#242](https://github.com/allisonhere/tidemail/issues/242))
 - Password commands that ask for a passphrase on the terminal, such as
   `openssl enc -d …` or `gpg --decrypt` with a terminal pinentry, no longer
   print their prompt over the TideMail screen and hang when you save or test

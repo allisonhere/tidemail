@@ -344,8 +344,15 @@ func (cm ContactManager) updateForm(msg tea.Msg, keys KeyMap) (ContactManager, t
 		cm.mode = cmList
 		cm.statusMsg = ""
 		return cm, nil, false
-	case keyMatches(km, keys.Tab), keyMatches(km, keys.Up), keyMatches(km, keys.Down):
-		cm.setFormFocus((cm.formFocus + 1) % len(cm.contactFormInputs()))
+	// Every row is a text field, so only the arrow keys move between rows: j
+	// and k (also bound to down and up) are letters here.
+	case keyMatches(km, keys.Tab), km.Type == tea.KeyDown:
+		n := len(cm.contactFormInputs())
+		cm.setFormFocus((cm.formFocus + 1) % n)
+		return cm, nil, false
+	case km.Type == tea.KeyShiftTab, km.Type == tea.KeyUp:
+		n := len(cm.contactFormInputs())
+		cm.setFormFocus((cm.formFocus + n - 1) % n)
 		return cm, nil, false
 	case keyMatches(km, keys.Enter):
 		return cm.submitForm(), nil, false
@@ -818,7 +825,7 @@ func (cm ContactManager) viewForm(width, height int, chrome managerChrome) strin
 	if status := cm.statusLine(width, chrome); status != "" {
 		parts = append(parts, status)
 	}
-	parts = append(parts, renderSoftHints(width, chrome, "enter", "save", "tab", "next field", "esc", "cancel"))
+	parts = append(parts, renderSoftHints(width, chrome, "enter", "save", "tab/↓ ↑", "next/previous field", "esc", "cancel"))
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)
 }
 

@@ -440,3 +440,40 @@ func TestImportSummaryWording(t *testing.T) {
 		t.Fatalf("folder summary: %q", msg)
 	}
 }
+
+// In the contact form, down and tab go to the next field and up and
+// shift+tab to the previous one; up used to move down too (#241).
+func TestContactManagerFormUpMovesToPreviousField(t *testing.T) {
+	cm := NewContactManager(newContactTestDB(t))
+	cm.beginAdd()
+	cm.setFormFocus(2)
+
+	for _, c := range []struct {
+		key  tea.KeyMsg
+		want int
+	}{
+		{tea.KeyMsg{Type: tea.KeyUp}, 1},
+		{tea.KeyMsg{Type: tea.KeyShiftTab}, 0},
+		{tea.KeyMsg{Type: tea.KeyUp}, 5}, // wraps to the last field, as down wraps to the first
+		{tea.KeyMsg{Type: tea.KeyDown}, 0},
+		{tea.KeyMsg{Type: tea.KeyTab}, 1},
+	} {
+		cm, _, _ = cm.Update(c.key, DefaultKeys)
+		if cm.formFocus != c.want {
+			t.Fatalf("after %s focus = %d, want %d", c.key, cm.formFocus, c.want)
+		}
+	}
+}
+
+// j and k are letters in a text field, not navigation: "Jakob" must type.
+func TestContactManagerFormTypesJAndK(t *testing.T) {
+	cm := NewContactManager(newContactTestDB(t))
+	cm.beginAdd()
+	cm.setFormFocus(0)
+	for _, r := range "Jakob jk" {
+		cm, _, _ = cm.Update(rune1(r), DefaultKeys)
+	}
+	if cm.formFocus != 0 || cm.nameInput.Value() != "Jakob jk" {
+		t.Fatalf("focus = %d, name = %q; want 0, %q", cm.formFocus, cm.nameInput.Value(), "Jakob jk")
+	}
+}
