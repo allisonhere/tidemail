@@ -152,6 +152,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Delete, archive and move now work while a message's read/unread change is
+  still being saved. Pressing `d` soon after opening a message used to do
+  nothing, with no explanation, until the mail server answered, and deleting a
+  conversation left that message behind. While a whole folder is being marked
+  read these keys still wait, but now say so.
 - Security: TideMail is now built with Go 1.26.12. The Go version used before
   had known vulnerabilities in code TideMail relies on, including secure
   connections to mail servers and reading message headers. Reported and fixed
