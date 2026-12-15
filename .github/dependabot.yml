@@ -1,12 +1,25 @@
 version: 2
 
+# Updates are grouped so each ecosystem opens one PR a week. go-imap is kept
+# out of the group: it is a beta release that all mail access depends on, so
+# each update gets its own PR and testing.
 updates:
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      go-modules:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "github.com/emersion/go-imap*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
