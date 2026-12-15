@@ -5,7 +5,7 @@ go 1.26.12
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/JohannesKaufmann/html-to-markdown v1.6.0
-	github.com/PuerkitoBio/goquery v1.9.2
+	github.com/PuerkitoBio/goquery v1.14.0
 	github.com/allisonhere/tidespell v0.4.0
 	github.com/allisonhere/tideui v0.3.2-0.20261028152459-84bd8dfa3832
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1
@@ -35,7 +35,7 @@ require (
 require (
 	github.com/alecthomas/chroma/v2 v2.20.0 // indirect
 	github.com/allisonhere/ripple v0.5.1-0.20261105022651-9b597652c893
-	github.com/andybalholm/cascadia v1.3.2 // indirect
+	github.com/andybalholm/cascadia v1.3.5 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.1
