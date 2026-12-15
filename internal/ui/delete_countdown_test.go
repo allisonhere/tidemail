@@ -83,13 +83,6 @@ func TestDeletePrototypeResultsAndStaleReload(t *testing.T) {
 func TestDeletePrototypeConflictingLocks(t *testing.T) {
 	f := newUndoTestFixture(t, 3)
 	m := f.model
-	m.pendingReads = map[int64]pendingRead{f.messages[0].ID: {Token: 1}}
-	m.scheduleDelete(f.messages[:1])
-	m.scheduleArchive(f.messages[:1])
-	m.scheduleMove(f.messages[:1], f.target)
-	if len(m.pendingDestructiveActions) != 0 {
-		t.Fatal("read pending allowed destructive action")
-	}
 	m.scheduleDelete(f.messages[1:2])
 	m.scheduleDelete(f.messages[1:2])
 	m.scheduleArchive(f.messages[1:2])
@@ -103,6 +96,84 @@ func TestDeletePrototypeConflictingLocks(t *testing.T) {
 	m.scheduleDelete(f.messages[2:])
 	if len(m.pendingDestructiveActions) != 2 {
 		t.Fatal("unrelated message locked")
+	}
+}
+
+// Opening a message marks it read, and that can wait on a slow server for most
+// of a minute. Delete, archive and move must not be dropped meanwhile.
+func TestDestructiveActionsWorkWhileReadIsPending(t *testing.T) {
+	for name, act := range map[string]func(*Model, undoTestFixture, []db.Message){
+		"delete":         func(m *Model, _ undoTestFixture, msgs []db.Message) { m.scheduleDelete(msgs) },
+		"delete forever": func(m *Model, _ undoTestFixture, msgs []db.Message) { m.scheduleDeleteForever(msgs) },
+		"archive":        func(m *Model, _ undoTestFixture, msgs []db.Message) { m.scheduleArchive(msgs) },
+		"move":           func(m *Model, f undoTestFixture, msgs []db.Message) { m.scheduleMove(msgs, f.target) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUndoTestFixture(t, 3)
+			m := f.model
+			m.pendingReads = map[int64]pendingRead{f.messages[0].ID: {Token: 1, Read: true, MailboxID: f.source.ID}}
+			// The whole batch goes, not just the messages without a pending read.
+			act(&m, f, f.messages[:2])
+			if len(m.pendingDestructiveActions) != 1 || len(m.pendingDestructiveActions[0].Entries) != 2 {
+				t.Fatalf("pending read dropped the action: %+v", m.pendingDestructiveActions)
+			}
+			if m.indexOfFilteredMessage(f.messages[0].ID) >= 0 {
+				t.Fatal("message still listed")
+			}
+		})
+	}
+}
+
+// The read can be confirmed while the delete waits out its undo window. The row
+// must stay hidden, the unread count must drop only once, and undo must bring
+// the message back as read.
+func TestReadConfirmedDuringPendingDelete(t *testing.T) {
+	f := newUndoTestFixture(t, 3)
+	m := f.model
+	var msg db.Message
+	unread := int64(0)
+	for _, candidate := range f.messages {
+		if !candidate.Read {
+			msg = candidate
+			unread++
+		}
+	}
+	if unread == 0 {
+		t.Fatal("fixture has no unread message")
+	}
+	if err := m.recountMailboxUnread(f.source.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.pendingReads = map[int64]pendingRead{msg.ID: {Token: 1, Read: true, MailboxID: msg.MailboxID}}
+	m.scheduleDelete([]db.Message{msg})
+	if err := f.database.MarkReadBatch([]int64{msg.ID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.finishReadChanges(readRemoteCompletedMsg{Token: 1, IDs: []int64{msg.ID}, Success: []MessageReadBatchEntry{{MessageID: msg.ID, MailboxID: msg.MailboxID, Read: true}}})
+	if m.indexOfFilteredMessage(msg.ID) >= 0 || !m.messagePendingDestructive(msg.ID) {
+		t.Fatal("confirmed read brought back a message being deleted")
+	}
+	if got := m.mailboxByID(msg.MailboxID).UnreadCount - m.pendingUnreadCount(msg.MailboxID); got != unread-1 {
+		t.Fatalf("unread count = %d, want %d", got, unread-1)
+	}
+	m.undoLatestDestructive()
+	idx := m.indexOfFilteredMessage(msg.ID)
+	if idx < 0 || !m.filteredMessages[idx].Read {
+		t.Fatal("undo must restore the message as read")
+	}
+}
+
+// Mark-all-read still reserves its folder, but a refused key has to say so.
+func TestDeleteDuringMarkAllReadExplainsItself(t *testing.T) {
+	f := newUndoTestFixture(t, 2)
+	m := f.model
+	m.pendingBulkReads = map[int64]uint64{f.source.ID: 1}
+	m.scheduleDelete(f.messages[:1])
+	if len(m.pendingDestructiveActions) != 0 {
+		t.Fatal("delete ran during mark-all-read")
+	}
+	if !strings.Contains(m.statusMsg, "marking this folder read") {
+		t.Fatalf("refused delete gave no reason: %q", m.statusMsg)
 	}
 }
 

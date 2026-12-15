@@ -769,10 +769,12 @@ leaves nothing in Trash, All Mail or any label. A message with no Message-ID is 
 deleted this way on Gmail (TideMail reports it instead). If the Gmail move to Trash works
 but the erase fails, the message stays in Trash and the error says so. `Alt+D` does
 nothing in Drafts; use `d` there.
-Pending read/unread and destructive actions block conflicting operations on the
-affected messages; other messages remain interactive. Mailbox/account mark-all-read
+You can delete, archive or move a message while its read/unread change is still being
+saved. A message with a delete, archive or move pending ignores other changes until that
+finishes; other messages remain interactive. Mailbox/account mark-all-read
 is blocked if a target mailbox has a pending read or destructive operation; retry
-after it finishes. While mark-all-read runs, its target mailboxes are reserved.
+after it finishes. While mark-all-read runs, its target mailboxes are reserved, and
+deleting, archiving or moving a message there shows "still marking this folder read".
 If a server-confirmed delete cannot be removed from the local cache, TideMail
 reports the cache error and keeps it hidden for this session. Later list reloads
 retry local cleanup without repeating the IMAP deletion.

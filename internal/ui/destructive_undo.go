@@ -85,10 +85,27 @@ type DestructiveActionResultMsg struct {
 	Elapsed time.Duration
 }
 
+// destructiveBlocked reports whether msg can't be archived, moved or deleted
+// now. A pending read/unread change doesn't block it: both run on the account's
+// one serialized connection, and a read that lands after the message has left
+// matches nothing. Blocking on it dropped the key silently for as long as the
+// server took to answer, usually right after opening a message. Mark-all-read
+// reserves its whole folder, so that refusal is explained.
+func (m *Model) destructiveBlocked(msg db.Message) bool {
+	if m.messageHiddenDestructive(msg.ID) {
+		return true
+	}
+	if m.pendingBulkReads[msg.MailboxID] != 0 {
+		m.setStatus("still marking this folder read; try again in a moment", false)
+		return true
+	}
+	return false
+}
+
 func (m *Model) scheduleArchive(msgs []db.Message) tea.Cmd {
 	entries := make([]pendingDestructiveEntry, 0, len(msgs))
 	for _, msg := range msgs {
-		if m.messageActionPending(msg.ID) || m.pendingBulkReads[msg.MailboxID] != 0 {
+		if m.destructiveBlocked(msg) {
 			continue
 		}
 		source := m.mailboxByID(msg.MailboxID)
@@ -118,7 +135,7 @@ func (m *Model) scheduleArchive(msgs []db.Message) tea.Cmd {
 func (m *Model) scheduleMove(msgs []db.Message, target db.Mailbox) tea.Cmd {
 	entries := make([]pendingDestructiveEntry, 0, len(msgs))
 	for _, msg := range msgs {
-		if m.messageActionPending(msg.ID) || m.pendingBulkReads[msg.MailboxID] != 0 {
+		if m.destructiveBlocked(msg) {
 			continue
 		}
 		source := m.mailboxByID(msg.MailboxID)
@@ -148,7 +165,7 @@ func (m *Model) scheduleDeleteForever(msgs []db.Message) tea.Cmd {
 func (m *Model) scheduleDeleteEntries(msgs []db.Message, forever bool) tea.Cmd {
 	entries := make([]pendingDestructiveEntry, 0, len(msgs))
 	for _, msg := range msgs {
-		if m.messageActionPending(msg.ID) || m.pendingBulkReads[msg.MailboxID] != 0 {
+		if m.destructiveBlocked(msg) {
 			continue
 		}
 		source := m.mailboxByID(msg.MailboxID)
