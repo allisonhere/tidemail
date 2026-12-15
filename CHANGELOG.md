@@ -152,6 +152,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Security: TideMail is now built with Go 1.26.12. The Go version used before
+  had known vulnerabilities in code TideMail relies on, including secure
+  connections to mail servers and reading message headers. Reported and fixed
+  by @sgmakgg, who also added a vulnerability scan to the project's checks.
+  ([#248](https://github.com/allisonhere/tidemail/issues/248),
+  [#249](https://github.com/allisonhere/tidemail/pull/249))
 - Text fields in the account form, the identity editor and Settings now scroll
   as you type past their right edge, so the cursor and the end of the text stay
   in view. A long **Password cmd** used to run off the field and hide the
