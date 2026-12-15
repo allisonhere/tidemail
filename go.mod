@@ -9,7 +9,7 @@ require (
 	github.com/allisonhere/tidespell v0.4.0
 	github.com/allisonhere/tideui v0.3.2-0.20261028152459-84bd8dfa3832
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1
-	github.com/charmbracelet/bubbles v1.0.0
+	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v1.0.0
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
