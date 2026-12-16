@@ -37,18 +37,25 @@ func compileRules(records []db.RuleRecord) []compiledRule {
 	return out
 }
 
-// firstMatch returns the first enabled rule (priority order) whose account scope
-// includes accountID and whose conditions match msg.
-func firstMatch(rules []compiledRule, accountID int64, msg db.Message) (compiledRule, bool) {
+// matchRules returns the rules to apply to msg, in priority order, from those whose
+// account scope includes accountID. The first match ends the list, except that a
+// rule that adds a tag lets the ones after it run too, and they see its tag.
+func matchRules(rules []compiledRule, accountID int64, msg db.Message) []compiledRule {
+	var matched []compiledRule
 	for _, cr := range rules {
 		if cr.rec.AccountID != 0 && cr.rec.AccountID != accountID {
 			continue
 		}
-		if cr.rule.Matches(msg) {
-			return cr, true
+		if !cr.rule.Matches(msg) {
+			continue
 		}
+		matched = append(matched, cr)
+		if cr.rule.Action.Type != filter.ActionTag {
+			break
+		}
+		msg = filter.WithAddedTag(msg, cr.rule.Action)
 	}
-	return compiledRule{}, false
+	return matched
 }
 
 // accountFolderNames returns the folder names for an account, used to validate
@@ -90,6 +97,7 @@ func (m *Model) generateFilterCmd(english string, accountID int64) tea.Cmd {
 		folders = m.allAccountFolderNames()
 	}
 	tags := filterTags(m.tagChoices(accountID))
+	targets := filterTags(withNewTags(m.tagTargets(accountID), m.filterManager.tags.choices))
 	return func() tea.Msg {
 		provider, err := ai.New(aicfg)
 		if err != nil {
@@ -97,13 +105,16 @@ func (m *Model) generateFilterCmd(english string, accountID int64) tea.Cmd {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		raw, err := provider.Complete(ctx, filter.Prompt(english, folders, tags))
+		raw, err := provider.Complete(ctx, filter.Prompt(english, folders, tags, targets))
 		if err != nil {
 			return FilterGeneratedMsg{English: english, Err: err}
 		}
 		rule, err := filter.Parse(raw, folders)
 		if err == nil {
 			err = filter.ResolveTags(&rule, tags)
+		}
+		if err == nil {
+			err = filter.ResolveActionTag(&rule, targets)
 		}
 		if err != nil {
 			return FilterGeneratedMsg{English: english, Err: err}
@@ -248,20 +259,20 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 			// Match first, then act: a connection is only needed (and the
 			// account's pooled session only held) when something matched.
 			type pendingAction struct {
-				msg db.Message
-				cr  compiledRule
+				msg   db.Message
+				rules []compiledRule
 			}
 			var pending []pendingAction
 			for _, msg := range msgs {
-				cr, ok := firstMatch(rules, t.mailbox.AccountID, msg)
-				if !ok {
+				matching := matchRules(rules, t.mailbox.AccountID, msg)
+				if len(matching) == 0 {
 					continue
 				}
 				matched++
 				if dryRun {
 					continue
 				}
-				pending = append(pending, pendingAction{msg: msg, cr: cr})
+				pending = append(pending, pendingAction{msg: msg, rules: matching})
 			}
 			if len(pending) == 0 {
 				continue
@@ -269,10 +280,10 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 			apply := func(client *imapClient.Client) error {
 				for _, p := range pending {
 					ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-					acted, err := applyFilterAction(ctx, database, client, t.mailbox, p.msg, p.cr.rule.Action)
+					acted, _, err := applyMatchedRules(ctx, database, client, t.mailbox, p.msg, p.rules)
 					cancel()
 					recordErr(err)
-					if err == nil && acted {
+					if acted {
 						applied++
 					}
 				}
@@ -298,7 +309,8 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 // It returns the messages that should still count as new arrivals in this
 // mailbox — i.e. those NOT acted on by a rule. A message that was moved,
 // archived, sent to spam, deleted, or marked read is filtered out so the caller
-// does not report it in NewCount or raise a "new mail" notification for it.
+// does not report it in NewCount or raise a "new mail" notification for it. One that
+// was only tagged is still new mail.
 func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClient.Client, mailbox db.Mailbox, newMsgs []db.Message, deferPluginTags bool) ([]db.Message, error) {
 	if len(newMsgs) == 0 {
 		return newMsgs, nil
@@ -347,15 +359,15 @@ func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClien
 			survivors = append(survivors, nm)
 			continue
 		}
-		cr, ok := firstMatch(rules, mailbox.AccountID, sm)
-		if !ok {
+		matching := matchRules(rules, mailbox.AccountID, sm)
+		if len(matching) == 0 {
 			survivors = append(survivors, nm)
 			continue
 		}
-		acted, err := applyFilterAction(ctx, database, client, mailbox, sm, cr.rule.Action)
-		if err != nil || !acted {
-			// The action failed or was a no-op, so the message is still in the
-			// mailbox — keep reporting it as new.
+		_, handled, err := applyMatchedRules(ctx, database, client, mailbox, sm, matching)
+		if err != nil || !handled {
+			// The action failed, was a no-op or only added a tag, so the message is
+			// still in the mailbox — keep reporting it as new.
 			if err != nil && firstErr == nil {
 				firstErr = err
 			}
@@ -440,16 +452,16 @@ func (m *Model) applyTagRulesToMessageCmd(messageID int64) tea.Cmd {
 		if err := filter.LoadTags(database, mailbox.AccountID, one); err != nil {
 			return FilterRunMsg{Err: err}
 		}
-		cr, ok := firstMatch(rules, mailbox.AccountID, one[0])
-		if !ok {
+		matching := matchRules(rules, mailbox.AccountID, one[0])
+		if len(matching) == 0 {
 			return nil
 		}
 		var applied int
 		apply := func(client *imapClient.Client) error {
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
-			acted, err := applyFilterAction(ctx, database, client, mailbox, one[0], cr.rule.Action)
-			if err == nil && acted {
+			acted, _, err := applyMatchedRules(ctx, database, client, mailbox, one[0], matching)
+			if acted {
 				applied++
 			}
 			return err

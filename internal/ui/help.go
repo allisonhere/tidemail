@@ -322,6 +322,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"r", "run selected rule on its accounts' inboxes"},
 				{"a", "run all rules on all mail"},
 				{"move", "new destination folders are created when the rule is saved"},
+				{"Add tag", "tags matching mail on the server; type a new name after # (or in the form's Tag row) and choose + create tag; rules after it still run on the same mail"},
 				{"J/K", "move selected rule down/up in priority"},
 				{"Review: ctrl+s/enter", "save generated rule"},
 				{"Review: r/a/e/f", "save+run, save+run all, edit text (or the form for a hand-built rule), edit in form"},

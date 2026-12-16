@@ -39,6 +39,7 @@ const (
 	rowAdd
 	rowAction
 	rowTarget
+	rowTag
 	rowName
 	rowReview
 )
@@ -59,11 +60,13 @@ type ruleForm struct {
 	conds    []formCond
 	action   int // index into filter.Actions()
 	target   textinput.Model
+	tag      textinput.Model // the tag an "add tag" action sets
 	name     textinput.Model
 
 	row, col int // focused cell; col is the cell within a condition row
 
 	tagChoices    []tagChoice // tags the account can use, for a tag value
+	tagTargets    []tagChoice // tags a rule can add
 	folderChoices []tagChoice // folders of the account, for a move target
 	picker        tagComplete // list under the focused tag or folder cell
 
@@ -101,6 +104,9 @@ func (f *ruleForm) rows() []formRow {
 	if filter.Actions()[f.action].NeedsTarget {
 		rows = append(rows, formRow{kind: rowTarget})
 	}
+	if filter.Actions()[f.action].NeedsTag {
+		rows = append(rows, formRow{kind: rowTag})
+	}
 	return append(rows, formRow{kind: rowName}, formRow{kind: rowReview})
 }
 
@@ -135,6 +141,8 @@ func (f *ruleForm) activeInput() *textinput.Model {
 		return &f.conds[r.cond].value
 	case r.kind == rowTarget:
 		return &f.target
+	case r.kind == rowTag:
+		return &f.tag
 	case r.kind == rowName:
 		return &f.name
 	}
@@ -142,7 +150,7 @@ func (f *ruleForm) activeInput() *textinput.Model {
 }
 
 // pickerChoices is what the focused cell completes from: tags for a tag
-// value, folders for a move target, nothing elsewhere.
+// value or a tag to add, folders for a move target, nothing elsewhere.
 func (f *ruleForm) pickerChoices() ([]tagChoice, bool) {
 	r := f.current()
 	switch {
@@ -150,6 +158,8 @@ func (f *ruleForm) pickerChoices() ([]tagChoice, bool) {
 		return f.tagChoices, true
 	case r.kind == rowTarget:
 		return f.folderChoices, true
+	case r.kind == rowTag:
+		return f.tagTargets, true
 	}
 	return nil, false
 }
@@ -158,6 +168,7 @@ func (f *ruleForm) pickerChoices() ([]tagChoice, bool) {
 // list under the focused cell.
 func (f *ruleForm) syncFocus() {
 	f.target.Blur()
+	f.tag.Blur()
 	f.name.Blur()
 	for i := range f.conds {
 		f.conds[i].value.Blur()
@@ -170,6 +181,7 @@ func (f *ruleForm) syncFocus() {
 	in.Focus()
 	if choices, ok := f.pickerChoices(); ok {
 		f.picker = newBareComplete(choices)
+		f.picker.creatable = f.current().kind == rowTag
 		f.picker.refresh(in.Value(), in.Position())
 	}
 }
@@ -204,7 +216,7 @@ func (f *ruleForm) moveCell(delta int) {
 // signature identifies the rule being built, so a change can be noticed.
 func (f *ruleForm) signature() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d|%v|%d|%s", f.acct, f.anyMatch, f.action, f.target.Value())
+	fmt.Fprintf(&b, "%d|%v|%d|%s|%s", f.acct, f.anyMatch, f.action, f.target.Value(), f.tag.Value())
 	for _, c := range f.conds {
 		fmt.Fprintf(&b, "|%d.%d.%s", c.field, c.op, c.value.Value())
 	}
@@ -223,6 +235,7 @@ func (m *Model) refreshFormChoices() {
 	f := &m.filterManager.form
 	id := m.formAccountID()
 	f.tagChoices = m.tagChoices(id)
+	f.tagTargets = withNewTags(m.tagTargets(id), f.tagTargets)
 	f.folderChoices = m.folderChoices(id)
 }
 
@@ -251,10 +264,19 @@ func (m Model) formRule() (filter.Rule, error) {
 			return rule, fmt.Errorf("choose a folder to move mail to")
 		}
 	}
+	if action.NeedsTag {
+		rule.Action.Target = strings.TrimSpace(f.tag.Value())
+		if rule.Action.Target == "" {
+			return rule, fmt.Errorf("choose a tag to add, or type a new one")
+		}
+	}
 	if err := filter.Validate(rule, nil); err != nil {
 		return rule, err
 	}
 	if err := filter.ResolveTags(&rule, filterTags(f.tagChoices)); err != nil {
+		return rule, err
+	}
+	if err := filter.ResolveActionTag(&rule, filterTags(f.tagTargets)); err != nil {
 		return rule, err
 	}
 	return rule, nil
@@ -267,6 +289,7 @@ func (m Model) newRuleForm() ruleForm {
 		acct:   m.defaultAcctCursor(),
 		conds:  []formCond{newFormCond()},
 		target: newFormInput("folder, existing or new"),
+		tag:    newFormInput("tag, existing or new"),
 		name:   newFormInput("optional label"),
 	}
 }
@@ -301,11 +324,20 @@ func (m Model) loadRuleForm(rule filter.Rule, accountID int64, name string) Mode
 			f.action = i
 		}
 	}
-	f.target.SetValue(rule.Action.Target)
+	if rule.Action.Type != filter.ActionTag {
+		f.target.SetValue(rule.Action.Target)
+	}
 	f.name.SetValue(name)
 	m.filterManager.form = f
 	m.refreshFormChoices()
 	f = m.filterManager.form
+	if rule.Action.Type == filter.ActionTag {
+		action := rule
+		if err := filter.ResolveActionTag(&action, filterTags(f.tagTargets)); err == nil && action.Action.Key == "" {
+			f.tagTargets = withNewTags(f.tagTargets, []tagChoice{newTagChoice(action.Action.Target)})
+		}
+		f.tag.SetValue(action.Action.Target)
+	}
 	for i, c := range rule.Conditions {
 		if c.Field != filter.FieldTag {
 			continue
@@ -400,6 +432,9 @@ func (m Model) handleFilterForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case list.visible() && (key.Type == tea.KeyTab || keyMatches(key, m.keys.Confirm)):
 		text, cursor := list.accept(in.Value())
+		if c, ok := list.rememberNew(); ok {
+			f.tagTargets = withNewTags(f.tagTargets, []tagChoice{c})
+		}
 		in.SetValue(text)
 		in.SetCursor(cursor)
 		list.refresh(in.Value(), in.Position())
@@ -662,6 +697,8 @@ func (m Model) filterFormLines(width, height int, chrome managerChrome) []string
 			lines = append(lines, line(i, "Then", choice(i, 0, filter.Actions()[f.action].Label, restW)))
 		case rowTarget:
 			lines = append(lines, line(i, "Folder", textCell(i, 0, f.target, restW)))
+		case rowTag:
+			lines = append(lines, line(i, "Tag", textCell(i, 0, f.tag, restW)))
 		case rowName:
 			lines = append(lines, line(i, "Name", textCell(i, 0, f.name, restW)))
 		case rowReview:

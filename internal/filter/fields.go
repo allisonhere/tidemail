@@ -151,11 +151,13 @@ type ActionSpec struct {
 	Type        string
 	Label       string
 	NeedsTarget bool // a destination folder is required
+	NeedsTag    bool // a tag to add is required
 }
 
 var actionSpecs = []ActionSpec{
 	{Type: ActionMove, Label: "Move to folder", NeedsTarget: true},
 	{Type: ActionMarkRead, Label: "Mark as read"},
+	{Type: ActionTag, Label: "Add tag", NeedsTag: true},
 	{Type: ActionArchive, Label: "Archive"},
 	{Type: ActionDelete, Label: "Delete"},
 	{Type: ActionSpam, Label: "Mark as spam"},

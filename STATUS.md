@@ -237,7 +237,8 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   `Ctrl+D` forgets one). Typing `#` opens a colored tag list (`↑`/`↓`,
   `Tab`/`Enter` insert, `Esc` closes). Filter rules can test tags, with the same
   list in the filter description box, where `!` also lists folders for the move
-  target; tag rules re-run when a plugin stores its result. Filters live under
+  target; tag rules re-run when a plugin stores its result. **Add tag** sets an IMAP
+  keyword tag, existing or created from the `#` list, and lets later rules run too. Filters live under
   **Settings → Filters** (with a switch to pause them on arriving mail) and in the
   command palette. A rule can be built by hand in a form, with a live match count
   and no AI, or described in English; `e` edits a rule in the form (replaced in

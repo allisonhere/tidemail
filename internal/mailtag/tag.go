@@ -2,6 +2,7 @@ package mailtag
 
 import (
 	"fmt"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"unicode"
@@ -86,6 +87,48 @@ func Default(accountID int64, keyword string) Definition {
 		d.Name, d.Color = "Later", "#993399"
 	}
 	return d
+}
+
+// Defaults are the five tags Thunderbird ships with, as tags of an account.
+func Defaults(accountID int64) []Definition {
+	out := make([]Definition, 5)
+	for i := range out {
+		out[i] = Default(accountID, fmt.Sprintf("$label%d", i+1))
+	}
+	return out
+}
+
+// KeywordFor makes an IMAP keyword for a new tag called name, avoiding those
+// taken reports as used. Characters a keyword cannot hold become underscores; a
+// name with letters outside ASCII also gets a short hash, since otherwise
+// different names would end up with the same keyword.
+func KeywordFor(name string, taken func(keyword string) bool) string {
+	name = strings.TrimSpace(name)
+	var b strings.Builder
+	ascii := true
+	for _, r := range name {
+		if r > 126 {
+			ascii = false
+		}
+		if r <= 32 || r > 126 || strings.ContainsRune("(){%*\"\\]", r) {
+			r = '_'
+		}
+		b.WriteRune(r)
+	}
+	keyword := b.String()
+	if !ascii {
+		h := fnv.New32a()
+		h.Write([]byte(name)) //nolint:errcheck // never fails
+		keyword = fmt.Sprintf("%s_%08x", strings.Trim(keyword, "_"), h.Sum32())
+	}
+	if ValidateKeyword(keyword) != nil { // empty, or a mail status keyword
+		keyword = "tag_" + keyword
+	}
+	base := keyword
+	for i := 2; taken(keyword); i++ {
+		keyword = fmt.Sprintf("%s_%d", base, i)
+	}
+	return keyword
 }
 
 func ValidateName(name string) error {

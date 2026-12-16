@@ -43,6 +43,7 @@ const (
 const (
 	ActionMove     = "move"
 	ActionMarkRead = "mark_read"
+	ActionTag      = "add_tag"
 	ActionArchive  = "archive"
 	ActionDelete   = "delete"
 	ActionSpam     = "spam"
@@ -66,10 +67,13 @@ type Condition struct {
 }
 
 // Action is performed on messages the rule matches. Target is the destination
-// folder for the "move" action; it is ignored by the others.
+// folder for the "move" action and the tag's name for "add_tag"; the others
+// ignore it. Key is the IMAP keyword "add_tag" sets. It is empty while the tag is
+// new, until the rule is saved.
 type Action struct {
 	Type   string `json:"type"`
 	Target string `json:"target,omitempty"`
+	Key    string `json:"key,omitempty"`
 }
 
 // Matches reports whether m satisfies the rule. A rule with no conditions never

@@ -2,10 +2,13 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/filter"
+	"github.com/allisonhere/tidemail/internal/mailtag"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -164,6 +167,7 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterManager.draftAcct = r.AccountID
 		m.filterManager.status = ""
 		m.filterManager.mode = fmInput
+		m.filterManager.tags = tagComplete{}
 		m.openFilterCompletion()
 		m.filterManager.refreshCompletion()
 		return m, nil
@@ -325,6 +329,7 @@ func (m Model) handleFilterPickAccount(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterManager.draftAcct = m.acctCursorToID(m.filterManager.acctCursor)
 		m.filterManager.input = newFilterInput()
 		m.filterManager.mode = fmInput
+		m.filterManager.tags = tagComplete{}
 		m.openFilterCompletion()
 		return m, nil
 	}
@@ -332,9 +337,11 @@ func (m Model) handleFilterPickAccount(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // openFilterCompletion loads the tags and folders the description box can offer
-// for the rule's account.
+// for the rule's account. Tags being created with the rule under review stay.
 func (m *Model) openFilterCompletion() {
-	m.filterManager.tags = newTagComplete(m.tagChoices(m.filterManager.draftAcct))
+	choices := withNewTags(m.tagChoices(m.filterManager.draftAcct), m.filterManager.tags.choices)
+	m.filterManager.tags = newTagComplete(choices)
+	m.filterManager.tags.creatable = true
 	m.filterManager.folders = newFolderComplete(m.folderChoices(m.filterManager.draftAcct))
 }
 
@@ -379,6 +386,7 @@ func (m Model) handleFilterInput(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case list != nil && (key.Type == tea.KeyTab || keyMatches(key, m.keys.Confirm)):
 		text, cursor := list.accept(input.Value())
+		list.rememberNew()
 		input.SetValue(text)
 		input.SetCursor(cursor)
 		fm.refreshCompletion()
@@ -478,6 +486,10 @@ func (m Model) finishSaveDraftRule(intent filterSaveIntent) (tea.Model, tea.Cmd)
 // sets an error status and returns the error so callers do not falsely report
 // "saved" or run a rule that was never stored.
 func (m *Model) saveDraftRule() (int64, error) {
+	if err := m.createRuleTag(); err != nil {
+		m.filterManager.status = "save failed: " + err.Error()
+		return 0, err
+	}
 	blob, err := json.Marshal(m.filterManager.draft)
 	if err != nil {
 		m.filterManager.status = "save failed: " + err.Error()
@@ -504,6 +516,57 @@ func (m *Model) saveDraftRule() (int64, error) {
 		return 0, err
 	}
 	return id, nil
+}
+
+// createRuleTag makes sure the tag the draft adds is defined in every account the
+// rule covers, giving a new one its keyword. Names and colors already chosen for
+// the keyword stay.
+func (m *Model) createRuleTag() error {
+	action := &m.filterManager.draft.Action
+	if action.Type != filter.ActionTag {
+		return nil
+	}
+	definitions, err := m.db.ListMailTags()
+	if err != nil {
+		return err
+	}
+	inScope := func(accountID int64) bool {
+		return m.filterManager.draftAcct == 0 || accountID == m.filterManager.draftAcct
+	}
+	if action.Key == "" {
+		action.Key = mailtag.KeywordFor(action.Target, func(keyword string) bool {
+			return slices.ContainsFunc(definitions, func(d mailtag.Definition) bool {
+				return inScope(d.AccountID) && strings.EqualFold(d.Keyword, keyword)
+			})
+		})
+	}
+	for _, account := range m.accounts {
+		if !inScope(account.ID) || slices.ContainsFunc(definitions, func(d mailtag.Definition) bool {
+			return d.AccountID == account.ID && strings.EqualFold(d.Keyword, action.Key)
+		}) {
+			continue
+		}
+		d := mailtag.Default(account.ID, action.Key)
+		d.Name = action.Target
+		if err := m.db.SaveMailTag(d); err != nil {
+			return err
+		}
+	}
+	m.reloadMailTags()
+	return nil
+}
+
+// filterTagNotice explains what saving an add-tag rule does.
+func (m Model) filterTagNotice() string {
+	action := m.filterManager.draft.Action
+	if action.Type != filter.ActionTag {
+		return ""
+	}
+	notice := "The tag is saved on the mail server. Filters after this one still run on the same mail."
+	if action.Key == "" {
+		notice = fmt.Sprintf("Saving will create the tag %q. ", action.Target) + notice
+	}
+	return notice
 }
 
 func (m Model) reorderRule(delta int) Model {
@@ -771,6 +834,9 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 		if notice := m.filterFolderCreationNotice(); notice != "" {
 			review += "\n\n" + notice
 		}
+		if notice := m.filterTagNotice(); notice != "" {
+			review += "\n\n" + notice
+		}
 		if m.filterManager.draft.WaitsForPluginTags() {
 			review += "\n\nThis rule tests for a missing plugin tag, so on new mail it waits for plugins to run first when they run automatically."
 		}
@@ -787,7 +853,7 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 	if m.filterManager.mode == fmInput && bodyH > 3 {
 		// A reminder pinned to the bottom of the body, under any open list.
 		blurb := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Width(width).Padding(0, 2).
-			Render(clampView("Type #tag or !folder to bring up a list of tags or folders.", max(1, width-4), 1, chrome.baseBg))
+			Render(clampView("Type # for a tag or ! for a folder. A new name creates one.", max(1, width-4), 1, chrome.baseBg))
 		body = padBlock(bodyLines, bodyH-1, width, chrome.baseBg) + "\n" + blurb
 	}
 

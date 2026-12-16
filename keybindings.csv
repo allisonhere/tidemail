@@ -38,7 +38,7 @@ SearchHistoryUp,up,↑,previous history entry; on a typed query opens history fi
 SearchHistoryDown,down,↓,next history entry; on a typed query opens history filtered by it (while typing in search),search
 SearchComplete,tab,tab,complete the search from history (while typing in search),search
 SearchHistoryDelete,ctrl+d,ctrl+d,forget the highlighted history entry (while typing in search),search
-SearchTagList,#,#,open the tag list; up/down choose and tab or enter insert the tag; esc closes the list (while typing in search or in the filter description box),search
+SearchTagList,#,#,open the tag list; up/down choose and tab or enter insert the tag; esc closes the list; in a filter description a new name offers to create the tag (while typing in search or in the filter description box),search
 FilterRetentionTab,tab,tab,switch between Filters and Retention (Manage filters),filters
 FilterEdit,e,e,edit the selected filter in the form (Manage filters),filters
 FilterReword,E,E,reword the selected filter: its description reopens and the AI rebuilds the rule (Manage filters),filters

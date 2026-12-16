@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/allisonhere/tidemail/internal/mailtag"
 )
 
 // validAction reports whether t is an action a rule can have.
@@ -34,6 +36,10 @@ func Parse(text string, folders []string) (Rule, error) {
 	if r.Action.Type == ActionMove {
 		r.Action.Target = strings.TrimSpace(r.Action.Target)
 	}
+	if r.Action.Type == ActionTag {
+		r.Action.Target = cleanTagName(r.Action.Target)
+	}
+	r.Action.Key = "" // resolved from the tag's name, never taken from a model
 	if err := Validate(r, folders); err != nil {
 		return Rule{}, err
 	}
@@ -99,6 +105,11 @@ func Validate(r Rule, _ []string) error {
 			return fmt.Errorf("move action requires a target folder")
 		}
 	}
+	if r.Action.Type == ActionTag {
+		if err := mailtag.ValidateName(r.Action.Target); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -131,6 +142,9 @@ func (r Rule) Summary() string {
 	act := r.Action.Type
 	if r.Action.Type == ActionMove && r.Action.Target != "" {
 		act = "move → " + r.Action.Target
+	}
+	if r.Action.Type == ActionTag {
+		act = fmt.Sprintf("add tag %q", r.Action.Target)
 	}
 	return strings.Join(parts, joiner) + "  ⇒  " + act
 }

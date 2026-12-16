@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/filter"
+	"github.com/allisonhere/tidemail/internal/mailtag"
 )
 
 // Autocomplete lists: typing # in the filter description or the search box opens
@@ -30,6 +33,10 @@ type tagChoice struct {
 	// text, and alt is its display name, which also matches what is typed.
 	folder bool
 	alt    string
+	// create marks the row that offers to make a new tag of what is typed, and
+	// isNew a tag made that way, which exists once its rule is saved.
+	create bool
+	isNew  bool
 }
 
 // filterTags is the filter package's view of a list of choices.
@@ -85,10 +92,67 @@ func (m *Model) tagChoices(accountID int64) []tagChoice {
 	return out
 }
 
+// tagTargets lists the tags a rule can add for an account (0 = every account): its
+// IMAP tags, then those of Thunderbird's five standard ones it has not used yet.
+// The other tags come from plugins, so a rule cannot set them.
+func (m *Model) tagTargets(accountID int64) []tagChoice {
+	m.reloadMailTags()
+	var out []tagChoice
+	seen := map[string]bool{}
+	add := func(d mailtag.Definition) {
+		name, keyword := strings.ToLower(d.Name), keywordSeenPrefix+strings.ToLower(d.Keyword)
+		if seen[name] || seen[keyword] {
+			return
+		}
+		seen[name], seen[keyword] = true, true
+		out = append(out, tagChoice{
+			tag:  filter.Tag{Name: d.Name, Keyword: d.Keyword, Kind: filter.TagMail},
+			chip: annotationTag{kind: tagMail, category: sanitizePluginLine(d.Name), color: m.mailTagColor(d)},
+		})
+	}
+	for _, d := range m.mailTags.definitions {
+		if accountID == 0 || d.AccountID == accountID {
+			add(d)
+		}
+	}
+	for _, d := range mailtag.Defaults(accountID) {
+		add(d)
+	}
+	return out
+}
+
+// keywordSeenPrefix keeps keywords apart from names, which have no control
+// characters.
+const keywordSeenPrefix = "\x00"
+
+// newTagChoice is a tag being created along with a rule.
+func newTagChoice(name string) tagChoice {
+	return tagChoice{
+		tag:   filter.Tag{Name: name, Kind: filter.TagMail},
+		chip:  annotationTag{kind: tagMail, category: sanitizePluginLine(name)},
+		isNew: true,
+	}
+}
+
+// withNewTags adds the tags being created in from to choices.
+func withNewTags(choices, from []tagChoice) []tagChoice {
+	for _, c := range from {
+		if c.isNew && !hasTagChoice(choices, c.tag.Name) {
+			choices = append(choices, c)
+		}
+	}
+	return choices
+}
+
+func hasTagChoice(choices []tagChoice, name string) bool {
+	return slices.ContainsFunc(choices, func(c tagChoice) bool { return strings.EqualFold(c.tag.Name, name) })
+}
+
 // tagComplete is the state of the suggestion list for one kind of token in one
 // text box: #tags, or !folders.
 type tagComplete struct {
 	sigil      byte // '#' or '!'; 0 completes the whole text box
+	creatable  bool // offer to create a tag that is not in choices
 	choices    []tagChoice
 	matches    []tagChoice
 	cursor     int
@@ -132,6 +196,13 @@ func (t *tagComplete) refresh(value string, cursor int) {
 	}
 	t.start, t.end, t.prefix = start, end, prefix
 	t.matches = matchTagChoices(t.choices, prefix)
+	if name := strings.TrimRight(strings.TrimSpace(strings.TrimLeft(prefix, "#")), ".,;:!?"); t.creatable &&
+		mailtag.ValidateName(name) == nil && !hasTagChoice(t.choices, name) {
+		// Last, but within the rows that show without scrolling.
+		row := newTagChoice(name)
+		row.create = true
+		t.matches = slices.Insert(t.matches, min(len(t.matches), maxTagRows-1), row)
+	}
 	if prefix != prev || t.cursor >= len(t.matches) {
 		t.cursor = 0
 	}
@@ -142,6 +213,18 @@ func (t *tagComplete) move(delta int) {
 	if n := len(t.matches); n > 0 {
 		t.cursor = ((t.cursor+delta)%n + n) % n
 	}
+}
+
+// rememberNew adds the highlighted tag to the choices if it is being created, so
+// the list treats it as known from here on. It reports the tag's choice.
+func (t *tagComplete) rememberNew() (tagChoice, bool) {
+	if t.cursor >= len(t.matches) || !t.matches[t.cursor].create {
+		return tagChoice{}, false
+	}
+	c := t.matches[t.cursor]
+	c.create = false
+	t.choices = append(slices.Clip(t.choices), c)
+	return c, true
 }
 
 // accept replaces the #token with the highlighted tag and returns the new text
@@ -284,6 +367,8 @@ func (m Model) renderTagComplete(t tagComplete, width int, normal, selected lipg
 				label += "  (" + c.alt + ")"
 			}
 			line = row.Render(marker + truncate(label, max(1, width-4)))
+		} else if c.create {
+			line = row.Render(marker + truncate(fmt.Sprintf("+ create tag %q", c.chip.category), max(1, width-4)))
 		} else {
 			chip := chipFor(c.chip, style, tagWide, m.iconsEnabled())
 			chip.ends = m.tagEnds()

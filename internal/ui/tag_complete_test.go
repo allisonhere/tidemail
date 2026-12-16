@@ -349,7 +349,7 @@ func TestFilterInputFolderDropdownAndBlurb(t *testing.T) {
 	m = next.(Model)
 
 	chrome := newManagerChrome(70, m.styles.Theme, m.styles.PlainUI)
-	if view := m.renderFilterManager(70, 24, chrome); !strings.Contains(view, "Type #tag or !folder to bring up a list") {
+	if view := m.renderFilterManager(70, 24, chrome); !strings.Contains(view, "A new name creates one.") {
 		t.Fatalf("blurb missing:\n%s", view)
 	}
 
@@ -358,7 +358,7 @@ func TestFilterInputFolderDropdownAndBlurb(t *testing.T) {
 		t.Fatal("typing ! should open the folder list only")
 	}
 	view := m.renderFilterManager(70, 24, chrome)
-	if !strings.Contains(view, "INBOX") || !strings.Contains(view, "Type #tag or !folder") {
+	if !strings.Contains(view, "INBOX") || !strings.Contains(view, "A new name creates one.") {
 		t.Fatalf("folder list or blurb not rendered:\n%s", view)
 	}
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})

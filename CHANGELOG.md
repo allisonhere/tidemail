@@ -33,6 +33,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Filters can add a tag: choose **Add tag** in the form, or write `tag mail from
+  nixihost with #servers`. Typing a new name after `#` offers **+ create tag**, and
+  the tag is created when the rule is saved. It is stored on the mail server. Rules
+  after an Add tag rule still run on the same message.
 - Message rows mark messages that carry a file attachment: `@` next to the
   star, or a paperclip when you use a Nerd Font tag style. Embedded images and
   signature files don't count, so newsletters with a logo stay unmarked. The

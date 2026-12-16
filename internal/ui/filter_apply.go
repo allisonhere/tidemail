@@ -3,11 +3,13 @@ package ui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/filter"
 	imapClient "github.com/allisonhere/tidemail/internal/imap"
+	"github.com/allisonhere/tidemail/internal/mailtag"
 )
 
 // applyFilterAction performs a rule's action on msg, mutating both the IMAP
@@ -31,6 +33,9 @@ func applyFilterAction(ctx context.Context, database *db.DB, client *imapClient.
 			return false, err
 		}
 		return true, nil
+
+	case filter.ActionTag:
+		return addTag(ctx, database, client, source, msg, action.Key)
 
 	case filter.ActionArchive:
 		target, err := database.FindArchiveMailbox(source.AccountID)
@@ -79,6 +84,47 @@ func applyFilterAction(ctx context.Context, database *db.DB, client *imapClient.
 	default:
 		return false, fmt.Errorf("unknown filter action %q", action.Type)
 	}
+}
+
+// addTag sets an IMAP keyword on msg, on the server first. A message that already
+// has it is left alone (acted=false), so running a rule again costs nothing.
+func addTag(ctx context.Context, database *db.DB, client *imapClient.Client, source db.Mailbox, msg db.Message, keyword string) (bool, error) {
+	if err := mailtag.ValidateKeyword(keyword); err != nil {
+		return false, err
+	}
+	if mailtag.Has(msg.Flags, keyword) {
+		return false, nil
+	}
+	flags := append(slices.Clone(msg.Flags), keyword)
+	if client != nil && msg.UID != 0 {
+		validity, err := database.MailboxUIDValidity(source.ID)
+		if err != nil {
+			return false, err
+		}
+		if flags, err = client.SetKeyword(ctx, source.Name, msg.UID, validity, keyword, true); err != nil {
+			return false, err
+		}
+	}
+	if err := database.ApplyServerFlags(source.ID, map[uint32][]string{msg.UID: flags}); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// applyMatchedRules performs the actions of rules, as matchRules returned them, on
+// msg. acted says whether anything changed; handled whether an action other than
+// adding a tag did, so the message no longer counts as new. It stops at the first
+// error: a later rule may depend on the tag that could not be set.
+func applyMatchedRules(ctx context.Context, database *db.DB, client *imapClient.Client, source db.Mailbox, msg db.Message, rules []compiledRule) (acted, handled bool, err error) {
+	for _, cr := range rules {
+		did, err := applyFilterAction(ctx, database, client, source, msg, cr.rule.Action)
+		if err != nil {
+			return acted, handled, err
+		}
+		acted = acted || did
+		handled = handled || (did && cr.rule.Action.Type != filter.ActionTag)
+	}
+	return acted, handled, nil
 }
 
 // moveMessage moves msg from source to target. It returns acted=true when a move

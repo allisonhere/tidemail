@@ -44,7 +44,7 @@ func TestRegistryDrivesValidationAndThePrompt(t *testing.T) {
 			t.Errorf("%+v should be rejected", c)
 		}
 	}
-	prompt := Prompt("archive it", nil, nil)
+	prompt := Prompt("archive it", nil, nil, nil)
 	for _, spec := range Fields() {
 		if !strings.Contains(prompt, spec.Name) {
 			t.Errorf("prompt does not mention field %s", spec.Name)

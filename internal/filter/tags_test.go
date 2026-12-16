@@ -109,7 +109,7 @@ func TestReferencedTags(t *testing.T) {
 }
 
 func TestPromptListsTags(t *testing.T) {
-	prompt := Prompt("archive #github", []string{"INBOX"}, testTags)
+	prompt := Prompt("archive #github", []string{"INBOX"}, testTags, nil)
 	for _, want := range []string{"Existing tags: reply, important, To Do, github, billing", "use these exact values: github", "has, not_has"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, prompt)
@@ -224,7 +224,7 @@ func TestReferencedFoldersResolveExistingOnly(t *testing.T) {
 			t.Errorf("ReferencedFolders(%q) = %q, want %q", c.english, got, c.want)
 		}
 	}
-	prompt := Prompt("move to !wo", folders, nil)
+	prompt := Prompt("move to !wo", folders, nil, nil)
 	for _, want := range []string{"use these exact names as the move target: Work", "otherwise it is the name of a new folder"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, prompt)

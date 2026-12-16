@@ -404,7 +404,7 @@ Under **Settings → Display → Tag names and colors**, use `←`/`→` to choo
 account, `↑`/`↓` to choose a discovered tag, `e` to rename its local label, `c` to
 choose its color, or `r` to use the theme color. These changes affect only
 TideMail, not Thunderbird's settings or server assignments. There is no keyword
-entry form.
+entry form; to make a new tag, use **Add tag** in a [filter](#filters).
 
 **Settings → Display → Tag style → Tag icons** shows colored tag-shaped glyphs
 in message rows. This requires a Nerd Font with the Font Awesome tag glyph
@@ -484,7 +484,7 @@ the plain UI and `filter_links` emit no body hyperlinks.
 
 ### Filters
 
-Filters move, archive, mark read, or delete mail as it arrives. They run on your
+Filters move, archive, tag, mark read, or delete mail as it arrives. They run on your
 computer; an AI provider is only ever used to help write them. Find them under
 **Settings → Filters** (the section after AI) or **Manage filters** in the
 command palette.
@@ -506,9 +506,10 @@ go straight to the form.
   **Subject** and **Body** (contains, does not contain, is, starts with, ends
   with), **Attachment** (is present, is absent), or **Tag** (is, is not). Add up
   to eight; `Ctrl+D` removes the focused one.
-- **Then** is the action: move to a folder, mark as read, archive, mark as spam,
-  or delete. A move also asks for the **Folder**, which may be an existing folder
-  or a new one. **Name** is an optional label.
+- **Then** is the action: move to a folder, mark as read, add a tag, archive, mark
+  as spam, or delete. A move also asks for the **Folder** and **Add tag** for the
+  **Tag**; either may be an existing one or a new name. **Name** is an optional
+  label.
 - A tag value and a folder list the matching tags and folders as you type.
 - Under the form the rule is shown in words with how many cached messages in the
   inbox it would match, so you see what it does before it exists. A rule that is
@@ -533,7 +534,21 @@ use: `reply`, `urgent`, `important`, a category, or an IMAP tag such as Work or
 To Do. Write them the way you search: `move #billing mail to Receipts`, or
 `archive anything tagged #"To Do" from newsletters`. The review screen shows each
 one as `tagged "billing"` or `not tagged "billing"`, and a tag that does not
-exist is an error: a rule does not create tags.
+exist is an error: only **Add tag** creates tags.
+
+**Add tag** puts a tag on the mail a rule matches: `tag mail from nixihost with
+#servers`. To make a new tag, type its name after `#` in the description, or in the
+form's **Tag** row, and choose **+ create tag** in the list. The tag is created when
+you save the rule, in every account the rule covers. From then on it is in the tag
+lists, search finds it (`#servers`), and you can change its name and color under
+**Tag names and colors**. The tag is stored on the mail server as an IMAP keyword, so
+the server must allow new keywords; another mail app may show the keyword, where
+spaces are underscores, instead of the name. A rule can add IMAP tags only, not the
+`reply`, `urgent`, `important` and category tags that plugins set.
+
+The first rule that matches a message is normally the only one that runs on it. A
+rule that adds a tag is the exception: the rules after it still run, and can test for
+the tag it just added. Mail that was only tagged still counts as new mail.
 
 Type `#` in the description box to pick a tag from a list. Each tag shows in its
 own color, as on message rows; keep typing to narrow it, `↑`/`↓` choose,
@@ -546,7 +561,8 @@ and also matches a folder's display name. A name with spaces is written
 `!"My Folder"`. A `!name` that matches no folder is read as a new folder to
 create when the rule is saved, as before; a shortened `!rec` that exactly one
 folder starts with means that folder. A reminder at the bottom of the description
-box says that `#tag` and `!folder` bring up lists.
+box says that `#tag` and `!folder` bring up lists and that a new `#name` can be
+created.
 
 A saved rule matches a tag by its whole name, so a rule for `#git` does not catch
 `#github` mail. When you write a shortened `#git` in the description and exactly
@@ -1956,7 +1972,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Z` | Snooze from Needs You / Waiting on Them (local only); in Snoozed: unsnooze |
 | `Ctrl+Z` | Cancel a send still in its delay; in Needs You or Waiting on Them, undo the latest dismiss or stop; otherwise undo the latest pending delete, archive, or move |
 | `Ctrl+G` in message search | Search the mail servers for the current query |
-| `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list |
+| `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list. In a filter description, a new `#name` offers **+ create tag** |
 | `n`, `e`, `E`, `d` `d` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels) |
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
 | `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |

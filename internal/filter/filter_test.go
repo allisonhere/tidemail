@@ -113,7 +113,7 @@ func TestParseAllowsNewMoveTarget(t *testing.T) {
 }
 
 func TestPromptAllowsExplicitNewFolder(t *testing.T) {
-	prompt := Prompt("move all AgentMail to a new folder named SystemStats", []string{"INBOX"}, nil)
+	prompt := Prompt("move all AgentMail to a new folder named SystemStats", []string{"INBOX"}, nil, nil)
 	for _, want := range []string{"Existing folders: INBOX", "new folder", "SystemStats"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, prompt)
