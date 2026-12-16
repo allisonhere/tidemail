@@ -97,8 +97,12 @@ esac
 func fakeKeyringItems(t *testing.T, n int, err error) {
 	t.Helper()
 	old := savedKeyringItems
+	keyringSearchFailed.Store(false)
 	savedKeyringItems = func() (int, error) { return n, err }
-	t.Cleanup(func() { savedKeyringItems = old })
+	t.Cleanup(func() {
+		savedKeyringItems = old
+		keyringSearchFailed.Store(false)
+	})
 }
 
 // resetKeyringProbe clears the memoized keyringUsable probe (sync.Once plus
@@ -516,9 +520,17 @@ func TestUnknownKeyringIsStillRead(t *testing.T) {
 		t.Skip("uses the fake secret-tool")
 	}
 	fakeSecretTool(t)
+	searches := 0
+	savedKeyringItems = func() (int, error) { searches++; return 0, errors.New("timed out") }
+	defer func() {
+		if searches != 1 {
+			t.Errorf("asked an unresponsive keyring %d times, want once", searches)
+		}
+	}()
 	if !StoreAccountPassword("a1", "hunter2hunter2") {
 		t.Fatal("could not save a password")
 	}
+	GetSMTPPassword("a1")
 	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
 		t.Fatalf("saved password = %q", got)
 	}
