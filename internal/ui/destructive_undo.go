@@ -102,6 +102,65 @@ func (m *Model) destructiveBlocked(msg db.Message) bool {
 	return false
 }
 
+// withMixedViewCopies adds the other copies of msgs that the Unified Inbox or
+// Needs You holds, so deleting or archiving an email clears it from the list. The
+// same email can arrive in two accounts, for example when Gmail collects another
+// mailbox over POP. Grouping folds the copies into one row, and acting on one
+// alone left the row in place, showing the other.
+//
+// A copy has the same Message-ID, sender and subject; a reply never matches. A
+// Gmail account contributes one copy: deleting it already clears its other
+// folders, and archiving those too would strip labels.
+func (m *Model) withMixedViewCopies(msgs []db.Message) []db.Message {
+	if m.searchActive() || (!m.selectedUnifiedInbox() && !m.selectedNeedsYou()) {
+		return msgs
+	}
+	type copyKey struct{ id, from, subject string }
+	keyOf := func(msg db.Message) (copyKey, bool) {
+		id := db.MessageKey(msg)
+		return copyKey{id, strings.TrimSpace(msg.From), strings.TrimSpace(msg.Subject)}, strings.HasPrefix(id, "<")
+	}
+	type accountKey struct {
+		copyKey
+		accountID int64
+	}
+	wanted := make(map[copyKey]bool, len(msgs))
+	included := make(map[int64]bool, len(msgs))
+	accounts := make(map[accountKey]bool, len(msgs))
+	for _, msg := range msgs {
+		included[msg.ID] = true
+		if key, ok := keyOf(msg); ok {
+			wanted[key] = true
+			if mb := m.mailboxByID(msg.MailboxID); mb != nil {
+				accounts[accountKey{key, mb.AccountID}] = true
+			}
+		}
+	}
+	out := append([]db.Message(nil), msgs...)
+	for _, msg := range m.messages {
+		key, ok := keyOf(msg)
+		if !ok || !wanted[key] || included[msg.ID] {
+			continue
+		}
+		mb := m.mailboxByID(msg.MailboxID)
+		if mb == nil {
+			continue
+		}
+		acfg, err := m.accountCfgForMailbox(msg.MailboxID)
+		if err != nil {
+			continue
+		}
+		account := accountKey{key, mb.AccountID}
+		if accounts[account] && gmailAccount(acfg) {
+			continue
+		}
+		included[msg.ID] = true
+		accounts[account] = true
+		out = append(out, msg)
+	}
+	return out
+}
+
 func (m *Model) scheduleArchive(msgs []db.Message) tea.Cmd {
 	entries := make([]pendingDestructiveEntry, 0, len(msgs))
 	for _, msg := range msgs {

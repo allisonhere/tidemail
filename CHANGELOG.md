@@ -156,6 +156,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Deleting or archiving an email that reached two of your accounts now clears it
+  from the Unified Inbox and Needs You in one press. Only one copy was removed
+  before, so the row stayed where it was, still highlighted. Each copy goes to
+  its own account's Trash or Archive, and `Ctrl+Z` restores them all.
 - Delete, archive and move now work while a message's read/unread change is
   still being saved. Pressing `d` soon after opening a message used to do
   nothing, with no explanation, until the mail server answered, and deleting a
