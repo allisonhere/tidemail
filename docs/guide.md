@@ -348,6 +348,17 @@ or disabling grouping resets it.
 Delete, archive, move, star, tags, and `Space` selection affect only the selected
 email, including a parent. Removing a parent promotes the next-oldest surviving
 email. Explicit multi-selection still acts on the selected emails.
+
+The same email can reach two of your accounts, for example when Gmail collects
+mail from another address you also added to TideMail. In the Unified Inbox and
+Needs You, `d` and `a` act on every copy in the list, so the email leaves it in
+one press: each copy goes to its own account's Trash or Archive, the status bar
+counts them (`delete pending 2`), and `Ctrl+Z` restores them all. Copies are
+recognized by the same Message-ID, sender and subject, so replies are untouched
+and mail sent without a Message-ID is handled one copy at a time. In a single
+folder or in search results, and for move and delete forever, only the selected
+email is affected.
+
 When collapsed, a conversation shows unread if any member is unread. Pressing
 `x` marks every member read if any is unread; if all are read, it marks every
 member unread. The conversation stays collapsed. When expanded, both parent and

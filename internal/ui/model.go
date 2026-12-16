@@ -2783,7 +2783,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.hasSelection() {
 				m.clearSelection()
 			}
-			return m, m.scheduleArchive(msgs)
+			return m, m.scheduleArchive(m.withMixedViewCopies(msgs))
 		}
 		return m, nil
 
@@ -2816,13 +2816,13 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			selected := m.selectedActionMessages()
 			if len(selected) > 0 {
 				if len(selected) > 1 && m.hasSelection() {
-					m.pendingBulkDelete = append([]db.Message(nil), selected...)
+					m.pendingBulkDelete = append([]db.Message(nil), m.withMixedViewCopies(selected)...)
 					m.overlay = overlayBulkDeleteConfirm
 					return m, nil
 				}
 				m.pendingBulkDelete = nil
 				m.clearSelection()
-				return m, m.scheduleDelete(selected)
+				return m, m.scheduleDelete(m.withMixedViewCopies(selected))
 			}
 		}
 		return m, nil

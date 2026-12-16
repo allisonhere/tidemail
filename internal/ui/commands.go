@@ -260,7 +260,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "archive":
 		if msg := m.commandMessage(); msg != nil {
-			return m, m.scheduleArchive([]db.Message{*msg})
+			return m, m.scheduleArchive(m.withMixedViewCopies([]db.Message{*msg}))
 		}
 	case "move":
 		m.openMovePicker(m.movePickerMessages())
@@ -270,7 +270,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "delete":
 		if msg := m.commandMessage(); msg != nil {
-			return m, m.scheduleDelete([]db.Message{*msg})
+			return m, m.scheduleDelete(m.withMixedViewCopies([]db.Message{*msg}))
 		}
 	case "delete-forever":
 		if msg := m.commandMessage(); msg != nil {
