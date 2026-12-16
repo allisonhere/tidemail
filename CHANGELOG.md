@@ -167,6 +167,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- TideMail no longer asks to unlock GNOME Keyring at startup when it has nothing
+  saved there, for example when every account uses a **Password cmd** (#262,
+  reported by @deutschem1). It used to store a test entry first, which needs an
+  unlocked keyring.
 - Deleting or archiving an email that reached two of your accounts now clears it
   from the Unified Inbox and Needs You in one press. Only one copy was removed
   before, so the row stayed where it was, still highlighted. Each copy goes to

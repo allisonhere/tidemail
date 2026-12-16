@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -87,7 +88,17 @@ esac
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TIDEMAIL_DISABLE_KEYRING", "")
 	resetKeyringProbe(t)
+	// Never ask the developer's own keyring; the fake is not on the session bus.
+	fakeKeyringItems(t, 0, errors.New("no session bus"))
 	return argLog
+}
+
+// fakeKeyringItems sets what the search for saved items answers.
+func fakeKeyringItems(t *testing.T, n int, err error) {
+	t.Helper()
+	old := savedKeyringItems
+	savedKeyringItems = func() (int, error) { return n, err }
+	t.Cleanup(func() { savedKeyringItems = old })
 }
 
 // resetKeyringProbe clears the memoized keyringUsable probe (sync.Once plus
@@ -452,5 +463,63 @@ func TestCompatibleKeyIsScopedToItsAddress(t *testing.T) {
 	}
 	if got := RedactSecrets("key=sk-or-secret", *same); strings.Contains(got, "sk-or-secret") {
 		t.Fatalf("the key must be redacted from logs: %q", got)
+	}
+}
+
+// Issue #262: the usability probe stores an item, so a locked GNOME Keyring asked
+// for its password at every start even when TideMail had nothing saved in it.
+func TestEmptyKeyringIsNotProbed(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	argLog := fakeSecretTool(t)
+	fakeKeyringItems(t, 0, nil)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	cfg := DefaultConfig()
+	cfg.Accounts = []AccountConfig{{ID: "a1", Name: "Work", User: "me@example.com", PasswordCommand: "echo x"}}
+	if err := Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err != nil {
+		t.Fatal(err)
+	}
+	DeleteAccountPassword("a1", "Work")
+	DeleteSMTPPassword("a1")
+	DeleteOAuth2Secrets("a1", "Work")
+	if err := DeletePluginSecret("p", "k"); err != nil {
+		t.Fatalf("deleting a secret that isn't there: %v", err)
+	}
+	if StoreAccountPassword("a1", "") {
+		t.Fatal("stored an empty password")
+	}
+	if usable, reason := KeyringStatus(); !usable || reason != "" {
+		t.Fatalf("status = %v %q; an empty keyring hides nothing", usable, reason)
+	}
+	if calls, _ := os.ReadFile(argLog); len(calls) != 0 {
+		t.Fatalf("the keyring was used with nothing saved in it:\n%s", calls)
+	}
+
+	// Saving a password does use it, and the password is found from then on.
+	if !StoreAccountPassword("a1", "hunter2hunter2") {
+		t.Fatal("could not save a password")
+	}
+	fakeKeyringItems(t, 1, nil)
+	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
+		t.Fatalf("saved password = %q", got)
+	}
+}
+
+// A keyring that can't say what it holds is read as before.
+func TestUnknownKeyringIsStillRead(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	if !StoreAccountPassword("a1", "hunter2hunter2") {
+		t.Fatal("could not save a password")
+	}
+	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
+		t.Fatalf("saved password = %q", got)
 	}
 }

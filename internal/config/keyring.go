@@ -211,12 +211,32 @@ func KeyringStatus() (usable bool, reason string) {
 	if keyringDisabled() {
 		return false, "credential storage disabled by TIDEMAIL_DISABLE_KEYRING"
 	}
+	// With nothing saved there is nothing a locked keychain keeps from the user,
+	// so this doesn't probe it: that could ask them to unlock it for no reason.
+	if keyringHoldsNothing() {
+		return true, ""
+	}
 	return keyringUsable(), keyringProbeReason
+}
+
+// keyringUnusableReason says why keyringAvailable just returned false.
+func keyringUnusableReason() string {
+	if keyringDisabled() {
+		return "credential storage disabled by TIDEMAIL_DISABLE_KEYRING"
+	}
+	return keyringProbeReason
 }
 
 // keyringAvailable is kept for callers that gate a write attempt; it now means
 // "usable", so a locked keychain no longer looks writable.
 func keyringAvailable() bool { return keyringUsable() }
+
+// keyringReadable gates reading and removing secrets. It is false without probing
+// when the keyring holds nothing of TideMail's: the probe stores an item, which
+// makes a locked keyring ask for its password, or for one to create it with (#262).
+func keyringReadable() bool {
+	return !keyringDisabled() && !keyringHoldsNothing() && keyringUsable()
+}
 
 // runBackendTool runs a keychain CLI tool with the given arguments and
 // returns stdout, bounded by keyringOpTimeout.
@@ -312,7 +332,7 @@ func accountPasswordKey(id string) string {
 // lookupWithLegacy reads the ID-keyed item, falling back to the item an older
 // build wrote under the display name.
 func lookupWithLegacy(key func(string) string, id, legacyName string) string {
-	if !keyringAvailable() {
+	if !keyringReadable() {
 		return ""
 	}
 	if id != "" {
@@ -329,7 +349,7 @@ func lookupWithLegacy(key func(string) string, id, legacyName string) string {
 // StoreAccountPassword saves an account password to the keychain under the
 // account's stable ID. Returns true on success, false if keyring is unavailable.
 func StoreAccountPassword(id, password string) bool {
-	if !keyringAvailable() || id == "" || password == "" {
+	if id == "" || password == "" || !keyringAvailable() {
 		return false
 	}
 	if err := storeSecret(accountPasswordKey(id), password); err != nil {
@@ -348,7 +368,7 @@ func GetAccountPassword(id, legacyName string) string {
 // DeleteAccountPassword removes an account password from the keychain, both
 // generations of the key.
 func DeleteAccountPassword(id, legacyName string) {
-	if !keyringAvailable() {
+	if !keyringReadable() {
 		return
 	}
 	if id != "" {
@@ -367,7 +387,7 @@ func smtpPasswordKey(id string) string {
 // under the account's stable ID. Returns true on success, false if the
 // keychain is unavailable.
 func StoreSMTPPassword(id, password string) bool {
-	if !keyringAvailable() || id == "" || password == "" {
+	if id == "" || password == "" || !keyringAvailable() {
 		return false
 	}
 	return storeSecret(smtpPasswordKey(id), password) == nil
@@ -377,7 +397,7 @@ func StoreSMTPPassword(id, password string) bool {
 // keychain. Returns empty string if there is none or the keychain is
 // unavailable.
 func GetSMTPPassword(id string) string {
-	if !keyringAvailable() || id == "" {
+	if !keyringReadable() || id == "" {
 		return ""
 	}
 	return lookupSecret(smtpPasswordKey(id))
@@ -386,7 +406,7 @@ func GetSMTPPassword(id string) string {
 // DeleteSMTPPassword removes an account's separate SMTP password from the
 // keychain.
 func DeleteSMTPPassword(id string) {
-	if !keyringAvailable() || id == "" {
+	if !keyringReadable() || id == "" {
 		return
 	}
 	_ = clearSecret(smtpPasswordKey(id))
@@ -432,7 +452,7 @@ func CompatKeySlot(rawURL string) string {
 // StoreAIKey saves an AI provider API key to the keychain.
 // Returns true on success, false if keyring is unavailable.
 func StoreAIKey(providerField, key string) bool {
-	if !keyringAvailable() || key == "" {
+	if key == "" || !keyringAvailable() {
 		return false
 	}
 	if err := storeSecret(aiKeyKey(providerField), key); err != nil {
@@ -443,7 +463,7 @@ func StoreAIKey(providerField, key string) bool {
 
 // GetAIKey retrieves an AI provider API key from the keychain.
 func GetAIKey(providerField string) string {
-	if !keyringAvailable() {
+	if !keyringReadable() {
 		return ""
 	}
 	return lookupSecret(aiKeyKey(providerField))
@@ -451,7 +471,7 @@ func GetAIKey(providerField string) string {
 
 // DeleteAIKey removes an AI provider API key from the keychain.
 func DeleteAIKey(providerField string) {
-	if !keyringAvailable() {
+	if !keyringReadable() {
 		return
 	}
 	_ = clearSecret(aiKeyKey(providerField))
@@ -482,8 +502,7 @@ func StorePluginSecret(pluginID, key, value string) error {
 		return fmt.Errorf("secret must be at least %d characters", MinPluginSecretLen)
 	}
 	if !keyringAvailable() {
-		_, reason := KeyringStatus()
-		return fmt.Errorf("system keychain unavailable: %s", reason)
+		return fmt.Errorf("system keychain unavailable: %s", keyringUnusableReason())
 	}
 	if err := storeSecret(pluginSecretKey(pluginID, key), value); err != nil {
 		return errors.New("could not write to the system keychain")
@@ -494,7 +513,7 @@ func StorePluginSecret(pluginID, key, value string) error {
 // GetPluginSecret returns a plugin secret and whether it is usable. Older
 // short values remain in the keychain but appear unset until replaced.
 func GetPluginSecret(pluginID, key string) (string, bool) {
-	if !keyringAvailable() {
+	if !keyringReadable() {
 		return "", false
 	}
 	v := lookupSecret(pluginSecretKey(pluginID, key))
@@ -506,9 +525,11 @@ func GetPluginSecret(pluginID, key string) (string, bool) {
 
 // DeletePluginSecret removes a plugin secret from the keychain.
 func DeletePluginSecret(pluginID, key string) error {
-	if !keyringAvailable() {
-		_, reason := KeyringStatus()
-		return fmt.Errorf("system keychain unavailable: %s", reason)
+	if !keyringReadable() {
+		if keyringDisabled() || !keyringHoldsNothing() {
+			return fmt.Errorf("system keychain unavailable: %s", keyringUnusableReason())
+		}
+		return nil // nothing to delete
 	}
 	_ = clearSecret(pluginSecretKey(pluginID, key))
 	return nil
@@ -526,7 +547,7 @@ func oauth2RefreshKey(id string) string {
 
 // StoreOAuth2Secret saves an OAuth2 client secret to the keychain.
 func StoreOAuth2Secret(id, secret string) bool {
-	if !keyringAvailable() || id == "" || secret == "" {
+	if id == "" || secret == "" || !keyringAvailable() {
 		return false
 	}
 	if err := storeSecret(oauth2SecretKey(id), secret); err != nil {
@@ -543,7 +564,7 @@ func GetOAuth2Secret(id, legacyName string) string {
 
 // StoreOAuth2RefreshToken saves an OAuth2 refresh token to the keychain.
 func StoreOAuth2RefreshToken(id, token string) bool {
-	if !keyringAvailable() || id == "" || token == "" {
+	if id == "" || token == "" || !keyringAvailable() {
 		return false
 	}
 	if err := storeSecret(oauth2RefreshKey(id), token); err != nil {
@@ -561,7 +582,7 @@ func GetOAuth2RefreshToken(id, legacyName string) string {
 // DeleteOAuth2Secrets removes an account's OAuth2 secrets from the keychain,
 // both generations of the key.
 func DeleteOAuth2Secrets(id, legacyName string) {
-	if !keyringAvailable() {
+	if !keyringReadable() {
 		return
 	}
 	for _, key := range []func(string) string{oauth2SecretKey, oauth2RefreshKey} {
