@@ -1817,7 +1817,9 @@ tags**:
   tag: needs reply, urgency, importance, the default category color, and the
   known categories (github, shipping, security, suspicious, calendar,
   newsletter, support, social, billing, receipt, notification, personal). Other categories use the
-  default category color. Select a tag and press `b` or `f` to open a visual
+  default category color. Your server tags, such as Work or one a filter created, are
+  listed after them; picking a color there sets it in every account that has the tag,
+  and the text color follows from it. Select a tag and press `b` or `f` to open a visual
   color picker for that swatch: `tab` moves between the RGB sliders (or the
   HSL field in HSL mode, toggled with `m`) and the hex/R/G/B/H/S/L fields,
   `↑↓←→` adjust whatever has focus, and `enter` on a field types an exact

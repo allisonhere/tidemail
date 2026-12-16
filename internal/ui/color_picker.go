@@ -557,6 +557,11 @@ func (m Model) handleColorPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					cp.message = err.Error()
 					return m, nil
 				}
+			case strings.HasPrefix(cp.key, mailTagKeyPrefix):
+				if err := m.setMailTagColor(strings.TrimPrefix(cp.key, mailTagKeyPrefix), cp.hex()); err != nil {
+					cp.message = err.Error()
+					return m, nil
+				}
 			default:
 				m.setTagColor(cp.key, cp.field, cp.hex())
 			}
@@ -612,7 +617,7 @@ func (m Model) renderColorPicker() string {
 	muted := base.Foreground(chrome.muted)
 	bodyW := max(1, winW-4)
 
-	label := tagColorLabel(cp.key)
+	label := m.tagColorRowLabel(cp.key)
 	if cp.origin == overlayMailTags || cp.origin == overlayClassification {
 		label = "Mail tag: " + cp.key
 	}
