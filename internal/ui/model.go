@@ -482,6 +482,9 @@ type Model struct {
 	settings Settings
 
 	pendingBulkDelete []db.Message
+	// pendingConversationDelete says pendingBulkDelete is one collapsed
+	// conversation, whose first message is the email the list previews.
+	pendingConversationDelete bool
 	// pendingPermanentDelete waits for the delete-forever confirmation prompt.
 	pendingPermanentDelete []db.Message
 	// draftPushGen numbers each draft's latest save so only the last scheduled upload runs.
@@ -2779,7 +2782,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.clearStatusCmd()
 		}
 		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
-			msgs := m.selectedActionMessages()
+			msgs := m.removalMessages()
 			if m.hasSelection() {
 				m.clearSelection()
 			}
@@ -2813,16 +2816,16 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.deleteDraftCmd(id)
 		}
 		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
-			selected := m.selectedActionMessages()
+			selected := m.removalMessages()
 			if len(selected) > 0 {
 				if len(selected) > 1 && m.hasSelection() {
 					m.pendingBulkDelete = append([]db.Message(nil), m.withMixedViewCopies(selected)...)
+					m.pendingConversationDelete = false
 					m.overlay = overlayBulkDeleteConfirm
 					return m, nil
 				}
-				m.pendingBulkDelete = nil
 				m.clearSelection()
-				return m, m.scheduleDelete(m.withMixedViewCopies(selected))
+				return m, m.deleteLine(selected)
 			}
 		}
 		return m, nil
@@ -3667,14 +3670,22 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case keyMatches(msg, m.keys.Yes), keyMatches(msg, m.keys.Confirm):
 			selected := append([]db.Message(nil), m.pendingBulkDelete...)
 			m.pendingBulkDelete = nil
+			m.pendingConversationDelete = false
 			m.overlay = overlayNone
 			m.clearSelection()
 			if len(selected) == 0 {
 				return m, nil
 			}
 			return m, m.scheduleDelete(selected)
+		case msg.String() == "o" && m.pendingConversationDelete && len(m.pendingBulkDelete) > 0:
+			one := m.pendingBulkDelete[:1:1]
+			m.pendingBulkDelete = nil
+			m.pendingConversationDelete = false
+			m.overlay = overlayNone
+			return m, m.scheduleDelete(m.withMixedViewCopies(one))
 		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
 			m.pendingBulkDelete = nil
+			m.pendingConversationDelete = false
 			m.overlay = overlayNone
 			return m, nil
 		}

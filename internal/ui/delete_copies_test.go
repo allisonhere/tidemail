@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +194,103 @@ func TestBulkDeleteConfirmCountsCopies(t *testing.T) {
 	f.press('d')
 	if f.model.overlay != overlayBulkDeleteConfirm || len(f.model.pendingBulkDelete) != 3 {
 		t.Fatalf("confirmation covers %d messages, want 3", len(f.model.pendingBulkDelete))
+	}
+}
+
+func TestRemovingACollapsedConversationTakesItAll(t *testing.T) {
+	for _, key := range []rune{'d', 'a'} {
+		f := newCopiesFixture(t, true)
+		f.show(t, f.last.ID, f.first, f.reply, f.last)
+		f.model.messageCursor = 0
+		if !f.model.currentConversationCollapsed() {
+			t.Fatal("fixture did not form a collapsed conversation")
+		}
+		f.press(key)
+		if key == 'd' {
+			if f.model.overlay != overlayBulkDeleteConfirm || len(f.pendingIDs()) != 0 {
+				t.Fatal("deleting a conversation must ask first")
+			}
+			f.model.width, f.model.height = 100, 30
+			if view := f.model.View(); !strings.Contains(view, "Delete the entire conversation?") || !strings.Contains(view, "2 emails from a@x") {
+				t.Fatalf("prompt does not say what goes:\n%s", view)
+			}
+			f.press('y')
+		}
+		if ids := f.pendingIDs(); len(ids) != 2 || !ids[f.first.ID] || !ids[f.reply.ID] {
+			t.Fatalf("key=%c acted on %v, want the whole conversation", key, ids)
+		}
+		if cur := f.model.currentRowMessage(); cur == nil || cur.ID != f.last.ID {
+			t.Fatalf("key=%c left the line in place", key)
+		}
+		f.model.undoLatestDestructive()
+		if len(f.model.filteredMessages) != 3 {
+			t.Fatal("undo must restore the conversation")
+		}
+	}
+}
+
+func TestRemovingOneEmailOfAConversation(t *testing.T) {
+	// Expanded: only the email under the cursor.
+	f := newCopiesFixture(t, true)
+	f.show(t, f.last.ID, f.first, f.reply, f.last)
+	f.model.messageCursor = 0
+	f.model.toggleCurrentConversation()
+	f.press('d')
+	if ids := f.pendingIDs(); len(ids) != 1 || !ids[f.first.ID] {
+		t.Fatalf("expanded: acted on %v, want the parent only", ids)
+	}
+
+	// Reading: only the email that is open.
+	f = newCopiesFixture(t, true)
+	f.show(t, f.last.ID, f.first, f.reply, f.last)
+	f.model.messageCursor = 0
+	f.model.focused = paneContent
+	f.press('d')
+	if ids := f.pendingIDs(); len(ids) != 1 || ids[f.reply.ID] {
+		t.Fatalf("reader: acted on %v, want the open email only", ids)
+	}
+}
+
+func TestDeletingSelectedCollapsedLinesConfirmsTheFullCount(t *testing.T) {
+	f := newCopiesFixture(t, true)
+	f.show(t, f.last.ID, f.first, f.reply, f.last)
+	f.model.messageCursor = 0
+	f.model, _ = pressKey(f.model, tea.KeyMsg{Type: tea.KeySpace})
+	f.press('d')
+	if f.model.overlay != overlayBulkDeleteConfirm || len(f.model.pendingBulkDelete) != 2 {
+		t.Fatalf("overlay %v covers %d messages, want a confirmation for 2", f.model.overlay, len(f.model.pendingBulkDelete))
+	}
+}
+
+func TestDeleteConversationPromptAlternatives(t *testing.T) {
+	ask := func() copiesFixture {
+		f := newCopiesFixture(t, true)
+		// The first email is there twice, once per account.
+		f.show(t, f.last.ID, f.first, f.second, f.reply, f.last)
+		f.model.messageCursor = 0
+		f.press('d')
+		if !f.model.pendingConversationDelete || len(f.model.pendingBulkDelete) != 3 {
+			t.Fatalf("prompt covers %d messages, want 3", len(f.model.pendingBulkDelete))
+		}
+		return f
+	}
+	f := ask()
+	f.press('o')
+	if ids := f.pendingIDs(); len(ids) != 2 || ids[f.reply.ID] || f.model.overlay != overlayNone {
+		t.Fatalf("only the first: acted on %v, want both its copies and not the reply", ids)
+	}
+	f = ask()
+	f.press('n')
+	if len(f.pendingIDs()) != 0 || f.model.overlay != overlayNone || f.model.pendingConversationDelete {
+		t.Fatal("cancel must leave the conversation alone")
+	}
+	// "o" belongs to the conversation prompt, not to the one for selected messages.
+	f = newCopiesFixture(t, false)
+	f.show(t, f.last.ID, f.first, f.last)
+	f.model.selectedMessages = map[int64]bool{f.first.ID: true, f.last.ID: true}
+	f.press('d')
+	f.press('o')
+	if f.model.overlay != overlayBulkDeleteConfirm || len(f.pendingIDs()) != 0 {
+		t.Fatal("o acted on the selected-messages prompt")
 	}
 }

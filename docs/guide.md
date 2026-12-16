@@ -345,9 +345,18 @@ If a selected parent becomes a child, its conversation opens to keep it visible.
 Expansion lasts through refreshes in the same view; changing folders, searches,
 or disabling grouping resets it.
 
-Delete, archive, move, star, tags, and `Space` selection affect only the selected
-email, including a parent. Removing a parent promotes the next-oldest surviving
-email. Explicit multi-selection still acts on the selected emails.
+In the message list, `d` on a collapsed conversation asks whether to delete the
+entire conversation, with the number of emails and who they are from. `y` or `Enter`
+deletes them all, `o` only the first one (the email the list previews), and `Esc`
+cancels. `a` archives them all without asking. Either way the line goes away, the
+status bar counts the emails (`delete pending 3`), and `Ctrl+Z` brings them all back. To remove a single email,
+expand the conversation first, or press `d` while reading that email. In Unread Only
+mode, read messages that are hidden stay. Removing a parent of an expanded
+conversation promotes the next-oldest surviving email.
+
+Move, delete forever, star, tags, and `Space` selection affect only the selected
+email, including a parent. Explicit multi-selection acts on the selected emails;
+`d` and `a` take in the whole conversation for each selected collapsed line.
 
 The same email can reach two of your accounts, for example when Gmail collects
 mail from another address you also added to TideMail. In the Unified Inbox and

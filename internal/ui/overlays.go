@@ -121,18 +121,24 @@ func (m Model) renderOverlay(base string) string {
 
 	case overlayBulkDeleteConfirm:
 		winW := 48
+		text := fmt.Sprintf("Delete %d selected messages?", len(m.pendingBulkDelete))
+		title, keys := "delete messages?", []string{"y/enter", "delete", "esc", "cancel"}
+		if m.pendingConversationDelete && len(m.pendingBulkDelete) > 0 {
+			winW = max(1, min(m.width-4, 64))
+			text = conversationDeletePrompt(m.pendingBulkDelete, max(1, winW-4))
+			title, keys = "delete conversation?", []string{"y/enter", "delete all", "o", "only the first", "esc", "cancel"}
+		}
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
-		count := len(m.pendingBulkDelete)
 		body := lipgloss.NewStyle().
 			Background(chrome.baseBg).
 			Foreground(chrome.text).
 			Width(winW).
 			Padding(1, 2).
-			Render(fmt.Sprintf("Delete %d selected messages?", count))
-		hints := renderSoftHints(winW, chrome, "y/enter", "delete", "esc", "cancel")
+			Render(text)
+		hints := renderSoftHints(winW, chrome, keys...)
 		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
-		box = renderSoftPanelBox(inner, winW, "tidemail", "delete messages?", chrome)
+		box = renderSoftPanelBox(inner, winW, "tidemail", title, chrome)
 
 	case overlayPermanentDeleteConfirm:
 		winW := 56

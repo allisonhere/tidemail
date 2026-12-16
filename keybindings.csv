@@ -88,7 +88,7 @@ SaveAttach,ctrl+d,ctrl+d,save attachments,content
 OpenAttach,alt+o,alt+o,open one attachment with the default application; programs and unfamiliar types ask first and encrypted mail is refused,content
 Add,a,a,add account (account list); add identity (identity list),account_manager
 Edit,e,e,edit account (account list); edit identity (identity list),account_manager
-Delete,d,d,"delete (messages: hidden at once, 6s undo window then server confirmation; identity list: remove the identity after asking)",account_manager+main
+Delete,d,d,"delete (messages: a collapsed conversation asks first and goes as a whole; hidden at once, 6s undo window then server confirmation; identity list: remove the identity after asking)",account_manager+main
 DeleteForever,alt+d,alt+d,delete selected message(s) forever without moving them to Trash (asks first and only y confirms; then the 6s undo window),message list+content
 SaveAccount,"ctrl+s,f2",ctrl+s,save account (identity editor: keep the identity in the form),account_manager
 TestAccount,"ctrl+t,f5",ctrl+t,test account,account_manager

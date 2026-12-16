@@ -289,7 +289,9 @@ func TestExpandableRendering(t *testing.T) {
 	}
 }
 
-func TestExpandableParentActionsAreSingleMessage(t *testing.T) {
+// Actions on a conversation address the one email under the cursor, except that
+// delete and archive on a collapsed conversation take everything its line shows.
+func TestExpandableParentActionScope(t *testing.T) {
 	for _, action := range []string{"delete", "archive", "move", "space", "plugin", "dismiss", "star"} {
 		for _, child := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/child=%t", action, child), func(t *testing.T) {
@@ -317,15 +319,16 @@ func TestExpandableParentActionsAreSingleMessage(t *testing.T) {
 						key = 'a'
 					}
 					m = conversationKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
-					if len(m.pendingDestructiveActions) != 1 || len(m.pendingDestructiveActions[0].Entries) != 1 || m.pendingDestructiveActions[0].Entries[0].Message.ID != id {
-						t.Fatal("ordinary action targeted hidden members")
+					removed := 3 // copies of one email, so delete does not ask
+					if child {
+						removed = 1
 					}
-					// Delete and archive both hide their target at once.
-					if len(m.filteredMessages) != 2 {
-						t.Fatal("ordinary action hid siblings")
+					if len(m.pendingDestructiveActions) != 1 || len(m.pendingDestructiveActions[0].Entries) != removed || m.pendingDestructiveActions[0].Entries[0].Message.ID != id {
+						t.Fatalf("action took the wrong emails, want %d", removed)
 					}
-					if !child && m.currentRowMessage().ID != f.messages[1].ID {
-						t.Fatal("parent not replaced by next-ranked survivor")
+					// Delete and archive both hide their targets at once.
+					if len(m.filteredMessages) != 3-removed {
+						t.Fatalf("%d emails left, want %d", len(m.filteredMessages), 3-removed)
 					}
 					// Undo returns to the restored message.
 					wantID := id

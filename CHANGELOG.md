@@ -8,6 +8,11 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- `d` and `a` in the message list now delete or archive a whole collapsed
+  conversation. They used to remove only its first message, and the next one took
+  over the same line, so nothing seemed to happen. Delete asks first, and `o` there
+  deletes only the first email. `Ctrl+Z` restores them all.
+  Expand the conversation, or open an email, to remove a single one.
 - Retention: `6m` and `1y` now mean calendar months and years, not 180 and
   365 days. The policy form and the preview show the exact cutoff day
   ("received before 11 Jun 2026"), so the counts can be checked against server

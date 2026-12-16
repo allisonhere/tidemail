@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/allisonhere/tidemail/internal/conversation"
 	"github.com/allisonhere/tidemail/internal/db"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // messageThread is a conversation from TideMail's shared thread engine.
@@ -299,6 +302,90 @@ func (m Model) selectedActionMessages() []db.Message {
 		}
 	}
 	return msgs
+}
+
+// removalMessages is what delete and archive act on, so that the line they are
+// pressed on goes away. In the message list a collapsed conversation is one line:
+// all the messages it shows are included, for a selected line too. In the reader,
+// or on an expanded conversation, it is the one email.
+func (m *Model) removalMessages() []db.Message {
+	if m.focused != paneMessages || !m.threadedMessagesEnabled() {
+		return m.selectedActionMessages()
+	}
+	if !m.hasSelection() {
+		if m.currentConversationCollapsed() {
+			return append([]db.Message(nil), m.currentParentThread().Messages...)
+		}
+		return m.currentRowMessages()
+	}
+	var msgs []db.Message
+	for _, thread := range m.messageThreads {
+		whole := m.selectedMessages[thread.Messages[0].ID] && !m.threadExpanded(thread)
+		for _, msg := range thread.Messages {
+			if whole || m.selectedMessages[msg.ID] {
+				msgs = append(msgs, msg)
+			}
+		}
+	}
+	return msgs
+}
+
+// commandRemovalMessages is removalMessages for the command palette, whose target
+// may be the email in the reader rather than the row under the cursor.
+func (m *Model) commandRemovalMessages(target db.Message) []db.Message {
+	if row := m.currentRowMessage(); m.focused == paneMessages && row != nil && row.ID == target.ID && m.currentConversationCollapsed() {
+		return append([]db.Message(nil), m.currentParentThread().Messages...)
+	}
+	return []db.Message{target}
+}
+
+// distinctEmails keeps one of each email in msgs, in order: the same email can be
+// there more than once, as copies from several accounts.
+func distinctEmails(msgs []db.Message) []db.Message {
+	seen := make(map[string]bool, len(msgs))
+	var out []db.Message
+	for _, msg := range msgs {
+		if key := db.MessageKey(msg); !seen[key] {
+			seen[key] = true
+			out = append(out, msg)
+		}
+	}
+	return out
+}
+
+// deleteLine deletes the messages one line of the list stands for. A conversation
+// of several emails asks first; a single email, or copies of one, go at once.
+func (m *Model) deleteLine(msgs []db.Message) tea.Cmd {
+	all := m.withMixedViewCopies(msgs)
+	if len(distinctEmails(msgs)) < 2 {
+		m.pendingBulkDelete = nil
+		return m.scheduleDelete(all)
+	}
+	m.pendingBulkDelete = append([]db.Message(nil), all...)
+	m.pendingConversationDelete = true
+	m.overlay = overlayBulkDeleteConfirm
+	return nil
+}
+
+// conversationDeletePrompt is the question deleteLine asks: how many emails, from
+// whom, about what.
+func conversationDeletePrompt(msgs []db.Message, width int) string {
+	emails := distinctEmails(msgs)
+	seen := map[string]bool{}
+	var senders []string
+	for _, msg := range emails {
+		if name := sanitizePluginLine(senderDisplay(msg.From)); name != "" && !seen[name] {
+			seen[name] = true
+			senders = append(senders, name)
+		}
+	}
+	from := strings.Join(senders, ", ")
+	if len(senders) > 3 {
+		from = fmt.Sprintf("%s and %d more", strings.Join(senders[:3], ", "), len(senders)-3)
+	}
+	return "Delete the entire conversation?\n\n" +
+		truncate(sanitizePluginLine(emails[0].Subject), width) + "\n" +
+		truncate(fmt.Sprintf("%d emails from %s", len(emails), from), width)
 }
 
 func (m *Model) toggleCurrentRowSelection() {

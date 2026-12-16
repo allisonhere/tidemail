@@ -96,7 +96,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Enter.Help().Key, "expand/collapse a conversation parent; open a child or single message; in Drafts, open the draft in compose"},
 				{keys.Right.Help().Key + "/" + keys.NextPane.Help().Key, "focus the reader, including on a conversation parent"},
 				{"conversations", "▸ collapsed, ▾ expanded; children have muted tree connectors; every row previews one email"},
-				{"actions", "delete, archive, move, star and Space affect only the selected email, including parents; explicit selections remain separate"},
+				{"actions", "delete on a collapsed conversation asks, then deletes all the messages it shows (o: only the first); archive takes them all; expand it, or open an email, to remove just one; move, star and Space affect only the selected email"},
 				{"copies", "in Unified Inbox and Needs You, delete and archive also act on copies of the same email in your other accounts; ctrl+z restores them all"},
 				{"auto", "moving down past the last message loads older mail from the server"},
 				{keys.ReaderScrollDown.Help().Key + "/" + keys.ReaderScrollUp.Help().Key, "scroll the open message one row down or up without leaving the list"},
