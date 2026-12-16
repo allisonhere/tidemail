@@ -165,6 +165,7 @@ func (m *Model) renderMessagesPane() string {
 					sender = waitingFor
 				}
 			}
+			subject, sender = m.withConversationIcon(chevron != "", subject, sender)
 			// Search rows already carry "[account / folder]" in their title.
 			if mixedAccounts && !m.searchActive() {
 				fixed := lipgloss.Width(dot) + lipgloss.Width(star) + 4
@@ -365,7 +366,7 @@ func (m *Model) applyFilterPreservingCollapsed(collapsed bool) {
 	}
 	view := m.conversationView()
 	if view != m.expansionView {
-		m.expandedMessages = nil
+		m.toggledMessages = nil
 		m.expansionView = view
 		selectedID = 0
 	}

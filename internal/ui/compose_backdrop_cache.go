@@ -64,7 +64,7 @@ func (m *Model) composePaneKey() displayKey {
 		animation = time.Now().UnixNano()
 	}
 	return displayKey{
-		initialLoading: m.initialLoading, needsYouLoaded: m.needsYou.countLoaded, waitingLoaded: m.waiting.loaded, snoozeLoaded: m.snooze.loaded, selectedCount: len(m.selectedMessages), expandedCount: len(m.expandedMessages),
+		initialLoading: m.initialLoading, needsYouLoaded: m.needsYou.countLoaded, waitingLoaded: m.waiting.loaded, snoozeLoaded: m.snooze.loaded, selectedCount: len(m.selectedMessages), expandedCount: len(m.toggledMessages),
 		revision: m.composeDisplayRevision, clock: clock, width: m.width, height: m.height, focused: m.focused,
 		sidebarCursor: m.sidebarCursor, sidebarOffset: m.sidebarOffset, messageCursor: m.messageCursor, listOffset: m.listOffset,
 		viewportOffset: m.viewport.YOffset, viewportWidth: m.viewport.Width, viewportHeight: m.viewport.Height,

@@ -209,7 +209,7 @@ func TestExpandableLifecycle(t *testing.T) {
 	m.toggleCurrentConversation()
 	m.cfg.Display.ThreadedConversations = false
 	m.applyFilter()
-	if len(m.messageRows) != 0 || len(m.expandedMessages) != 0 || m.activeMessageRowCount() != 6 {
+	if len(m.messageRows) != 0 || len(m.toggledMessages) != 0 || m.activeMessageRowCount() != 6 {
 		t.Fatal("flat mode")
 	}
 	m.cfg.Display.ThreadedConversations = true

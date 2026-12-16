@@ -35,24 +35,25 @@ type conversationView struct {
 	kind      sidebarRowKind
 	mailboxID int64
 	query     string
+	open      bool // the default the marks are relative to
 }
 
 func (m *Model) conversationView() conversationView {
 	if m.searchActive() {
-		return conversationView{query: m.searchQuery}
+		return conversationView{query: m.searchQuery, open: m.cfg.Display.ConversationsOpen}
 	}
 	if m.sidebarCursor >= 0 && m.sidebarCursor < len(m.sidebarRows) {
 		row := m.sidebarRows[m.sidebarCursor]
-		return conversationView{kind: row.kind, mailboxID: row.mailboxID}
+		return conversationView{kind: row.kind, mailboxID: row.mailboxID, open: m.cfg.Display.ConversationsOpen}
 	}
-	return conversationView{}
+	return conversationView{open: m.cfg.Display.ConversationsOpen}
 }
 
 func (m *Model) rebuildMessageThreads() {
 	if !m.threadedMessagesEnabled() {
 		m.messageThreads = nil
 		m.messageRows = nil
-		m.expandedMessages = nil
+		m.toggledMessages = nil
 		return
 	}
 	threads := buildMessageThreads(m.filteredMessages)
@@ -116,9 +117,17 @@ func (m *Model) rebuildMessageThreads() {
 	m.rebuildMessageRows()
 }
 
+// threadExpanded reports whether a conversation shows its children. They start
+// the way the conversations_open setting says; a mark in toggledMessages on any
+// member means the user switched this one.
 func (m *Model) threadExpanded(thread messageThread) bool {
+	open := m.cfg.Display.ConversationsOpen && thread.Count > 1
+	return m.threadToggled(thread) != open
+}
+
+func (m *Model) threadToggled(thread messageThread) bool {
 	for _, msg := range thread.Messages {
-		if m.expandedMessages[msg.ID] {
+		if m.toggledMessages[msg.ID] {
 			return true
 		}
 	}
@@ -130,11 +139,15 @@ func (m *Model) rebuildMessageRows() {
 	m.messageRows = nil
 	for i, thread := range m.messageThreads {
 		m.messageRows = append(m.messageRows, messageRow{ThreadIndex: i})
+		if m.threadToggled(thread) {
+			for _, msg := range thread.Messages {
+				m.toggledMessages[msg.ID] = true // include new arrivals
+			}
+		}
 		if !m.threadExpanded(thread) {
 			continue
 		}
-		for j, msg := range thread.Messages {
-			m.expandedMessages[msg.ID] = true // include new arrivals
+		for j := range thread.Messages {
 			if j > 0 {
 				m.messageRows = append(m.messageRows, messageRow{ThreadIndex: i, MessageIndex: j})
 			}
@@ -216,13 +229,13 @@ func (m *Model) toggleCurrentConversation() bool {
 		return false
 	}
 	id := thread.Representative.ID
-	expanded := m.threadExpanded(*thread)
-	if m.expandedMessages == nil {
-		m.expandedMessages = make(map[int64]bool)
+	toggled := m.threadToggled(*thread)
+	if m.toggledMessages == nil {
+		m.toggledMessages = make(map[int64]bool)
 	}
 	members := thread.Messages
-	if expanded && m.showUnreadOnly {
-		// Hidden cached members may still carry expansion markers. Clear only
+	if toggled && m.showUnreadOnly {
+		// Hidden cached members may still carry marks. Clear only
 		// this conversation, without exposing read history in the visible rows.
 		for _, cached := range buildMessageThreads(m.messages) {
 			for _, member := range cached.Messages {
@@ -234,10 +247,10 @@ func (m *Model) toggleCurrentConversation() bool {
 		}
 	}
 	for _, msg := range members {
-		if expanded {
-			delete(m.expandedMessages, msg.ID)
+		if toggled {
+			delete(m.toggledMessages, msg.ID)
 		} else {
-			m.expandedMessages[msg.ID] = true
+			m.toggledMessages[msg.ID] = true
 		}
 	}
 	m.rebuildMessageRows()

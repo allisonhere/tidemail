@@ -313,9 +313,11 @@ unsubscribe option when the message provides one.
 ### Expandable conversations
 
 Press `g` to toggle conversation grouping (also in Settings → Display).
-Conversations start collapsed with `▸`; `Enter` on their parent expands or
+Conversations start collapsed with `▸`, or open if you turn on **Settings → Display →
+Conversations start open** (`conversations_open = true` in `[display]`); `Enter` on their parent expands or
 collapses them with `▾`, keeping focus in the message list. The chevron uses the
-existing spacer immediately before the sender; the read/unread indicator and
+existing spacer immediately before the sender, and a speech-bubble icon before the
+sender's name marks the row when icons are on and your tag style uses a Nerd Font; the read/unread indicator and
 sender/subject columns stay fixed. Several conversations can stay open. Children
 have muted `├─` / `└─` connectors at the parent's sender and subject column starts,
 indenting only the child text. With the sender hidden, the chevron precedes the
@@ -342,7 +344,7 @@ message marked read when you open it keeps its place until you leave the reader
 its priority; Needs You, Waiting on Them, and Snoozed retain their view ordering.
 Selection follows the email's database identity across sorting and refreshes.
 If a selected parent becomes a child, its conversation opens to keep it visible.
-Expansion lasts through refreshes in the same view; changing folders, searches,
+What you open or close lasts through refreshes in the same view; changing folders, searches,
 or disabling grouping resets it.
 
 In the message list, `d` on a collapsed conversation asks whether to delete the

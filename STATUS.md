@@ -57,7 +57,7 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   and are left off reply-all Cc. One mailbox, one sync.
 
 - **Expandable conversations, milestone 1**: derived visible rows, oldest-message
-  parents (or newest with `conversation_newest_parent`; children oldest to newest; the list ordering only places conversations), independent session expansion, muted sender/subject tree connectors,
+  parents (or newest with `conversation_newest_parent`; children oldest to newest; the list ordering only places conversations), independent session expansion (collapsed at first, or open with `conversations_open`), muted sender/subject tree connectors,
   individual-email previews, and existing keyboard/mouse navigation. Ordinary
   actions target one email even on parents; explicit selections stay separate.
   Collapsed `x` toggles the whole conversation; expanded rows toggle individually

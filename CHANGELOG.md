@@ -38,6 +38,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Added
 
+- Settings → Display → **Conversations start open** (`conversations_open`) shows
+  conversations expanded in the message list until you close them.
+- Conversation rows have a speech-bubble icon before the sender, with icons on and a
+  Nerd Font tag style.
 - Filters can add a tag: choose **Add tag** in the form, or write `tag mail from
   nixihost with #servers`. Typing a new name after `#` offers **+ create tag**, and
   the tag is created when the rule is saved. It is stored on the mail server. Rules

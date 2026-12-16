@@ -259,10 +259,12 @@ type DisplayConfig struct {
 	// ConversationNewestParent makes a conversation's newest message its
 	// parent, with children newest to oldest; by default the oldest is the parent.
 	ConversationNewestParent bool `toml:"conversation_newest_parent"`
-	ReadingWidth             int  `toml:"reading_width"`
-	AccountsWidthPercent     int  `toml:"accounts_width_percent"`
-	MessagesHeightPercent    int  `toml:"messages_height_percent"`
-	ConfirmQuit              bool `toml:"confirm_quit"`
+	// ConversationsOpen shows conversations expanded until they are collapsed.
+	ConversationsOpen     bool `toml:"conversations_open"`
+	ReadingWidth          int  `toml:"reading_width"`
+	AccountsWidthPercent  int  `toml:"accounts_width_percent"`
+	MessagesHeightPercent int  `toml:"messages_height_percent"`
+	ConfirmQuit           bool `toml:"confirm_quit"`
 	// FiltersEnabled runs the saved filters on arriving mail. Off pauses them;
 	// testing and running a filter by hand still work.
 	FiltersEnabled bool `toml:"filters_enabled"`

@@ -199,7 +199,7 @@ type Model struct {
 	filteredMessages    []db.Message
 	messageThreads      []messageThread
 	messageRows         []messageRow
-	expandedMessages    map[int64]bool
+	toggledMessages     map[int64]bool
 	expansionView       conversationView
 	drafts              []db.Draft
 	messageCursor       int
@@ -4977,7 +4977,7 @@ func (m *Model) clearMessages() {
 	m.filteredMessages = nil
 	m.messageThreads = nil
 	m.messageRows = nil
-	m.expandedMessages = nil
+	m.toggledMessages = nil
 	m.drafts = nil
 	m.messageCursor = 0
 	m.listOffset = 0
@@ -5022,7 +5022,7 @@ func (m Model) handleSearchCharacter(newValue string) (tea.Model, tea.Cmd) {
 	m.filteredMessages = nil
 	m.messageThreads = nil
 	m.messageRows = nil
-	m.expandedMessages = nil
+	m.toggledMessages = nil
 	m.clearSelection()
 	if m.searchQuery == "" {
 		return m, nil
@@ -5207,10 +5207,17 @@ func (m *Model) indexOfFilteredMessage(messageID int64) int {
 		for _, thread := range m.messageThreads {
 			for _, msg := range thread.Messages {
 				if msg.ID == messageID {
-					if m.expandedMessages == nil {
-						m.expandedMessages = make(map[int64]bool)
+					// The message is hidden in a collapsed conversation: open it.
+					if m.threadToggled(thread) {
+						for _, member := range thread.Messages {
+							delete(m.toggledMessages, member.ID)
+						}
+					} else {
+						if m.toggledMessages == nil {
+							m.toggledMessages = make(map[int64]bool)
+						}
+						m.toggledMessages[messageID] = true
 					}
-					m.expandedMessages[messageID] = true
 					m.rebuildMessageRows()
 					return m.indexOfFilteredMessage(messageID)
 				}

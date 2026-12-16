@@ -78,6 +78,22 @@ func (m *Model) attachmentMarker(has bool) string {
 	}
 }
 
+// conversationIcon marks the row of a conversation. It is a Nerd Font glyph, so
+// like the paperclip it needs a Nerd Font tag style; other setups have the arrow.
+const conversationIcon = "\uf086"
+
+// withConversationIcon puts the icon in front of a conversation row's sender, or of
+// its subject when senders are hidden. The columns keep their place and width.
+func (m *Model) withConversationIcon(conversation bool, subject, sender string) (string, string) {
+	if !conversation || m.styles.PlainUI || !m.iconsEnabled() || !m.nerdFontStyle() {
+		return subject, sender
+	}
+	if m.cfg.Display.ShowSender {
+		return subject, conversationIcon + " " + sender
+	}
+	return conversationIcon + " " + subject, sender
+}
+
 // withAttachmentMarker puts marker right after the star's own cell, ahead of
 // the star column's trailing cell (a space, or the conversation chevron), so
 // rows read "★@ Subject" and "★@▸Subject".
