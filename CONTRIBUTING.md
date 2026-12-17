@@ -18,6 +18,22 @@ Thanks for helping out! A few quick notes:
   than dropping them; mark deliberate ignores with `//nolint:errcheck`.
 - **Tests**: prefer table-driven tests; the UI package sandboxes config/data dirs via
   `testmain_test.go`.
+- **UI race-test shards**: CI runs the `internal/ui` race tests in four
+  time-balanced shards through `scripts/shard-ui-tests`. Slow test durations
+  live in `scripts/ui-test-timings.json`; tests not listed there get a default
+  weight, and stale timings keys fail the shard step. After changing slow
+  tests, refresh the timings from a passing race run (Go 1.26.12):
+  ```bash
+  go test ./internal/ui -race -timeout 20m -count=1 -json | go run ./scripts/shard-ui-tests -update-timings scripts/ui-test-timings.json
+  ```
+  To check one shard locally:
+  ```bash
+  run=$(go run ./scripts/shard-ui-tests -total 4 -index 0)
+  go test ./internal/ui -race -timeout 20m -count=1 -run "$run"
+  ```
+  Verify the helper with `go test ./scripts/shard-ui-tests`. To roll back to a
+  single race run, revert the CI sharding change and run
+  `go test ./... -race -timeout 20m`; there is no persistent state to clean up.
 - **UI preview flags**: see [`docs/flags.md`](docs/flags.md), including the
   App Password-only Gmail preview.
 - **Commits/releases**: releases are cut from `v*` tags via `deploy.sh`.

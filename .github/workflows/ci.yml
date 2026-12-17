@@ -14,10 +14,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-test:
-    name: Build, Vet & Test
+  build_vet:
+    name: Build & Vet
     runs-on: ubuntu-latest
-    # Full race runs have taken about 23 minutes on main.
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -60,15 +59,66 @@ jobs:
           GOARCH=arm64 go build ./...
 
       # The race detector needs cgo, which ubuntu-latest provides via gcc.
+      # The internal/ui race tests run in the sharded ui_test job below.
       - name: Test
-        # The UI package has over a thousand tests; its race run can exceed
-        # Go's default 10-minute per-package limit on hosted runners.
-        run: go test ./... -race -timeout 20m
+        run: |
+          packages=$(go list ./... | grep -v '/internal/ui$')
+          if [ -z "$packages" ]; then
+            echo "no packages to test" >&2
+            exit 1
+          fi
+          mapfile -t package_list <<< "$packages"
+          go test "${package_list[@]}" -race -timeout 20m
 
       - name: Interactive CLI smoke test
         run: |
           go build -o /tmp/tidemail-agent-cli .
           python scripts/verify-cli-interactive.py /tmp/tidemail-agent-cli
+
+  ui_test:
+    name: UI race tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test internal/ui shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          run=$(go run ./scripts/shard-ui-tests --total 4 --index "$SHARD")
+          go test ./internal/ui -race -timeout 20m -count=1 -run "$run"
+
+  # Keep the pre-sharding check name as one aggregate gate. It only passes when
+  # the build/vet/non-UI job and every UI race shard succeeded.
+  build-test:
+    name: Build, Vet & Test
+    needs: [build_vet, ui_test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check required jobs passed
+        env:
+          BUILD_VET: ${{ needs.build_vet.result }}
+          UI_TEST: ${{ needs.ui_test.result }}
+        run: |
+          echo "Build & Vet: $BUILD_VET"
+          echo "UI race tests: $UI_TEST"
+          if [ "$BUILD_VET" != "success" ] || [ "$UI_TEST" != "success" ]; then
+            echo "A required job did not succeed."
+            exit 1
+          fi
 
   # Cross-vetting cannot catch runtime differences such as Windows paths, so
   # run the database tests, which open real files, on Windows too.
