@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -64,6 +65,10 @@ func TestKeyringInUseRequiresEnabledAndInstalled(t *testing.T) {
 	t.Setenv("TIDEMAIL_DISABLE_KEYRING", "")
 	if !KeyringInUse() {
 		t.Fatal("enabled fake keyring must be in use")
+	}
+	t.Setenv("PATH", t.TempDir())
+	if KeyringInUse() {
+		t.Fatal("missing keyring tool must not be in use")
 	}
 }
 
@@ -248,9 +253,6 @@ func TestFillSecretsSkipsCommandAccountsAndInertTokens(t *testing.T) {
 	if got := cmd.Accounts[0]; got.Password != "" || got.SMTPPassword != "" || got.RefreshToken != "kept" {
 		t.Fatalf("command/inert account filled = %+v", got)
 	}
-	if !strings.HasPrefix(cmd.Accounts[0].RefreshToken, "kept") {
-		t.Fatal("refresh token lost")
-	}
 }
 
 func TestStoreSMTPPasswordValidation(t *testing.T) {
@@ -322,7 +324,7 @@ func TestLookupAndDeleteAccountPasswordLegacyFallback(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("uses the fake secret-tool")
 	}
-	fakeSecretTool(t)
+	argLog := fakeSecretTool(t)
 	if StoreAccountPassword("acct", "id-secret") != true {
 		t.Fatal("could not store id secret")
 	}
@@ -355,6 +357,72 @@ func TestLookupAndDeleteAccountPasswordLegacyFallback(t *testing.T) {
 	}
 	if got := GetAccountPassword("same", "same"); got != "same-secret" {
 		t.Fatalf("same id/name = %q", got)
+	}
+	before, err := os.ReadFile(argLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := GetAccountPassword("missing-same", "missing-same"); got != "" {
+		t.Fatalf("missing same id/name = %q", got)
+	}
+	after, err := os.ReadFile(argLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	for _, line := range strings.Split(strings.TrimPrefix(string(after), string(before)), "\n") {
+		if strings.HasPrefix(line, "lookup ") && strings.Contains(line, "account:missing-same") {
+			calls++
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("same id/name missing key was looked up %d times, want 1:\n%s", calls, string(after)[len(before):])
+	}
+}
+
+func TestDeleteSameIDAndLegacyNameDoesNotDuplicateClears(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	argLog := fakeSecretTool(t)
+	if !StoreAccountPassword("same", "pw") {
+		t.Fatal("could not store account password")
+	}
+	before, err := os.ReadFile(argLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	DeleteAccountPassword("same", "same")
+	after, err := os.ReadFile(argLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clears := 0
+	for _, line := range strings.Split(strings.TrimPrefix(string(after), string(before)), "\n") {
+		if strings.HasPrefix(line, "clear ") && strings.Contains(line, "account:same") {
+			clears++
+		}
+	}
+	if clears != 1 {
+		t.Fatalf("DeleteAccountPassword cleared same key %d times, want 1:\n%s", clears, string(after)[len(before):])
+	}
+	before, err = os.ReadFile(argLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	DeleteOAuth2Secrets("same", "same")
+	after, err = os.ReadFile(argLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clears = 0
+	for _, line := range strings.Split(strings.TrimPrefix(string(after), string(before)), "\n") {
+		if strings.HasPrefix(line, "clear ") && strings.Contains(line, "oauth2") {
+			clears++
+		}
+	}
+	if clears != 2 {
+		t.Fatalf("DeleteOAuth2Secrets cleared same id/name %d times, want 2:\n%s", clears, string(after)[len(before):])
 	}
 }
 
@@ -406,5 +474,18 @@ func TestStripKeepsCompatKeyWithoutURL(t *testing.T) {
 	cfg := &Config{AI: AIConfig{CompatKey: "compat-key"}}
 	if stored := stripSecrets(cfg); stored != 0 || cfg.AI.CompatKey != "compat-key" {
 		t.Fatalf("stripSecrets without URL stored %d, key %q", stored, cfg.AI.CompatKey)
+	}
+}
+
+func TestSecurityStoreCommandLineLimitBoundary(t *testing.T) {
+	_, stdin, err := securityStoreCommand("abc", strings.Repeat("x", 3020))
+	if err != nil {
+		t.Fatalf("exact-limit command rejected: %v", err)
+	}
+	if len(stdin) != securityLineMax+1 {
+		t.Fatalf("exact-limit command line = %d bytes, want %d", len(stdin)-1, securityLineMax)
+	}
+	if _, _, err := securityStoreCommand("abc", strings.Repeat("x", 3022)); err == nil {
+		t.Fatal("over-limit command was accepted")
 	}
 }

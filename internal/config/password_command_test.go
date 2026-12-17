@@ -5,8 +5,10 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -310,20 +312,40 @@ func TestRunCommandPasswordsOnTerminalSkipsMissingCommands(t *testing.T) {
 func TestRunPasswordCommandTimeoutKillsProcessGroup(t *testing.T) {
 	freshCommandCache(t)
 	old := passwordCommandTimeout
-	passwordCommandTimeout = 100 * time.Millisecond
+	passwordCommandTimeout = 500 * time.Millisecond
 	t.Cleanup(func() { passwordCommandTimeout = old })
+	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	start := time.Now()
-	if _, err := RunPasswordCommand(`sleep 5 & sleep 5`); err == nil {
+	if _, err := RunPasswordCommand(`sleep 30 & echo $! > '` + pidFile + `'; wait`); err == nil {
 		t.Fatal("want a timeout error")
 	}
-	if took := time.Since(start); took > 600*time.Millisecond {
-		t.Fatalf("timeout took %v; a background child outlived the command's process group", took)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("timeout waited for the background child: %v", took)
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("background child pid file: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("background child pid %q: %v", raw, err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := syscall.Kill(pid, 0)
+		if err == syscall.ESRCH {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("background child %d survived the timeout (%v)", pid, err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
 func TestRunPasswordCommandTerminalFlagRequiresRealTerminal(t *testing.T) {
 	freshCommandCache(t)
-	if pw, err := runPasswordCommand(`read _ _ _ _ _ sid _ < /proc/$$/stat; [ "$sid" = "$$" ] && echo detached || echo attached`, true); err != nil || pw != "detached" {
+	if pw, err := runPasswordCommand(`pgid=$(ps -o pgid= -p $$ | tr -d ' '); [ "$pgid" = "$$" ] && echo detached || echo attached`, true); err != nil || pw != "detached" {
 		t.Fatalf("terminal=true without a tty must still detach: %q, %v", pw, err)
 	}
 }
