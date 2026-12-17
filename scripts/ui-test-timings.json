@@ -138,6 +138,7 @@
   "TestReaderSelectionViewDisplayChanges": 16.85,
   "TestReaderSelectionViewGeometryAndPlaceholders": 4.7,
   "TestReaderSelectionViewInvalidation": 2.15,
+  "TestReaderSelectionViewMatchesNormal": 12.6,
   "TestReaderViewportDirectSelectionResizeAndMessageChange": 1.16,
   "TestReaderViewportImmediateScrolling": 1.44,
   "TestReaderViewportLinksTransition": 4.77,

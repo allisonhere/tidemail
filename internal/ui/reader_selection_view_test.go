@@ -16,12 +16,8 @@ import (
 
 func assertSelectionScreen(t *testing.T, m Model) {
 	t.Helper()
-	view := m
-	// Mouse hit marking is process-global; screen assertions compare visible
-	// cells, so render the copies without mutating that flag.
-	view.cfg.Display.MouseSupport = false
-	got := view.View()
-	fresh := view
+	got := m.View()
+	fresh := m
 	fresh.readerMouse.view = nil
 	fresh.readerPanes = nil
 	want := fresh.View()
@@ -41,55 +37,46 @@ func TestReaderSelectionViewMatchesNormal(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(prev)
-	cases := []struct {
-		focus, transparent, headers bool
-	}{
-		{false, false, false}, {false, false, true},
-		{false, true, false}, {false, true, true},
-		{true, false, false}, {true, false, true},
-		{true, true, false}, {true, true, true},
-	}
-	bases := make([]Model, len(cases))
-	for i := range cases {
-		bases[i] = newReaderScrollBaseModel()
-	}
-	for i, tc := range cases {
-		t.Run(fmt.Sprintf("focus=%v/transparent=%v/headers=%v", tc.focus, tc.transparent, tc.headers), func(t *testing.T) {
-			t.Parallel()
-			m := prepareReaderScrollModel(bases[i], 1024, 100, 35, tc.focus)
-			m.cfg.Display.Transparent = tc.transparent
-			m.cfg.Display.ShowPaneHeaders = tc.headers
-			m.readerPanes.valid = false
-			m.contentLines = []string{"\x1b[31mStyled 界 e\u0301 text\x1b[0m", "\x1b]8;;https://example.com\x1b\\linked text\x1b]8;;\x1b\\", "third line", strings.Repeat("next line\n", 30)}
-			// Keep viewport and indexed lines consistent, including short-line padding.
-			m.contentLines = strings.Split(strings.Join(m.contentLines, "\n"), "\n")
-			m.contentLineCount = len(m.contentLines)
-			m.contentSearchMatches = []int{1}
-			m.contentSearchIdx = 0
-			m.viewport.SetContent(strings.Join(m.contentLines, "\n"))
-			m.viewport.SetYOffset(0)
-			x, y, _, height := m.readerMouseBounds()
-			events := []tea.Msg{
-				tea.MouseMsg{X: x + 2, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft},
-				tea.MouseMsg{X: x + 9, Y: y + 2, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft},
-				tea.MouseMsg{X: x + 4, Y: y, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft},
-				tea.MouseMsg{X: x + 7, Y: y + height, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft},
+	for _, focus := range []bool{false, true} {
+		for _, transparent := range []bool{false, true} {
+			for _, headers := range []bool{false, true} {
+				t.Run(fmt.Sprintf("focus=%v/transparent=%v/headers=%v", focus, transparent, headers), func(t *testing.T) {
+					m := readerScrollModel(1024, 100, 35, focus)
+					m.cfg.Display.Transparent = transparent
+					m.cfg.Display.ShowPaneHeaders = headers
+					m.readerPanes.valid = false
+					m.contentLines = []string{"\x1b[31mStyled 界 e\u0301 text\x1b[0m", "\x1b]8;;https://example.com\x1b\\linked text\x1b]8;;\x1b\\", "third line", strings.Repeat("next line\n", 30)}
+					// Keep viewport and indexed lines consistent, including short-line padding.
+					m.contentLines = strings.Split(strings.Join(m.contentLines, "\n"), "\n")
+					m.contentLineCount = len(m.contentLines)
+					m.contentSearchMatches = []int{1}
+					m.contentSearchIdx = 0
+					m.viewport.SetContent(strings.Join(m.contentLines, "\n"))
+					m.viewport.SetYOffset(0)
+					x, y, _, height := m.readerMouseBounds()
+					events := []tea.Msg{
+						tea.MouseMsg{X: x + 2, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft},
+						tea.MouseMsg{X: x + 9, Y: y + 2, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft},
+						tea.MouseMsg{X: x + 4, Y: y, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft},
+						tea.MouseMsg{X: x + 7, Y: y + height, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft},
+					}
+					for _, event := range events {
+						next, _ := m.Update(event)
+						m = next.(Model)
+						assertSelectionScreen(t, m)
+					}
+					next, _ := m.Update(readerSelectionTick(m.readerMouse.generation))
+					m = next.(Model)
+					assertSelectionScreen(t, m)
+					next, _ = m.Update(tea.MouseMsg{X: x + 7, Y: y + height, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+					m = next.(Model)
+					assertSelectionScreen(t, m)
+					next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+					m = next.(Model)
+					assertSelectionScreen(t, m)
+				})
 			}
-			for _, event := range events {
-				next, _ := m.Update(event)
-				m = next.(Model)
-				assertSelectionScreen(t, m)
-			}
-			next, _ := m.Update(readerSelectionTick(m.readerMouse.generation))
-			m = next.(Model)
-			assertSelectionScreen(t, m)
-			next, _ = m.Update(tea.MouseMsg{X: x + 7, Y: y + height, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
-			m = next.(Model)
-			assertSelectionScreen(t, m)
-			next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
-			m = next.(Model)
-			assertSelectionScreen(t, m)
-		})
+		}
 	}
 }
 
