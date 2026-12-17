@@ -2,8 +2,8 @@ package config
 
 import (
 	"os"
-	"reflect"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -685,8 +685,8 @@ func TestFoldThemeTagColors(t *testing.T) {
 	d := DisplayConfig{
 		TagColors: map[string]TagColor{"reply": {Fg: "#111111", Bg: "#222222"}},
 		ThemeTagColors: map[string]map[string]TagColor{
-			"zeta":  {"reply": {Fg: "#aaaaaa", Bg: "#bbbbbb"}, "urgent": {Fg: "#cccccc"}},
-			"alpha": {"reply": {Fg: "#dddddd"}},
+			"zeta":   {"reply": {Fg: "#aaaaaa", Bg: "#bbbbbb"}, "urgent": {Fg: "#cccccc"}},
+			"alpha":  {"reply": {Fg: "#dddddd"}},
 			"active": {"reply": {Bg: "#eeeeee"}, "fresh": {Fg: "#ffffff"}},
 		},
 	}

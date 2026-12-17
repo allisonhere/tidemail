@@ -8,13 +8,13 @@ import (
 
 func TestKeyringDisabledValues(t *testing.T) {
 	cases := map[string]bool{
-		"":        false,
-		"0":       false,
-		"false":   false,
-		"FALSE":   false,
-		" true ":  true,
-		"1":       true,
-		"yes":     true,
+		"":       false,
+		"0":      false,
+		"false":  false,
+		"FALSE":  false,
+		" true ": true,
+		"1":      true,
+		"yes":    true,
 	}
 	for value, want := range cases {
 		t.Run(value, func(t *testing.T) {
@@ -381,10 +381,10 @@ func TestDeleteOAuth2SecretsClearsBothGenerations(t *testing.T) {
 	}
 	fakeSecretTool(t)
 	for key, value := range map[string]string{
-		oauth2SecretKey("acct"):       "client-id-secret",
-		oauth2RefreshKey("acct"):      "refresh-id",
-		oauth2SecretKey("Work"):       "client-legacy-secret",
-		oauth2RefreshKey("Work"):      "refresh-legacy",
+		oauth2SecretKey("acct"):  "client-id-secret",
+		oauth2RefreshKey("acct"): "refresh-id",
+		oauth2SecretKey("Work"):  "client-legacy-secret",
+		oauth2RefreshKey("Work"): "refresh-legacy",
 	} {
 		if err := storeSecret(key, value); err != nil {
 			t.Fatalf("store %s: %v", key, err)
