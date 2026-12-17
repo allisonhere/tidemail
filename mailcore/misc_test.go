@@ -2,6 +2,7 @@ package mailcore
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -108,8 +109,8 @@ func TestGoogleSignInURLCancelAndSignals(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Done should close once the sign-in is cancelled")
 	}
-	if tok, err := s.Wait(); err == nil || tok != "" {
-		t.Fatalf("a cancelled sign-in must fail, got %q, %v", tok, err)
+	if tok, err := s.Wait(); !errors.Is(err, context.Canceled) || tok != "" {
+		t.Fatalf("a cancelled sign-in must preserve context cancellation, got %q, %v", tok, err)
 	}
 	s.Cancel() // cancelling twice must be safe
 }

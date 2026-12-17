@@ -2,6 +2,7 @@ package mailcore
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -25,8 +26,8 @@ func TestMicrosoftSignInURLAndCancel(t *testing.T) {
 		t.Fatalf("unexpected sign-in URL %q (%v)", s.AuthURL(), err)
 	}
 	s.Cancel()
-	if tok, err := s.Wait(); err == nil || tok != "" {
-		t.Fatalf("a cancelled sign-in must fail, got %q, %v", tok, err)
+	if tok, err := s.Wait(); !errors.Is(err, context.Canceled) || tok != "" {
+		t.Fatalf("a cancelled sign-in must preserve context cancellation, got %q, %v", tok, err)
 	}
 }
 
