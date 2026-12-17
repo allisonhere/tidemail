@@ -111,3 +111,30 @@ func TestResolveDownloadDir(t *testing.T) {
 		}
 	})
 }
+
+func TestDownloadDirFromUserDirsWithNoHomeNeverReadsCwd(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "user-dirs.dirs"), []byte("XDG_DOWNLOAD_DIR=\"/evil-cwd\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".config", "user-dirs.dirs"), []byte("XDG_DOWNLOAD_DIR=\"/evil-dot\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if got := downloadDirFromUserDirs(""); got != "" {
+		t.Fatalf("downloadDirFromUserDirs with no home = %q, want empty", got)
+	}
+}

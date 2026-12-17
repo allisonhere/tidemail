@@ -626,3 +626,45 @@ func TestReplyFocusBodySurvivesSaveAndLoad(t *testing.T) {
 		t.Fatal("reply_focus_body did not survive save/load")
 	}
 }
+
+func TestReorderAccountsTwoAccounts(t *testing.T) {
+	cfg := Config{Accounts: []AccountConfig{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}}
+	cfg.ReorderAccounts([]string{"b", "a"})
+	if len(cfg.Accounts) != 2 || cfg.Accounts[0].ID != "b" || cfg.Accounts[1].ID != "a" {
+		t.Fatalf("reordered accounts = %+v", cfg.Accounts)
+	}
+}
+
+func TestLoadZeroUpdateIntervalFallsBackToDefault(t *testing.T) {
+	writeTestConfig(t, "[updates]\ncheck_interval_hours = 0\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := DefaultConfig().Updates.CheckIntervalHours; cfg.Updates.CheckIntervalHours != want {
+		t.Fatalf("check_interval_hours = %d, want default %d", cfg.Updates.CheckIntervalHours, want)
+	}
+}
+
+func TestSaveKeepsNonDefaultGoogleOAuthCredentials(t *testing.T) {
+	oldID, oldSecret := DefaultGoogleClientID, DefaultGoogleClientSecret
+	DefaultGoogleClientID, DefaultGoogleClientSecret = "default-id", "default-secret"
+	t.Cleanup(func() { DefaultGoogleClientID, DefaultGoogleClientSecret = oldID, oldSecret })
+	writeTestConfig(t, "")
+	cfg := DefaultConfig()
+	cfg.OAuth = OAuthConfig{GoogleClientID: "default-id", GoogleClientSecret: "custom-secret"}
+	if err := Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	path, err := Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "default-id") || !strings.Contains(string(data), "custom-secret") {
+		t.Fatalf("Save stripped non-default OAuth credentials:\n%s", data)
+	}
+}

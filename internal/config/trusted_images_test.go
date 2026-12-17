@@ -120,3 +120,20 @@ func TestTrustedImageSendersRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeImageSenderFallbackAngleHandling(t *testing.T) {
+	cases := []struct {
+		from string
+		want string
+	}{
+		{"news@example.com>", "news@example.com>"},
+		{"<a@b>junk", "a@b"},
+		{"<@>", "@"},
+		{"<a@b", "<a@b"},
+	}
+	for _, tc := range cases {
+		if got := NormalizeImageSender(tc.from); got != tc.want {
+			t.Errorf("NormalizeImageSender(%q) = %q, want %q", tc.from, got, tc.want)
+		}
+	}
+}

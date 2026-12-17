@@ -298,3 +298,25 @@ func TestRunCommandPasswordsOnTerminalNamesTheFailingCommand(t *testing.T) {
 		t.Fatalf("want the SMTP command blamed, got %v", err)
 	}
 }
+
+func TestFirstLineAndTruncateBoundaries(t *testing.T) {
+	if got := firstLine("\nabc"); got != "" {
+		t.Fatalf("firstLine leading newline = %q, want empty", got)
+	}
+	if got := truncate("abc", 3); got != "abc" {
+		t.Fatalf("truncate at exact length = %q, want abc", got)
+	}
+}
+
+func TestRunCommandPasswordsOnTerminalSkipsMissingCommands(t *testing.T) {
+	freshCommandCache(t)
+	if err := (AccountConfig{}).RunCommandPasswordsOnTerminal(); err != nil {
+		t.Fatalf("no commands returned error: %v", err)
+	}
+	if err := (AccountConfig{PasswordCommand: "echo ok"}).RunCommandPasswordsOnTerminal(); err != nil {
+		t.Fatalf("password-only account returned error: %v", err)
+	}
+	if err := (AccountConfig{SMTPPasswordCommand: "echo ok"}).RunCommandPasswordsOnTerminal(); err != nil {
+		t.Fatalf("smtp-only account returned error: %v", err)
+	}
+}
