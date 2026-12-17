@@ -56,3 +56,45 @@ func TestRegistryDrivesValidationAndThePrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestFieldAcceptsOperatorsByKind(t *testing.T) {
+	attachment, _ := SpecFor(FieldHasAttachment)
+	for _, op := range []string{OpIsTrue, OpEquals} {
+		if !attachment.Accepts(op) {
+			t.Errorf("has_attachment should accept %q", op)
+		}
+	}
+	for _, op := range []string{OpContains, OpNotContains, OpStartsWith, OpEndsWith, OpHas} {
+		if attachment.Accepts(op) {
+			t.Errorf("has_attachment should reject %q", op)
+		}
+	}
+	tag, _ := SpecFor(FieldTag)
+	for _, op := range []string{OpHas, OpNotHas} {
+		if !tag.Accepts(op) {
+			t.Errorf("tag should accept %q", op)
+		}
+	}
+	if tag.Accepts(OpStartsWith) {
+		t.Error("tag should reject starts_with")
+	}
+	from, _ := SpecFor(FieldFrom)
+	if !from.Accepts(OpContains) {
+		t.Error("from should accept contains")
+	}
+	for _, op := range []string{OpHas, OpNotHas, OpIsTrue} {
+		if from.Accepts(op) {
+			t.Errorf("from should reject %q", op)
+		}
+	}
+}
+
+func TestFieldConditionClampsOperatorIndex(t *testing.T) {
+	from, _ := SpecFor(FieldFrom)
+	for _, operator := range []int{-1, 0, len(from.Operators)} {
+		got := from.Condition(operator, "value")
+		if got.Op != from.Operators[0].Op || got.Field != FieldFrom {
+			t.Errorf("Condition(%d) = %+v, want first operator", operator, got)
+		}
+	}
+}

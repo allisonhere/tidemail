@@ -39,3 +39,24 @@ func TestEffectiveUserCanAddAndReset(t *testing.T) {
 		t.Fatalf("reset = %+v", c)
 	}
 }
+
+func TestEffectiveClassificationAny(t *testing.T) {
+	cases := []struct {
+		name string
+		c    EffectiveClassification
+		want bool
+	}{
+		{"empty", EffectiveClassification{}, false},
+		{"needs-reply", EffectiveClassification{NeedsReply: true}, true},
+		{"urgent", EffectiveClassification{Urgent: true}, true},
+		{"important", EffectiveClassification{Important: true}, true},
+		{"category-only", EffectiveClassification{Category: "shipping"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.c.Any(); got != tc.want {
+				t.Fatalf("Any() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
