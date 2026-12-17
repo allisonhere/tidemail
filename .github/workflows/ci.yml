@@ -37,6 +37,9 @@ jobs:
             exit 1
           fi
 
+      - name: Check go.mod and go.sum are tidy
+        run: go mod tidy -diff
+
       # Build with the release configuration (pure-Go SQLite, no cgo).
       - name: Build
         env:
