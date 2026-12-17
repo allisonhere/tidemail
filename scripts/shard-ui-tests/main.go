@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 const (
@@ -34,6 +35,7 @@ type options struct {
 type testLister func(pkg string) ([]string, error)
 
 type testEvent struct {
+	Time    string
 	Action  string
 	Test    string
 	Elapsed float64
@@ -213,6 +215,7 @@ func writeFileAtomic(path string, data []byte) error {
 
 func parseTimings(input io.Reader) (map[string]float64, error) {
 	decoder := json.NewDecoder(input)
+	starts := make(map[string]time.Time)
 	timings := make(map[string]float64)
 	for {
 		var event testEvent
@@ -222,11 +225,29 @@ func parseTimings(input io.Reader) (map[string]float64, error) {
 			}
 			return nil, fmt.Errorf("decode go test -json: %w", err)
 		}
-		if event.Action != "pass" || event.Test == "" ||
-			strings.Contains(event.Test, "/") || event.Elapsed < slowTestCutoff {
+		if event.Test == "" || strings.Contains(event.Test, "/") {
 			continue
 		}
-		timings[event.Test] = math.Round(event.Elapsed*100) / 100
+		eventTime, timeErr := time.Parse(time.RFC3339Nano, event.Time)
+		switch event.Action {
+		case "run":
+			if timeErr == nil {
+				starts[event.Test] = eventTime
+			}
+		case "pass":
+			seconds := event.Elapsed
+			// A parent test with parallel subtests reports a small Elapsed value
+			// of its own; its wall time is the distance from run to pass.
+			if start, ok := starts[event.Test]; ok && timeErr == nil && eventTime.After(start) {
+				if wall := eventTime.Sub(start).Seconds(); wall > seconds {
+					seconds = wall
+				}
+			}
+			if seconds < slowTestCutoff {
+				continue
+			}
+			timings[event.Test] = math.Round(seconds*100) / 100
+		}
 	}
 }
 
