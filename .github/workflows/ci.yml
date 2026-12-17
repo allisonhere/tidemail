@@ -29,7 +29,6 @@ jobs:
           go-version-file: go.mod
 
       - name: Check gofmt
-        id: gofmt
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then
@@ -39,26 +38,20 @@ jobs:
           fi
 
       - name: Check go.mod and go.sum are tidy
-        id: tidy
-        run: |
-          set -o pipefail
-          go mod tidy -diff | tee "${RUNNER_TEMP:-/tmp}/tidy.diff"
+        run: go mod tidy -diff
 
       # Build with the release configuration (pure-Go SQLite, no cgo).
       - name: Build
-        id: build
         env:
           CGO_ENABLED: "0"
         run: go build ./...
 
       - name: Vet
-        id: vet
         run: go vet ./...
 
       # Windows is a cross-compiled release target. Vetting for it type-checks
       # the app and its tests, so Unix-only code without a build tag fails here.
       - name: Build & vet for Windows
-        id: windows
         env:
           CGO_ENABLED: "0"
           GOOS: windows
@@ -68,58 +61,14 @@ jobs:
 
       # The race detector needs cgo, which ubuntu-latest provides via gcc.
       - name: Test
-        id: test
         # The UI package has over a thousand tests; its race run can exceed
         # Go's default 10-minute per-package limit on hosted runners.
         run: go test ./... -race -timeout 20m
 
       - name: Interactive CLI smoke test
-        id: smoke
         run: |
           go build -o /tmp/tidemail-agent-cli .
           python scripts/verify-cli-interactive.py /tmp/tidemail-agent-cli
-
-      - name: Write job summary
-        if: always()
-        env:
-          GOFMT: ${{ steps.gofmt.outcome }}
-          TIDY: ${{ steps.tidy.outcome }}
-          BUILD: ${{ steps.build.outcome }}
-          VET: ${{ steps.vet.outcome }}
-          WINDOWS: ${{ steps.windows.outcome }}
-          TEST: ${{ steps.test.outcome }}
-          SMOKE: ${{ steps.smoke.outcome }}
-        run: |
-          format_result() {
-            case "$1" in
-              success) printf '✅ passed' ;;
-              failure) printf '❌ failed' ;;
-              skipped) printf '⏭ skipped' ;;
-              cancelled) printf '⏹ cancelled' ;;
-              *) printf '%s' "$1" ;;
-            esac
-          }
-          {
-            echo "## TideMail CI — Build, Vet & Test"
-            echo
-            echo "| Check | Result |"
-            echo "| --- | --- |"
-            echo "| gofmt | $(format_result "$GOFMT") |"
-            echo "| go mod tidy -diff | $(format_result "$TIDY") |"
-            echo "| go build | $(format_result "$BUILD") |"
-            echo "| go vet | $(format_result "$VET") |"
-            echo "| Windows cross-vet/build | $(format_result "$WINDOWS") |"
-            echo "| go test ./... -race | $(format_result "$TEST") |"
-            echo "| Interactive CLI smoke test | $(format_result "$SMOKE") |"
-            if [ -s "${RUNNER_TEMP:-/tmp}/tidy.diff" ]; then
-              echo
-              echo "### go mod tidy -diff"
-              echo
-              echo '```diff'
-              sed -n '1,100p' "${RUNNER_TEMP:-/tmp}/tidy.diff"
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
 
   # Cross-vetting cannot catch runtime differences such as Windows paths, so
   # run the database tests, which open real files, on Windows too.
@@ -200,35 +149,4 @@ jobs:
         run: 'go install golang.org/x/vuln/cmd/govulncheck@v1.11.0'
 
       - name: Run govulncheck
-        id: govulncheck
-        run: |
-          set -o pipefail
-          "$(go env GOPATH)/bin/govulncheck" ./... | tee "${RUNNER_TEMP:-/tmp}/govulncheck.txt"
-
-      - name: Write job summary
-        if: always()
-        env:
-          VULNCHECK: ${{ steps.govulncheck.outcome }}
-        run: |
-          format_result() {
-            case "$1" in
-              success) printf '✅ passed' ;;
-              failure) printf '❌ failed' ;;
-              skipped) printf '⏭ skipped' ;;
-              cancelled) printf '⏹ cancelled' ;;
-              *) printf '%s' "$1" ;;
-            esac
-          }
-          {
-            echo "## TideMail CI — Vulnerability scan"
-            echo
-            echo "| Check | Result |"
-            echo "| --- | --- |"
-            echo "| govulncheck v1.11.0 | $(format_result "$VULNCHECK") |"
-            if [ "$VULNCHECK" != "success" ] && [ -s "${RUNNER_TEMP:-/tmp}/govulncheck.txt" ]; then
-              echo
-              echo '```'
-              tail -n 40 "${RUNNER_TEMP:-/tmp}/govulncheck.txt"
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: '"$(go env GOPATH)/bin/govulncheck" ./...'
