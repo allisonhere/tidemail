@@ -96,6 +96,8 @@ type AccountSavedMsg struct {
 	Color       string
 	MailboxInfo []imapClient.MailboxInfo
 	Err         error
+	// KeyringTried is set once the keychain has had its chance to be unlocked.
+	KeyringTried bool
 }
 
 type AccountDatabaseSavedMsg struct {

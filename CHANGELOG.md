@@ -171,6 +171,11 @@ All notable changes to TideMail are documented in this file.
   saved there, for example when every account uses a **Password cmd** (#262,
   reported by @deutschem1). It used to store a test entry first, which needs an
   unlocked keyring.
+- Saving a password, API key or plugin secret now gives you up to a minute to
+  unlock your keyring. It used to give up after three seconds and put the password
+  in `config.toml` without saying so. If the keyring stays locked, TideMail now
+  tells you where the password went. Reported by @deutschem1.
+  ([#262](https://github.com/allisonhere/tidemail/issues/262))
 - Deleting or archiving an email that reached two of your accounts now clears it
   from the Unified Inbox and Needs You in one press. Only one copy was removed
   before, so the row stayed where it was, still highlighted. Each copy goes to

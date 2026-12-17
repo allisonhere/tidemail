@@ -1398,7 +1398,11 @@ command (Keychain) on macOS. When TideMail starts, it loads any blank
 password, API key, or refresh token from the keychain. Saving Settings moves
 loaded secrets into the keychain and clears them from the config file.
 With GNOME Keyring, TideMail asks you to unlock it only if it has a secret saved
-there or is about to save one. To never use the keychain, start TideMail with
+there or is about to save one. When you save a password or API key, TideMail waits
+up to a minute for you to unlock the keyring, or to choose a password for a new one.
+If it stays locked, the password is saved in the config file as plain text and
+TideMail says so; save the account again with the keyring unlocked to move it.
+To never use the keychain, start TideMail with
 `TIDEMAIL_DISABLE_KEYRING=1`; secrets are then kept in the config file.
 The key for an **OpenAI-compatible** server is kept per address: a key saved for
 `https://openrouter.ai/api/v1` is only ever sent there, and pointing the provider

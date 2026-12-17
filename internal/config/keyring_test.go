@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
+	"time"
 )
 
 // fillSecrets / stripSecrets shell out to secret-tool; without it every keychain
@@ -105,19 +105,17 @@ func fakeKeyringItems(t *testing.T, n int, err error) {
 	})
 }
 
-// resetKeyringProbe clears the memoized keyringUsable probe (sync.Once plus
-// its cached result/reason) so a test gets a fresh probe instead of a
-// previous test's cached outcome, and restores it afterward.
+// resetKeyringProbe clears the remembered keyringUsable probe so a test gets a
+// fresh one instead of a previous test's outcome, and clears it again afterward.
 func resetKeyringProbe(t *testing.T) {
 	t.Helper()
-	keyringProbeOnce = sync.Once{}
-	keyringProbeResult = false
-	keyringProbeReason = ""
-	t.Cleanup(func() {
-		keyringProbeOnce = sync.Once{}
-		keyringProbeResult = false
-		keyringProbeReason = ""
-	})
+	reset := func() {
+		keyringProbe.mu.Lock()
+		defer keyringProbe.mu.Unlock()
+		keyringProbe.done, keyringProbe.usable, keyringProbe.reason = false, false, ""
+	}
+	reset()
+	t.Cleanup(reset)
 }
 
 // A password entered anywhere (typed or via the graphical dialog) is saved
@@ -421,7 +419,7 @@ func TestDarwinClearOnMissingItemDoesNotPanic(t *testing.T) {
 func TestDarwinKeyringUsableProbe(t *testing.T) {
 	fakeSecurity(t)
 	if !keyringUsableFor("darwin") {
-		t.Fatalf("keyringUsableFor(darwin) = false, reason: %s", keyringProbeReason)
+		t.Fatalf("keyringUsableFor(darwin) = false, reason: %s", keyringProbe.reason)
 	}
 }
 
@@ -438,7 +436,7 @@ func TestDarwinKeyringUsableProbeReportsLockedKeychain(t *testing.T) {
 	if keyringUsableFor("darwin") {
 		t.Fatal("keyringUsableFor(darwin) = true against a failing security binary")
 	}
-	if keyringProbeReason == "" {
+	if keyringProbe.reason == "" {
 		t.Error("expected a non-empty probe failure reason")
 	}
 }
@@ -533,5 +531,72 @@ func TestUnknownKeyringIsStillRead(t *testing.T) {
 	GetSMTPPassword("a1")
 	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
 		t.Fatalf("saved password = %q", got)
+	}
+}
+
+// Issue #262: typing the keyring password took longer than the startup check
+// allows, so the new mail password went to config.toml without a word.
+func TestSavingWaitsForTheKeyringToBeUnlocked(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	t.Setenv("DISPLAY", ":0")
+	oldOp, oldUnlock := keyringOpTimeout, keyringUnlockTimeout
+	t.Cleanup(func() { keyringOpTimeout, keyringUnlockTimeout = oldOp, oldUnlock })
+	keyringOpTimeout, keyringUnlockTimeout = 300*time.Millisecond, 20*time.Second
+
+	argLog := fakeSecretTool(t)
+	dir := filepath.Dir(argLog)
+	unlocked := filepath.Join(dir, "unlocked")
+	// Like the real tool, store blocks on the prompt until the keyring is unlocked.
+	if err := os.Rename(filepath.Join(dir, "secret-tool"), filepath.Join(dir, "real-tool")); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nif [ \"$1\" = store ]; then while [ ! -e '" + unlocked + "' ]; do sleep 0.02; done; fi\nexec '" + filepath.Join(dir, "real-tool") + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "secret-tool"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// The short check gives up, and says so.
+	if StoreAccountPassword("a1", "hunter2hunter2") || !KeyringRefused() {
+		t.Fatal("a locked keyring took a password")
+	}
+
+	done := make(chan bool, 1)
+	go func() { done <- UnlockKeyring() }()
+	for !KeyringWaiting() {
+		time.Sleep(time.Millisecond)
+	}
+	// Others must not hang while the user types.
+	start := time.Now()
+	keyringUsable()
+	if d := time.Since(start); d > 250*time.Millisecond {
+		t.Fatalf("a check during the wait blocked for %s", d)
+	}
+	time.Sleep(3 * keyringOpTimeout)
+	if err := os.WriteFile(unlocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !<-done || KeyringRefused() || KeyringWaiting() {
+		t.Fatal("the unlocked keyring was not used")
+	}
+	if !StoreAccountPassword("a1", "hunter2hunter2") {
+		t.Fatal("could not save after the unlock")
+	}
+	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
+		t.Fatalf("saved password = %q", got)
+	}
+}
+
+// With no screen to show a prompt on, saving must not hang for a minute.
+func TestNoLongKeyringWaitWithoutADisplay(t *testing.T) {
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	if canPromptForKeyring("linux") {
+		t.Fatal("waits for a prompt nobody can see")
+	}
+	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
+	if !canPromptForKeyring("linux") {
+		t.Fatal("does not wait for a prompt on Wayland")
 	}
 }
