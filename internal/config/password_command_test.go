@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -334,7 +335,14 @@ func TestRunPasswordCommandTimeoutKillsProcessGroup(t *testing.T) {
 	for {
 		out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
 		state := strings.TrimSpace(string(out))
-		if err != nil || state == "" || strings.HasPrefix(state, "Z") {
+		if err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && state == "" {
+				break
+			}
+			t.Fatalf("check background child %d: %v (state %q)", pid, err, state)
+		}
+		if state == "" || strings.HasPrefix(state, "Z") {
 			break
 		}
 		if time.Now().After(deadline) {
