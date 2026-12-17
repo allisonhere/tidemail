@@ -178,7 +178,7 @@
   "TestSnoozeWaitingEndsOnReplyAndNewCycleShows": 1.65,
   "TestSnoozeWaitingThreadLifecycle": 1.37,
   "TestSnoozedViewOrderUnsnoozeAndDeletion": 1.95,
-  "TestStartupExpiresOverdueSnoozes": 20,
+  "TestStartupExpiresOverdueSnoozes": 1.75,
   "TestStatusBarDoesNotCallAnUncertainSendFailed": 1.16,
   "TestStatusBarReportsFailedSends": 1.16,
   "TestStatusBarShowsHowOldTheTroubleIs": 1.2,
