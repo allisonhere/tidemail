@@ -10,7 +10,7 @@ permissions:
 
 env:
   CHANGE_KEYCHAIN: '^(internal/config/|go\.mod$|go\.sum$)'
-  CHANGE_WORKFLOWS: '^\.github/workflows/.*\.ya?ml$'
+  CHANGE_WORKFLOWS: '^\.github/(workflows/.*\.ya?ml|scripts/.*)$'
 
 # Cancel superseded pull request runs, but give every main push its own run.
 concurrency:
