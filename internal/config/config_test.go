@@ -702,6 +702,13 @@ func TestFoldThemeTagColors(t *testing.T) {
 	if !reflect.DeepEqual(d.TagColors, want) {
 		t.Fatalf("folded TagColors = %+v, want %+v", d.TagColors, want)
 	}
+	nilColors := DisplayConfig{ThemeTagColors: map[string]map[string]TagColor{
+		"dark": {"reply": {Fg: "#123456"}},
+	}}
+	nilColors.FoldThemeTagColors("dark")
+	if nilColors.TagColors["reply"].Fg != "#123456" {
+		t.Fatalf("fold from nil TagColors = %+v", nilColors.TagColors)
+	}
 }
 
 func TestNormalizeTagHex(t *testing.T) {

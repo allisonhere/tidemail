@@ -370,6 +370,10 @@ func TestHasPasswordCommandAndForgetCommands(t *testing.T) {
 	if smtpLeft || !imapLeft {
 		t.Fatalf("ForgetSMTPPasswordCommand left imap=%v smtp=%v", imapLeft, smtpLeft)
 	}
+	commandCache.Lock()
+	commandCache.m["imap-cmd"] = &commandResult{}
+	commandCache.m["smtp-cmd"] = &commandResult{}
+	commandCache.Unlock()
 	a.ForgetCommandPasswords()
 	commandCache.Lock()
 	_, imapLeft = commandCache.m["imap-cmd"]

@@ -374,3 +374,37 @@ func TestStoreOAuth2SecretValidation(t *testing.T) {
 		t.Fatal("disabled keyring accepted a secret")
 	}
 }
+
+func TestDeleteOAuth2SecretsClearsBothGenerations(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	for key, value := range map[string]string{
+		oauth2SecretKey("acct"):       "client-id-secret",
+		oauth2RefreshKey("acct"):      "refresh-id",
+		oauth2SecretKey("Work"):       "client-legacy-secret",
+		oauth2RefreshKey("Work"):      "refresh-legacy",
+	} {
+		if err := storeSecret(key, value); err != nil {
+			t.Fatalf("store %s: %v", key, err)
+		}
+	}
+	DeleteOAuth2Secrets("acct", "Work")
+	for _, key := range []string{oauth2SecretKey("acct"), oauth2RefreshKey("acct"), oauth2SecretKey("Work"), oauth2RefreshKey("Work")} {
+		if got := lookupSecret(key); got != "" {
+			t.Errorf("secret %s survived delete: %q", key, got)
+		}
+	}
+}
+
+func TestStripKeepsCompatKeyWithoutURL(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	cfg := &Config{AI: AIConfig{CompatKey: "compat-key"}}
+	if stored := stripSecrets(cfg); stored != 0 || cfg.AI.CompatKey != "compat-key" {
+		t.Fatalf("stripSecrets without URL stored %d, key %q", stored, cfg.AI.CompatKey)
+	}
+}
