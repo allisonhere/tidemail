@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -167,15 +168,42 @@ func updateTimingsFile(input io.Reader, path string) error {
 	if err != nil {
 		return err
 	}
+	if len(timings) == 0 {
+		return errors.New("no passing tests with measured duration in go test -json input")
+	}
 	data, err := json.MarshalIndent(timings, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode timings: %w", err)
 	}
 	data = append(data, '\n')
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return fmt.Errorf("write timings: %w", err)
+	if err := writeFileAtomic(path, data); err != nil {
+		return err
 	}
 	fmt.Fprintf(os.Stderr, "wrote %d timings to %s\n", len(timings), path)
+	return nil
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".shard-ui-timings-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp timings: %w", err)
+	}
+	tempPath := file.Name()
+	defer func() { _ = os.Remove(tempPath) }()
+	if err := file.Chmod(0o644); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("chmod temp timings: %w", err)
+	}
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("write temp timings: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close temp timings: %w", err)
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("replace timings: %w", err)
+	}
 	return nil
 }
 

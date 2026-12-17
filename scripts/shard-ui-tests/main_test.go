@@ -122,12 +122,15 @@ func TestValidateTimingsRejectsUnknownTest(t *testing.T) {
 }
 
 func TestUpdateTimingsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timings.json")
+	if err := os.WriteFile(path, []byte(`{"TestOld": 9}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	input := strings.NewReader(`{"Action":"pass","Test":"TestSlow","Elapsed":2.456}
 {"Action":"pass","Test":"TestFast","Elapsed":0.2}
 {"Action":"pass","Test":"TestSlow/sub","Elapsed":5}
 {"Action":"fail","Test":"TestBroken","Elapsed":3}
 `)
-	path := filepath.Join(t.TempDir(), "timings.json")
 	if err := updateTimingsFile(input, path); err != nil {
 		t.Fatal(err)
 	}
@@ -137,5 +140,31 @@ func TestUpdateTimingsFile(t *testing.T) {
 	}
 	if want := "{\n  \"TestSlow\": 2.46\n}\n"; string(data) != want {
 		t.Fatalf("timings = %q, want %q", data, want)
+	}
+}
+
+func TestUpdateTimingsFileRejectsEmptyInput(t *testing.T) {
+	for name, input := range map[string]string{
+		"empty":     "",
+		"no passes": `{"Action":"fail","Test":"TestA","Elapsed":3}` + "\n",
+		"too fast":  `{"Action":"pass","Test":"TestFast","Elapsed":0.1}` + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "timings.json")
+			original := `{"TestKeep": 2}` + "\n"
+			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := updateTimingsFile(strings.NewReader(input), path); err == nil {
+				t.Fatal("updateTimingsFile accepted empty timings")
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != original {
+				t.Fatalf("file changed to %q, want %q", data, original)
+			}
+		})
 	}
 }
