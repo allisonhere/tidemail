@@ -168,3 +168,21 @@ func TestUpdateTimingsFileRejectsEmptyInput(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTimingsUsesWallTimeForParallelSubtests(t *testing.T) {
+	input := strings.NewReader(`{"Time":"2026-01-01T00:00:00Z","Action":"run","Test":"TestParallel"}
+{"Time":"2026-01-01T00:00:01Z","Action":"run","Test":"TestParallel/a"}
+{"Time":"2026-01-01T00:00:10Z","Action":"pass","Test":"TestParallel/a","Elapsed":9}
+{"Time":"2026-01-01T00:00:10Z","Action":"pass","Test":"TestParallel","Elapsed":0.01}
+`)
+	timings, err := parseTimings(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if timings["TestParallel"] != 10 {
+		t.Fatalf("TestParallel = %v, want 10", timings["TestParallel"])
+	}
+	if _, ok := timings["TestParallel/a"]; ok {
+		t.Fatal("subtest leaked into timings")
+	}
+}
