@@ -8,12 +8,39 @@ on:
 permissions:
   contents: read
 
+env:
+  CHANGE_KEYCHAIN: '^(internal/config/|go\.mod$|go\.sum$)'
+  CHANGE_WORKFLOWS: '^\.github/workflows/.*\.ya?ml$'
+
 # Cancel superseded pull request runs, but give every main push its own run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      keychain: ${{ steps.filter.outputs.keychain }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: filter
+        env:
+          G_EVENT_NAME: ${{ github.event_name }}
+          G_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          G_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          G_BEFORE: ${{ github.event.before }}
+          G_SHA: ${{ github.sha }}
+        run: sh .github/scripts/change-classes.sh keychain workflows
+
   build_vet:
     name: Build & Vet
     runs-on: ubuntu-latest
@@ -149,6 +176,8 @@ jobs:
   # so this job reports its own result but does not fail the workflow.
   macos-keyring-test:
     name: macOS Keychain tests
+    needs: [changes]
+    if: needs.changes.outputs.keychain == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: macos-latest
     continue-on-error: true
     timeout-minutes: 20
