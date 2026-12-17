@@ -285,3 +285,92 @@ func TestStripSecretsKeepsNonOAuthTokenWithUsableKeyring(t *testing.T) {
 		t.Fatalf("stripSecrets wiped non-OAuth token: %q", got)
 	}
 }
+
+func TestCanPromptForKeyring(t *testing.T) {
+	t.Setenv("SSH_CONNECTION", "")
+	if !canPromptForKeyring("darwin") {
+		t.Fatal("local darwin session should allow a prompt")
+	}
+	t.Setenv("SSH_CONNECTION", "client 1 server 22")
+	if canPromptForKeyring("darwin") {
+		t.Fatal("SSH darwin session should not allow a prompt")
+	}
+}
+
+func TestHasSecretToSaveTruthTable(t *testing.T) {
+	cases := []struct {
+		name string
+		a    AccountConfig
+		want bool
+	}{
+		{"password", AccountConfig{Password: "x"}, true},
+		{"password-from-command", AccountConfig{Password: "x", PasswordCommand: "echo x"}, false},
+		{"smtp", AccountConfig{SMTPPassword: "x"}, true},
+		{"smtp-from-command", AccountConfig{SMTPPassword: "x", SMTPPasswordCommand: "echo x"}, false},
+		{"oauth2-refresh", AccountConfig{AuthMethod: AuthOAuth2, RefreshToken: "x"}, true},
+		{"password-refresh", AccountConfig{AuthMethod: AuthPassword, RefreshToken: "x"}, false},
+		{"empty", AccountConfig{}, false},
+	}
+	for _, tc := range cases {
+		if got := tc.a.HasSecretToSave(); got != tc.want {
+			t.Errorf("%s: HasSecretToSave = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestLookupAndDeleteAccountPasswordLegacyFallback(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	if StoreAccountPassword("acct", "id-secret") != true {
+		t.Fatal("could not store id secret")
+	}
+	if err := storeSecret(accountPasswordKey("Work"), "legacy-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if got := GetAccountPassword("acct", "Work"); got != "id-secret" {
+		t.Fatalf("id lookup = %q", got)
+	}
+	if got := GetAccountPassword("missing", "Work"); got != "legacy-secret" {
+		t.Fatalf("legacy lookup = %q", got)
+	}
+	if got := GetAccountPassword("", "Work"); got != "legacy-secret" {
+		t.Fatalf("empty-id legacy lookup = %q", got)
+	}
+	if got := GetAccountPassword("missing", ""); got != "" {
+		t.Fatalf("empty legacy lookup = %q", got)
+	}
+	DeleteAccountPassword("acct", "Work")
+	if got := GetAccountPassword("acct", ""); got != "" {
+		t.Fatalf("id secret survived delete: %q", got)
+	}
+	// The smoke account above may have been cleaned by the same prefix; verify legacy is gone too.
+	if got := lookupSecret(accountPasswordKey("Work")); got != "" {
+		t.Fatalf("legacy secret survived delete: %q", got)
+	}
+	// Legacy name equal to id must not be looked up twice.
+	if err := storeSecret(accountPasswordKey("same"), "same-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if got := GetAccountPassword("same", "same"); got != "same-secret" {
+		t.Fatalf("same id/name = %q", got)
+	}
+}
+
+func TestStoreOAuth2SecretValidation(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	if StoreOAuth2Secret("", "secret") || StoreOAuth2Secret("acct", "") {
+		t.Fatal("empty id or secret accepted")
+	}
+	if !StoreOAuth2Secret("acct", "secret") {
+		t.Fatal("valid secret rejected")
+	}
+	t.Setenv("TIDEMAIL_DISABLE_KEYRING", "1")
+	if StoreOAuth2Secret("acct", "secret") {
+		t.Fatal("disabled keyring accepted a secret")
+	}
+}

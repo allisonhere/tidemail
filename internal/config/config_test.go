@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"reflect"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -672,5 +673,87 @@ func TestSaveKeepsNonDefaultGoogleOAuthCredentials(t *testing.T) {
 func TestBackupPreAccountIDConfigRejectsInvalidPath(t *testing.T) {
 	if err := backupPreAccountIDConfig("/dev/null/config.toml", []byte("data")); err == nil {
 		t.Fatal("backup under a non-directory path must fail")
+	}
+}
+
+func TestFoldThemeTagColors(t *testing.T) {
+	empty := DisplayConfig{ThemeTagColors: map[string]map[string]TagColor{}}
+	empty.FoldThemeTagColors("dark")
+	if len(empty.ThemeTagColors) != 0 || empty.TagColors != nil {
+		t.Fatalf("empty fold changed config: %+v", empty)
+	}
+	d := DisplayConfig{
+		TagColors: map[string]TagColor{"reply": {Fg: "#111111", Bg: "#222222"}},
+		ThemeTagColors: map[string]map[string]TagColor{
+			"zeta":  {"reply": {Fg: "#aaaaaa", Bg: "#bbbbbb"}, "urgent": {Fg: "#cccccc"}},
+			"alpha": {"reply": {Fg: "#dddddd"}},
+			"active": {"reply": {Bg: "#eeeeee"}, "fresh": {Fg: "#ffffff"}},
+		},
+	}
+	d.FoldThemeTagColors("active")
+	if d.ThemeTagColors != nil {
+		t.Fatalf("ThemeTagColors not cleared: %+v", d.ThemeTagColors)
+	}
+	want := map[string]TagColor{
+		"reply":  {Fg: "#aaaaaa", Bg: "#eeeeee"},
+		"urgent": {Fg: "#cccccc"},
+		"fresh":  {Fg: "#ffffff"},
+	}
+	if !reflect.DeepEqual(d.TagColors, want) {
+		t.Fatalf("folded TagColors = %+v, want %+v", d.TagColors, want)
+	}
+}
+
+func TestNormalizeTagHex(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{" #abc ", "#aabbcc", true},
+		{"#ABCDEF", "#abcdef", true},
+		{"#abcd", "", false},
+		{"", "", false},
+		{"red", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := NormalizeTagHex(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("NormalizeTagHex(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestIsRetroTerminalTheme(t *testing.T) {
+	for _, name := range []string{"vt52", "VT100", "  vt52  "} {
+		if !IsRetroTerminalTheme(name) {
+			t.Errorf("IsRetroTerminalTheme(%q) = false", name)
+		}
+	}
+	for _, name := range []string{"", "mono", "vt220"} {
+		if IsRetroTerminalTheme(name) {
+			t.Errorf("IsRetroTerminalTheme(%q) = true", name)
+		}
+	}
+}
+
+func TestLogAndTemplatesDirAndConfigPathErrors(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	logPath, err := LogPath()
+	if err != nil || logPath != filepath.Join(dir, "tidemail", "fetch.log") {
+		t.Fatalf("LogPath = %q, %v", logPath, err)
+	}
+	templates, err := TemplatesDir()
+	if err != nil || templates != filepath.Join(dir, "tidemail", "templates") {
+		t.Fatalf("TemplatesDir = %q, %v", templates, err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "")
+	if _, err := LogPath(); err == nil {
+		t.Fatal("LogPath without a home directory must fail")
+	}
+	if _, err := TemplatesDir(); err == nil {
+		t.Fatal("TemplatesDir without a home directory must fail")
 	}
 }

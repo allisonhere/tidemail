@@ -341,3 +341,52 @@ func TestRunPasswordCommandTerminalFlagRequiresRealTerminal(t *testing.T) {
 		t.Fatalf("terminal=true without a tty must still detach: %q, %v", pw, err)
 	}
 }
+
+func TestHasPasswordCommandAndForgetCommands(t *testing.T) {
+	for _, tc := range []struct {
+		a    AccountConfig
+		want bool
+	}{
+		{AccountConfig{}, false},
+		{AccountConfig{PasswordCommand: "echo imap"}, true},
+		{AccountConfig{SMTPPasswordCommand: "echo smtp"}, true},
+		{AccountConfig{PasswordCommand: "echo imap", SMTPPasswordCommand: "echo smtp"}, true},
+	} {
+		if got := tc.a.HasPasswordCommand(); got != tc.want {
+			t.Errorf("HasPasswordCommand(%+v) = %v, want %v", tc.a, got, tc.want)
+		}
+	}
+	freshCommandCache(t)
+	commandCache.Lock()
+	commandCache.m["imap-cmd"] = &commandResult{}
+	commandCache.m["smtp-cmd"] = &commandResult{}
+	commandCache.Unlock()
+	a := AccountConfig{PasswordCommand: "imap-cmd", SMTPPasswordCommand: "smtp-cmd"}
+	a.ForgetSMTPPasswordCommand()
+	commandCache.Lock()
+	_, smtpLeft := commandCache.m["smtp-cmd"]
+	_, imapLeft := commandCache.m["imap-cmd"]
+	commandCache.Unlock()
+	if smtpLeft || !imapLeft {
+		t.Fatalf("ForgetSMTPPasswordCommand left imap=%v smtp=%v", imapLeft, smtpLeft)
+	}
+	a.ForgetCommandPasswords()
+	commandCache.Lock()
+	_, imapLeft = commandCache.m["imap-cmd"]
+	_, smtpLeft = commandCache.m["smtp-cmd"]
+	commandCache.Unlock()
+	if imapLeft || smtpLeft {
+		t.Fatalf("ForgetCommandPasswords left imap=%v smtp=%v", imapLeft, smtpLeft)
+	}
+	// Without an SMTP command, an empty SMTPPassword falls back to the IMAP command.
+	commandCache.Lock()
+	commandCache.m["imap-cmd"] = &commandResult{}
+	commandCache.Unlock()
+	(AccountConfig{PasswordCommand: "imap-cmd"}).ForgetSMTPPasswordCommand()
+	commandCache.Lock()
+	_, imapLeft = commandCache.m["imap-cmd"]
+	commandCache.Unlock()
+	if imapLeft {
+		t.Fatal("ForgetSMTPPasswordCommand did not fall back to the IMAP command")
+	}
+}
