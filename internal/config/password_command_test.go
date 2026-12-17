@@ -38,20 +38,6 @@ func countingCommand(t *testing.T, password string) (string, func() int) {
 	}
 }
 
-func writeTestConfig(t *testing.T, raw string) string {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	path := filepath.Join(dir, "tidemail", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func TestRunPasswordCommandReturnsFirstLine(t *testing.T) {
 	freshCommandCache(t)
 	// pass prints the password first and any notes on later lines.

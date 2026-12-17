@@ -8,6 +8,20 @@ import (
 	"testing"
 )
 
+func writeTestConfig(t *testing.T, raw string) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	path := filepath.Join(dir, "tidemail", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestNormalizeSendMaxAttempts(t *testing.T) {
 	for input, want := range map[int]int{-1: 1, 0: 1, 1: 1, 3: 3, 20: 10} {
 		if got := NormalizeSendMaxAttempts(input); got != want {
