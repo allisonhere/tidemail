@@ -167,6 +167,9 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- The message editor's cursor is now a solid block in every mode, with the
+  character under it still readable. In vim Insert mode it was a thin bar that
+  hid the next character, and the plain editor's cursor hid it too.
 - TideMail no longer asks to unlock GNOME Keyring at startup when it has nothing
   saved there, for example when every account uses a **Password cmd** (#262,
   reported by @deutschem1). It used to store a test entry first, which needs an

@@ -233,29 +233,14 @@ func (e editorArea) View() string {
 			return e.TypoStyle.Render(s)
 		}
 	}
-	switch e.ed.Mode() {
-	case "INSERT":
-		// A thin bar marks Insert mode, distinct from the Normal block.
-		opts.Cursor = e.barCursor()
-	case "":
-		// Plain (non-vim) editing: the conventional block cursor.
-		opts.Cursor = e.CursorStyle.Render(" ")
-	default:
-		// vim Normal/Visual/Command: the caret rests on a character, so render a
-		// block that still shows the glyph underneath.
-		opts.CursorRune = func(s string) string { return e.CursorStyle.Render(s) }
-	}
+	// Every mode draws the same solid block. CursorRune styles the character
+	// under the caret in place, so the glyph stays readable inside the block;
+	// Cursor (which overwrites the cell) would hide it, as a thin bar did, and
+	// only covers the empty document and the end of a line. The vim mode
+	// indicator, not the cursor shape, tells Insert from Normal.
+	opts.Cursor = e.CursorStyle.Render(" ")
+	opts.CursorRune = func(s string) string { return e.CursorStyle.Render(s) }
 	return e.ed.View(opts)
-}
-
-// barCursor renders a thin vertical bar for Insert mode by reusing the block
-// cursor's colors swapped — a foreground bar on the body background, versus the
-// Normal block's filled cell.
-func (e editorArea) barCursor() string {
-	return lipgloss.NewStyle().
-		Foreground(e.CursorStyle.GetBackground()).
-		Background(e.CursorStyle.GetForeground()).
-		Render("▏")
 }
 
 // Misspellings returns the misspelled words in what the user wrote (the quoted
