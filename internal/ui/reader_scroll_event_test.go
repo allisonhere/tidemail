@@ -175,6 +175,9 @@ func TestReaderScrollEventQueueDrain(t *testing.T) {
 	}
 	// NewModel updates package-level editor defaults, so build base models
 	// sequentially; each parallel subtest prepares its own body and event loop.
+	// Opt-in performance limits compare against sequential baselines, so keep
+	// the scenarios sequential when those limits are enabled.
+	parallel := os.Getenv("TIDEMAIL_READER_PERF_LIMITS") != "1"
 	models := make([]Model, len(cases))
 	for i := range cases {
 		models[i] = newReaderScrollBaseModel()
@@ -183,7 +186,9 @@ func TestReaderScrollEventQueueDrain(t *testing.T) {
 		name := fmt.Sprintf("bytes=%d/%dx%d/wheel=%v/focus=%v/up=%v/hz=%d", tc.size, tc.width, tc.height, tc.wheel, tc.focus, tc.up, tc.rate)
 		base := models[i]
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+			if parallel {
+				t.Parallel()
+			}
 			const count = 60
 			m := prepareReaderScrollModel(base, tc.size, tc.width, tc.height, tc.focus)
 			if tc.up {
