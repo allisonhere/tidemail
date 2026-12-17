@@ -56,8 +56,9 @@ func (m *Model) showKeyringNotice() {
 func (m *Model) saveSettingsSecrets(before config.AIConfig) tea.Cmd {
 	ai := m.cfg.AI
 	isNew := func(now, old string) bool { return now != "" && now != old }
-	if !keyringInUse() || !(isNew(ai.OpenAIKey, before.OpenAIKey) || isNew(ai.ClaudeKey, before.ClaudeKey) ||
-		isNew(ai.GeminiKey, before.GeminiKey) || isNew(ai.CompatKey, before.CompatKey)) {
+	hasNewKey := isNew(ai.OpenAIKey, before.OpenAIKey) || isNew(ai.ClaudeKey, before.ClaudeKey) ||
+		isNew(ai.GeminiKey, before.GeminiKey) || isNew(ai.CompatKey, before.CompatKey)
+	if !keyringInUse() || !hasNewKey {
 		_ = m.saveConfig()
 		return nil
 	}
