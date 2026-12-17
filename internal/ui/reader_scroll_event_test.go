@@ -15,12 +15,16 @@ import (
 	"github.com/muesli/termenv"
 )
 
-func readerScrollModel(size, width, height int, focus bool) Model {
+func newReaderScrollBaseModel() Model {
 	m, _ := newMailboxListModel(7, 40)
 	m.cfg.Display.MouseSupport = true
-	m.cfg.Display.FocusLine = focus
 	m.cfg.Display.ShowHeaders = true
 	m.cfg.Display.ThreadedConversations = false
+	return m
+}
+
+func prepareReaderScrollModel(m Model, size, width, height int, focus bool) Model {
+	m.cfg.Display.FocusLine = focus
 	m.messages[0].BodyHTML = benchHTMLBody(size)
 	m.messages[0].From = "Sender <sender@example.com>"
 	m.messages[0].To = "reader@example.com"
@@ -30,8 +34,14 @@ func readerScrollModel(size, width, height int, focus bool) Model {
 	m.focused = paneContent
 	m.contentShowHeaders = true
 	m.setViewportForCurrentRow()
-	_ = m.View()
+	warm := m
+	warm.cfg.Display.MouseSupport = false
+	_ = warm.View()
 	return m
+}
+
+func readerScrollModel(size, width, height int, focus bool) Model {
+	return prepareReaderScrollModel(newReaderScrollBaseModel(), size, width, height, focus)
 }
 
 // Complete packets exercise real decoding without splitting an escape sequence
@@ -108,7 +118,11 @@ func (p readerEventProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (p readerEventProbe) View() string {
 	start := time.Now()
-	view := p.m.View()
+	viewModel := p.m
+	// Mouse hit marking is process-global; these scenarios assert scrolling
+	// state and view count, not mouse hit rectangles.
+	viewModel.cfg.Display.MouseSupport = false
+	view := viewModel.View()
 	if len(p.s.updates) > len(p.s.views) {
 		duration := time.Since(start)
 		p.s.views = append(p.s.views, duration)
@@ -143,7 +157,7 @@ func TestReaderScrollEventQueueDrain(t *testing.T) {
 	previous := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
-	for _, tc := range []struct {
+	cases := []struct {
 		size, width, height, rate int
 		wheel, focus, up          bool
 	}{
@@ -158,11 +172,20 @@ func TestReaderScrollEventQueueDrain(t *testing.T) {
 		{333 * 1024, 80, 24, 120, true, true, false},
 		{333 * 1024, 160, 50, 30, false, false, false},
 		{333 * 1024, 160, 50, 120, true, false, false},
-	} {
+	}
+	// NewModel updates package-level editor defaults, so build base models
+	// sequentially; each parallel subtest prepares its own body and event loop.
+	models := make([]Model, len(cases))
+	for i := range cases {
+		models[i] = newReaderScrollBaseModel()
+	}
+	for i, tc := range cases {
 		name := fmt.Sprintf("bytes=%d/%dx%d/wheel=%v/focus=%v/up=%v/hz=%d", tc.size, tc.width, tc.height, tc.wheel, tc.focus, tc.up, tc.rate)
+		base := models[i]
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			const count = 60
-			m := readerScrollModel(tc.size, tc.width, tc.height, tc.focus)
+			m := prepareReaderScrollModel(base, tc.size, tc.width, tc.height, tc.focus)
 			if tc.up {
 				m.contentFocusLine = len(m.contentLines) - 1
 				m.viewport.GotoBottom()

@@ -120,7 +120,7 @@
   "TestReaderPaneCacheInvalidation": 4.54,
   "TestReaderPaneCacheNavigationAndLiveStatus": 1.32,
   "TestReaderResizeAfterWheel": 8.7,
-  "TestReaderScrollEventQueueDrain": 233.02,
+  "TestReaderScrollEventQueueDrain": 68.8,
   "TestReaderScrollFromListKeepsPaneReuse": 6.53,
   "TestReaderScrollKeysDoNothingWithoutAnOpenMessage": 3.29,
   "TestReaderScrollKeysLeaveJKPagingAlone": 3.35,
