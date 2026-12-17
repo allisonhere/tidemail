@@ -668,3 +668,9 @@ func TestSaveKeepsNonDefaultGoogleOAuthCredentials(t *testing.T) {
 		t.Fatalf("Save stripped non-default OAuth credentials:\n%s", data)
 	}
 }
+
+func TestBackupPreAccountIDConfigRejectsInvalidPath(t *testing.T) {
+	if err := backupPreAccountIDConfig("/dev/null/config.toml", []byte("data")); err == nil {
+		t.Fatal("backup under a non-directory path must fail")
+	}
+}

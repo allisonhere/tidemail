@@ -320,3 +320,24 @@ func TestRunCommandPasswordsOnTerminalSkipsMissingCommands(t *testing.T) {
 		t.Fatalf("smtp-only account returned error: %v", err)
 	}
 }
+
+func TestRunPasswordCommandTimeoutKillsProcessGroup(t *testing.T) {
+	freshCommandCache(t)
+	old := passwordCommandTimeout
+	passwordCommandTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { passwordCommandTimeout = old })
+	start := time.Now()
+	if _, err := RunPasswordCommand(`sleep 5 & sleep 5`); err == nil {
+		t.Fatal("want a timeout error")
+	}
+	if took := time.Since(start); took > 600*time.Millisecond {
+		t.Fatalf("timeout took %v; a background child outlived the command's process group", took)
+	}
+}
+
+func TestRunPasswordCommandTerminalFlagRequiresRealTerminal(t *testing.T) {
+	freshCommandCache(t)
+	if pw, err := runPasswordCommand(`read _ _ _ _ _ sid _ < /proc/$$/stat; [ "$sid" = "$$" ] && echo detached || echo attached`, true); err != nil || pw != "detached" {
+		t.Fatalf("terminal=true without a tty must still detach: %q, %v", pw, err)
+	}
+}

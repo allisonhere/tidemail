@@ -252,3 +252,36 @@ func TestFillSecretsSkipsCommandAccountsAndInertTokens(t *testing.T) {
 		t.Fatal("refresh token lost")
 	}
 }
+
+func TestStoreSMTPPasswordValidation(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	if StoreSMTPPassword("", "smtp-secret") {
+		t.Fatal("empty id accepted")
+	}
+	if StoreSMTPPassword("acct", "") {
+		t.Fatal("empty password accepted")
+	}
+	t.Setenv("TIDEMAIL_DISABLE_KEYRING", "1")
+	if StoreSMTPPassword("acct", "smtp-secret") {
+		t.Fatal("disabled keyring accepted a password")
+	}
+}
+
+func TestStripSecretsKeepsNonOAuthTokenWithUsableKeyring(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	fakeSecretTool(t)
+	cfg := &Config{Accounts: []AccountConfig{{
+		ID: "acct", Name: "Work", AuthMethod: AuthPassword, RefreshToken: "keep-me",
+	}}}
+	if stored := stripSecrets(cfg); stored != 0 {
+		t.Fatalf("stripSecrets stored %d secrets", stored)
+	}
+	if got := cfg.Accounts[0].RefreshToken; got != "keep-me" {
+		t.Fatalf("stripSecrets wiped non-OAuth token: %q", got)
+	}
+}
