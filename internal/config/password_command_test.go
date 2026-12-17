@@ -4,11 +4,11 @@ package config
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -332,12 +332,13 @@ func TestRunPasswordCommandTimeoutKillsProcessGroup(t *testing.T) {
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		err := syscall.Kill(pid, 0)
-		if err == syscall.ESRCH {
+		out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		state := strings.TrimSpace(string(out))
+		if err != nil || state == "" || strings.HasPrefix(state, "Z") {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("background child %d survived the timeout (%v)", pid, err)
+			t.Fatalf("background child %d survived the timeout (state %q)", pid, state)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
