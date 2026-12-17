@@ -54,3 +54,29 @@ func TestWithAddedTagSatisfiesLaterConditions(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptStatesEmptyListsAndBothTagKinds(t *testing.T) {
+	empty := Prompt("archive it", nil, nil, nil)
+	for _, want := range []string{"Existing tags: (none)", "Existing folders: (none)", "Tags that can be added: none"} {
+		if !strings.Contains(empty, want) {
+			t.Errorf("empty prompt missing %q:\n%s", want, empty)
+		}
+	}
+	for _, unwanted := range []string{"The description names these new tags", "The description names these tags", "use these exact names as the move target"} {
+		if strings.Contains(empty, unwanted) {
+			t.Errorf("empty prompt unexpectedly contains %q", unwanted)
+		}
+	}
+	existing := Tag{Name: "github", Keyword: "github", Kind: TagCategory}
+	created := Tag{Name: "newtag", Kind: TagMail}
+	both := Prompt("archive #github and add #newtag to !Archive", []string{"Archive", "Work"}, []Tag{existing}, []Tag{existing, created})
+	for _, want := range []string{
+		"The description names these tags; use these exact values: github",
+		"The description names these new tags, which only \"add_tag\" may use; use these exact values: newtag",
+		"The description names these existing folders; use these exact names as the move target: Archive",
+	} {
+		if !strings.Contains(both, want) {
+			t.Errorf("prompt missing %q:\n%s", want, both)
+		}
+	}
+}

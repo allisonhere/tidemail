@@ -231,3 +231,26 @@ func TestReferencedFoldersResolveExistingOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestRuleUsesTags(t *testing.T) {
+	if !tagRule(OpHas, "github", "").UsesTags() {
+		t.Fatal("a tag condition must report UsesTags true")
+	}
+	header := Rule{Conditions: []Condition{{Field: FieldFrom, Op: OpContains, Value: "x"}}}
+	if header.UsesTags() {
+		t.Fatal("a header-only rule must report UsesTags false")
+	}
+}
+
+func TestFindTagPrefixAmbiguity(t *testing.T) {
+	known := []Tag{{Name: "github"}, {Name: "gitlab"}}
+	if got, err := FindTag(known, "gith", true); err != nil || got.Name != "github" {
+		t.Fatalf("unique prefix = %+v, %v", got, err)
+	}
+	if _, err := FindTag(known, "git", true); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("ambiguous prefix error = %v", err)
+	}
+	if _, err := FindTag(known, "nope", true); err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("unknown prefix error = %v", err)
+	}
+}

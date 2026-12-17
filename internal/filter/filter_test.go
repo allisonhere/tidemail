@@ -176,3 +176,41 @@ func TestSummaryStatesHasAttachmentPolarity(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePreservesExplicitAnyAndRejectsReversedBraces(t *testing.T) {
+	rule := `{"match":"any","conditions":[{"field":"from","op":"contains","value":"x"}],"action":{"type":"archive"}}`
+	r, err := Parse(rule, nil)
+	if err != nil || r.Match != MatchAny {
+		t.Fatalf("Parse any = %+v, %v", r, err)
+	}
+	defaulted, err := Parse(`{"conditions":[{"field":"from","op":"contains","value":"x"}],"action":{"type":"archive"}}`, nil)
+	if err != nil || defaulted.Match != MatchAll {
+		t.Fatalf("Parse default match = %+v, %v", defaulted, err)
+	}
+	for _, text := range []string{"", "no json", "{", "}", "}{", "a}b{c"} {
+		if got := extractJSON(text); got != "" {
+			t.Errorf("extractJSON(%q) = %q, want empty", text, got)
+		}
+	}
+}
+
+func TestSummaryUsesMatchModeAndMoveTarget(t *testing.T) {
+	cond := Condition{Field: FieldFrom, Op: OpContains, Value: "x"}
+	second := Condition{Field: FieldSubject, Op: OpContains, Value: "y"}
+	all := Rule{Match: MatchAll, Conditions: []Condition{cond, second}, Action: Action{Type: ActionMove, Target: "Work"}}.Summary()
+	if !strings.Contains(all, " AND ") || strings.Contains(all, " OR ") || !strings.Contains(all, "move → Work") {
+		t.Fatalf("all summary = %q", all)
+	}
+	any := Rule{Match: MatchAny, Conditions: []Condition{cond, second}, Action: Action{Type: ActionArchive}}.Summary()
+	if !strings.Contains(any, " OR ") || strings.Contains(any, " AND ") {
+		t.Fatalf("any summary = %q", any)
+	}
+	stray := Rule{Match: MatchAll, Conditions: []Condition{cond}, Action: Action{Type: ActionArchive, Target: "Stray"}}.Summary()
+	if strings.Contains(stray, "move →") || !strings.HasSuffix(stray, "  ⇒  "+ActionArchive) {
+		t.Fatalf("archive with stray target = %q", stray)
+	}
+	emptyTarget := Rule{Match: MatchAll, Conditions: []Condition{cond}, Action: Action{Type: ActionMove}}.Summary()
+	if strings.Contains(emptyTarget, "move →") || !strings.HasSuffix(emptyTarget, "  ⇒  move") {
+		t.Fatalf("move without target = %q", emptyTarget)
+	}
+}

@@ -3,8 +3,11 @@
 package config
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -36,20 +39,6 @@ func countingCommand(t *testing.T, password string) (string, func() int) {
 		data, _ := os.ReadFile(runs)
 		return strings.Count(string(data), "run")
 	}
-}
-
-func writeTestConfig(t *testing.T, raw string) string {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	path := filepath.Join(dir, "tidemail", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 func TestRunPasswordCommandReturnsFirstLine(t *testing.T) {
@@ -296,5 +285,129 @@ func TestRunCommandPasswordsOnTerminalNamesTheFailingCommand(t *testing.T) {
 	a := AccountConfig{PasswordCommand: "echo ok", SMTPPasswordCommand: "exit 3"}
 	if err := a.RunCommandPasswordsOnTerminal(); err == nil || !strings.Contains(err.Error(), "SMTP password command") {
 		t.Fatalf("want the SMTP command blamed, got %v", err)
+	}
+}
+
+func TestFirstLineAndTruncateBoundaries(t *testing.T) {
+	if got := firstLine("\nabc"); got != "" {
+		t.Fatalf("firstLine leading newline = %q, want empty", got)
+	}
+	if got := truncate("abc", 3); got != "abc" {
+		t.Fatalf("truncate at exact length = %q, want abc", got)
+	}
+}
+
+func TestRunCommandPasswordsOnTerminalSkipsMissingCommands(t *testing.T) {
+	freshCommandCache(t)
+	if err := (AccountConfig{}).RunCommandPasswordsOnTerminal(); err != nil {
+		t.Fatalf("no commands returned error: %v", err)
+	}
+	if err := (AccountConfig{PasswordCommand: "echo ok"}).RunCommandPasswordsOnTerminal(); err != nil {
+		t.Fatalf("password-only account returned error: %v", err)
+	}
+	if err := (AccountConfig{SMTPPasswordCommand: "echo ok"}).RunCommandPasswordsOnTerminal(); err != nil {
+		t.Fatalf("smtp-only account returned error: %v", err)
+	}
+}
+
+func TestRunPasswordCommandTimeoutKillsProcessGroup(t *testing.T) {
+	freshCommandCache(t)
+	old := passwordCommandTimeout
+	passwordCommandTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { passwordCommandTimeout = old })
+	pidFile := filepath.Join(t.TempDir(), "child.pid")
+	start := time.Now()
+	if _, err := RunPasswordCommand(`sleep 30 & echo $! > '` + pidFile + `'; wait`); err == nil {
+		t.Fatal("want a timeout error")
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("timeout waited for the background child: %v", took)
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("background child pid file: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("background child pid %q: %v", raw, err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		state := strings.TrimSpace(string(out))
+		if err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && state == "" {
+				break
+			}
+			t.Fatalf("check background child %d: %v (state %q)", pid, err, state)
+		}
+		if state == "" || strings.HasPrefix(state, "Z") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("background child %d survived the timeout (state %q)", pid, state)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestRunPasswordCommandTerminalFlagRequiresRealTerminal(t *testing.T) {
+	freshCommandCache(t)
+	if pw, err := runPasswordCommand(`pgid=$(ps -o pgid= -p $$ | tr -d ' '); [ "$pgid" = "$$" ] && echo detached || echo attached`, true); err != nil || pw != "detached" {
+		t.Fatalf("terminal=true without a tty must still detach: %q, %v", pw, err)
+	}
+}
+
+func TestHasPasswordCommandAndForgetCommands(t *testing.T) {
+	for _, tc := range []struct {
+		a    AccountConfig
+		want bool
+	}{
+		{AccountConfig{}, false},
+		{AccountConfig{PasswordCommand: "echo imap"}, true},
+		{AccountConfig{SMTPPasswordCommand: "echo smtp"}, true},
+		{AccountConfig{PasswordCommand: "echo imap", SMTPPasswordCommand: "echo smtp"}, true},
+	} {
+		if got := tc.a.HasPasswordCommand(); got != tc.want {
+			t.Errorf("HasPasswordCommand(%+v) = %v, want %v", tc.a, got, tc.want)
+		}
+	}
+	freshCommandCache(t)
+	commandCache.Lock()
+	commandCache.m["imap-cmd"] = &commandResult{}
+	commandCache.m["smtp-cmd"] = &commandResult{}
+	commandCache.Unlock()
+	a := AccountConfig{PasswordCommand: "imap-cmd", SMTPPasswordCommand: "smtp-cmd"}
+	a.ForgetSMTPPasswordCommand()
+	commandCache.Lock()
+	_, smtpLeft := commandCache.m["smtp-cmd"]
+	_, imapLeft := commandCache.m["imap-cmd"]
+	commandCache.Unlock()
+	if smtpLeft || !imapLeft {
+		t.Fatalf("ForgetSMTPPasswordCommand left imap=%v smtp=%v", imapLeft, smtpLeft)
+	}
+	commandCache.Lock()
+	commandCache.m["imap-cmd"] = &commandResult{}
+	commandCache.m["smtp-cmd"] = &commandResult{}
+	commandCache.Unlock()
+	a.ForgetCommandPasswords()
+	commandCache.Lock()
+	_, imapLeft = commandCache.m["imap-cmd"]
+	_, smtpLeft = commandCache.m["smtp-cmd"]
+	commandCache.Unlock()
+	if imapLeft || smtpLeft {
+		t.Fatalf("ForgetCommandPasswords left imap=%v smtp=%v", imapLeft, smtpLeft)
+	}
+	// Without an SMTP command, an empty SMTPPassword falls back to the IMAP command.
+	commandCache.Lock()
+	commandCache.m["imap-cmd"] = &commandResult{}
+	commandCache.Unlock()
+	(AccountConfig{PasswordCommand: "imap-cmd"}).ForgetSMTPPasswordCommand()
+	commandCache.Lock()
+	_, imapLeft = commandCache.m["imap-cmd"]
+	commandCache.Unlock()
+	if imapLeft {
+		t.Fatal("ForgetSMTPPasswordCommand did not fall back to the IMAP command")
 	}
 }
