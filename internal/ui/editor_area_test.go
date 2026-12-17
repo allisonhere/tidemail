@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestEditorAreaTextareaLikeAPI(t *testing.T) {
@@ -71,5 +72,29 @@ func TestEditorAreaPlaceholder(t *testing.T) {
 	e.SetValue("x")
 	if got := e.View(); strings.Contains(got, "rite your message") {
 		t.Fatalf("placeholder should disappear once text is set, got %q", got)
+	}
+}
+
+// The cursor is a solid block drawn over the character at the caret, so that
+// character must stay in the output in plain and vim Insert editing alike.
+func TestEditorAreaCursorKeepsCharacterUnderCaret(t *testing.T) {
+	for _, vim := range []bool{false, true} {
+		prev := editorVimMode
+		editorVimMode = vim
+		e := newEditorArea()
+		editorVimMode = prev
+
+		e.SetWidth(20)
+		e.SetHeight(1)
+		e.SetValue("abc")
+		e.Focus()
+		if vim {
+			e.EnterInsert()
+		}
+		e, _ = e.Update(tea.KeyMsg{Type: tea.KeyHome})
+
+		if got := ansi.Strip(e.View()); !strings.HasPrefix(got, "abc") {
+			t.Fatalf("vim=%v: caret on 'a' must not hide it, got %q", vim, got)
+		}
 	}
 }

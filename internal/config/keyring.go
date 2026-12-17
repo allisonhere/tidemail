@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 )
@@ -20,8 +21,13 @@ const keyringApp = "tidemail"
 
 // keyringOpTimeout bounds every keychain CLI invocation. A locked collection
 // with an activatable-but-headless prompter (e.g. org.kde.secretprompter over
-// SSH) can otherwise hang the call — and startup with it.
-const keyringOpTimeout = 3 * time.Second
+// SSH) can otherwise hang the call — and startup with it. UnlockKeyring allows
+// longer. Both are variables only so tests can shorten them.
+var keyringOpTimeout = 3 * time.Second
+
+// keyringUnlockTimeout is how long saving a secret waits for the user to type
+// the keychain password, or to choose one for a new keychain.
+var keyringUnlockTimeout = time.Minute
 
 // keyringBackend names the CLI tool a platform uses to store secrets in its
 // system keychain, and how to build that tool's input for each operation.
@@ -156,10 +162,19 @@ func keyringInstalledFor(goos string) bool {
 	return err == nil
 }
 
+// keyringProbe remembers whether the keychain works. mu is held during the short
+// startup probe, so concurrent callers share it, but never while UnlockKeyring
+// waits for the user: the UI must not block on that.
+var keyringProbe struct {
+	mu     sync.Mutex
+	done   bool
+	usable bool
+	reason string
+}
+
 var (
-	keyringProbeOnce   sync.Once
-	keyringProbeResult bool
-	keyringProbeReason string
+	keyringUnlockMu sync.Mutex  // one unlock prompt at a time
+	keyringWaiting  atomic.Bool // UnlockKeyring is waiting for the user
 )
 
 // keyringDisabled reports the TIDEMAIL_DISABLE_KEYRING opt-out. It is read on
@@ -174,7 +189,8 @@ func keyringDisabled() bool {
 
 // keyringUsable reports whether the system keychain can actually store and
 // retrieve a secret right now — not merely whether the backend tool is
-// installed. It probes once per process with a sentinel round-trip; a locked
+// installed. It probes once with a sentinel round-trip, and again only when
+// UnlockKeyring is called; a locked
 // login collection/keychain, a missing session bus, or a hung prompter all
 // fail the probe, and the caller then falls back to the plaintext config file.
 func keyringUsable() bool { return keyringUsableFor(runtime.GOOS) }
@@ -183,26 +199,91 @@ func keyringUsableFor(goos string) bool {
 	if keyringDisabled() {
 		return false
 	}
-	keyringProbeOnce.Do(func() {
-		if !keyringInstalledFor(goos) {
-			keyringProbeReason = "the system keychain tool is not installed"
-			return
+	p := &keyringProbe
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.done {
+		if keyringWaiting.Load() {
+			return false // a second probe would only ask the user again
 		}
-		const k = "selftest"
-		want := "ok-" + time.Now().Format("150405.000")
-		if err := storeSecretFor(goos, k, want); err != nil {
-			keyringProbeReason = "keychain is locked or unreachable (store failed)"
-			return
-		}
-		got := lookupSecretFor(goos, k)
-		_ = clearSecretFor(goos, k)
-		if got != want {
-			keyringProbeReason = "keychain is locked or unreachable (readback failed)"
-			return
-		}
-		keyringProbeResult = true
-	})
-	return keyringProbeResult
+		p.usable, p.reason = probeKeyring(goos, keyringOpTimeout)
+		p.done = true
+	}
+	return p.usable
+}
+
+// probeKeyring does the sentinel round-trip, allowing timeout for the first call,
+// the one that makes a locked keychain ask for its password.
+func probeKeyring(goos string, timeout time.Duration) (usable bool, reason string) {
+	if !keyringInstalledFor(goos) {
+		return false, "the system keychain tool is not installed"
+	}
+	const k = "selftest"
+	want := "ok-" + time.Now().Format("150405.000")
+	if err := storeSecretWithin(timeout, goos, k, want); err != nil {
+		return false, "keychain is locked or unreachable (store failed)"
+	}
+	got := lookupSecretFor(goos, k)
+	_ = clearSecretFor(goos, k)
+	if got != want {
+		return false, "keychain is locked or unreachable (readback failed)"
+	}
+	return true, ""
+}
+
+// UnlockKeyring checks the keychain again before a secret is saved, giving the
+// user time to answer its unlock prompt, so the secret isn't written to the config
+// file just because typing a password takes longer than a startup check may (#262).
+// It can block for keyringUnlockTimeout: never call it on the UI loop.
+func UnlockKeyring() bool { return unlockKeyringFor(runtime.GOOS) }
+
+func unlockKeyringFor(goos string) bool {
+	if keyringDisabled() || !keyringInstalledFor(goos) {
+		return false
+	}
+	keyringUnlockMu.Lock()
+	defer keyringUnlockMu.Unlock()
+	timeout := keyringOpTimeout
+	if canPromptForKeyring(goos) {
+		timeout = keyringUnlockTimeout
+	}
+	keyringWaiting.Store(true)
+	usable, reason := probeKeyring(goos, timeout)
+	p := &keyringProbe
+	p.mu.Lock()
+	p.done, p.usable, p.reason = true, usable, reason
+	p.mu.Unlock()
+	keyringWaiting.Store(false)
+	return usable
+}
+
+// canPromptForKeyring reports whether the user could see a keychain prompt here.
+func canPromptForKeyring(goos string) bool {
+	if goos == "linux" {
+		return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+	}
+	return os.Getenv("SSH_CONNECTION") == ""
+}
+
+// KeyringWaiting reports that UnlockKeyring is waiting for the keychain.
+func KeyringWaiting() bool { return keyringWaiting.Load() }
+
+// KeyringInUse reports whether secrets are meant for a system keychain here: there
+// is one, and TIDEMAIL_DISABLE_KEYRING is not set.
+func KeyringInUse() bool {
+	return !keyringDisabled() && keyringInstalledFor(runtime.GOOS)
+}
+
+// KeyringRefused reports that the last check found a keychain that is locked or
+// not answering, so a secret saved now goes to the config file instead.
+func KeyringRefused() bool {
+	if !KeyringInUse() {
+		return false
+	}
+	p := &keyringProbe
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.done && !p.usable
 }
 
 // KeyringStatus reports whether the keychain is usable and, if not, a short
@@ -216,7 +297,10 @@ func KeyringStatus() (usable bool, reason string) {
 	if keyringHoldsNothing() {
 		return true, ""
 	}
-	return keyringUsable(), keyringProbeReason
+	if keyringUsable() {
+		return true, ""
+	}
+	return false, keyringUnusableReason()
 }
 
 // keyringUnusableReason says why keyringAvailable just returned false.
@@ -224,7 +308,12 @@ func keyringUnusableReason() string {
 	if keyringDisabled() {
 		return "credential storage disabled by TIDEMAIL_DISABLE_KEYRING"
 	}
-	return keyringProbeReason
+	keyringProbe.mu.Lock()
+	defer keyringProbe.mu.Unlock()
+	if !keyringProbe.done {
+		return "waiting for the keychain to be unlocked"
+	}
+	return keyringProbe.reason
 }
 
 // keyringAvailable is kept for callers that gate a write attempt; it now means
@@ -254,6 +343,10 @@ func runBackendTool(tool string, args ...string) (string, error) {
 func storeSecret(key, value string) error { return storeSecretFor(runtime.GOOS, key, value) }
 
 func storeSecretFor(goos, key, value string) error {
+	return storeSecretWithin(keyringOpTimeout, goos, key, value)
+}
+
+func storeSecretWithin(timeout time.Duration, goos, key, value string) error {
 	if value == "" {
 		return nil
 	}
@@ -265,7 +358,7 @@ func storeSecretFor(goos, key, value string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), keyringOpTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, b.tool, args...)
 	cmd.Stdin = strings.NewReader(stdin)
@@ -324,6 +417,13 @@ func clearSecretFor(goos, key string) error {
 // and a locked or momentarily unreachable collection fails that probe, so a
 // migration that cleared the old item could destroy the only copy of a
 // password. The legacy item is removed only when the user deletes the account.
+
+// HasSecretToSave reports whether saving a puts a password or token in the keychain.
+func (a AccountConfig) HasSecretToSave() bool {
+	return a.Password != "" && a.PasswordCommand == "" ||
+		a.SMTPPassword != "" && a.SMTPPasswordCommand == "" ||
+		a.AuthMethod == AuthOAuth2 && a.RefreshToken != ""
+}
 
 func accountPasswordKey(id string) string {
 	return "account:" + id

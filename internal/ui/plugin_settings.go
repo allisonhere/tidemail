@@ -301,7 +301,11 @@ func (m Model) handlePluginSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if value == "" || st.cursor >= len(rows) {
 				return m, nil
 			}
-			return m, saveSecretCmd(st.pluginID, rows[st.cursor].spec.Key, value, false)
+			save := saveSecretCmd(st.pluginID, rows[st.cursor].spec.Key, value, false)
+			if !keyringInUse() {
+				return m, save
+			}
+			return m, afterKeyringUnlock(save)
 		default:
 			var cmd tea.Cmd
 			st.input, cmd = st.input.Update(msg)

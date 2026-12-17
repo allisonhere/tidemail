@@ -506,8 +506,9 @@ type Model struct {
 	// restored the terminal before the new version takes over (see
 	// settingsActionRestartAfterUpdate). Restarting from inside the running TUI
 	// would leave two processes fighting over the terminal.
-	restartExecPath string
-	quitActivated   bool
+	restartExecPath     string
+	settingsSavePending bool // Settings closed; its save waits for the keychain
+	quitActivated       bool
 
 	previewManualUpdateUI bool
 	// packagedBuild is true when this build's updates belong to the
@@ -1424,6 +1425,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(fmt.Sprintf("save failed: %s", detail), true)
 			return m, m.clearStatusCmd()
 		}
+		// The keychain may have to ask for its password before it takes this one.
+		if !msg.KeyringTried && msg.AccountCfg.HasSecretToSave() && keyringInUse() {
+			msg.KeyringTried = true
+			m.accountManager.busy = true
+			m.accountManager.busyMsg = "SAVING..."
+			return m, afterKeyringUnlock(func() tea.Msg { return msg })
+		}
 		previousCfg := m.cfg
 		nextCfg := m.cfg
 		nextCfg.Accounts = append([]config.AccountConfig(nil), m.cfg.Accounts...)
@@ -1455,6 +1463,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.accountManager.busy = true
 		m.accountManager.busyMsg = "SAVING..."
 		return m, saveAccountDatabaseCmd(m.db, msg, previousCfg, nextCfg)
+
+	case keyringNoticeMsg:
+		m.showKeyringNotice()
+		return m, nil
+
+	case keyringReadyMsg:
+		cmd := m.finishSettingsSave()
+		return m, cmd
 
 	case AccountDatabaseSavedMsg:
 		m.accountManager.busy = false
@@ -1497,10 +1513,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.accountManager.mode = amList
 		m.accountManager.statusMsg = fmt.Sprintf("SAVED: %s", strings.ToUpper(account.Name))
 		m.setStatus(fmt.Sprintf("saved: %s", account.Name), false)
+		clearStatus := m.clearStatusCmd()
+		if msg.AccountCfg.HasSecretToSave() && keyringRefused() {
+			secret := "password"
+			if msg.AccountCfg.AuthMethod == config.AuthOAuth2 {
+				secret = "sign-in token"
+			}
+			m.accountManager.statusMsg = fmt.Sprintf("SAVED. KEYRING LOCKED: %s IS IN CONFIG.TOML", strings.ToUpper(secret))
+			m.setStatus(fmt.Sprintf("keyring locked: %s saved in config.toml as plain text", secret), true)
+			clearStatus = nil // stays until the next message
+		}
 		if len(mailboxes) > 0 {
 			m.pendingSelectMailboxID = mailboxes[0].ID
 		}
-		return m, tea.Batch(m.loadAccountsCmd(), m.clearStatusCmd(), m.scheduleNextSync(account.ID))
+		return m, tea.Batch(m.loadAccountsCmd(), clearStatus, m.scheduleNextSync(account.ID))
 
 	case IdleEventMsg:
 		// Ignore events from a watcher that has since been replaced or stopped —
@@ -2371,7 +2397,8 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case keyMatches(msg, m.keys.Quit):
 		if !m.cfg.Display.ConfirmQuit {
 			m.quitActivated = true
-			return m, tea.Quit
+			cmd := m.quit()
+			return m, cmd
 		}
 		m.overlay = overlayQuitConfirm
 		return m, nil
@@ -3631,7 +3658,8 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case keyMatches(msg, m.keys.Yes), keyMatches(msg, m.keys.Confirm):
 			m.quitActivated = true
-			return m, tea.Quit
+			cmd := m.quit()
+			return m, cmd
 		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
 			m.overlay = overlayNone
 		}
@@ -3865,7 +3893,8 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case overlayUpdateConfirm:
 		if m.updateState == updateStateInstalled {
 			if keyMatches(msg, m.keys.Confirm) {
-				return m, tea.Quit
+				cmd := m.quit()
+				return m, cmd
 			}
 			if keyMatches(msg, m.keys.Cancel) {
 				m.overlay = overlayNone
@@ -4004,7 +4033,8 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// exited and BubbleTea has restored the terminal — a clean handoff
 			// with no second process competing for the terminal.
 			m.restartExecPath = m.updateInstall.ExecutablePath
-			return m, tea.Quit
+			cmd := m.quit()
+			return m, cmd
 		}
 		return m, nil
 	case settingsActionOpenRepo, settingsActionOpenIssues:
@@ -4046,6 +4076,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg := m.currentRowMessage(); msg != nil {
 				m.pendingSelectMessageID = msg.ID
 			}
+			aiBefore := m.cfg.AI
 			m.cfg = m.settings.ApplyTo(m.cfg)
 			m.applyImageSetting()
 			m.showUnreadOnly = m.cfg.Display.DefaultUnreadOnly
@@ -4067,7 +4098,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.spinner.Spinner = spinner.Dot
 			}
-			_ = m.saveConfig()
+			secretsCmd := m.saveSettingsSecrets(aiBefore)
 			omarchyCmd := m.startOmarchyWatchIfNeeded()
 			systemCmd := m.startSystemWatchIfNeeded()
 			summarizer, _ := ai.New(m.cfg.AI)
@@ -4079,7 +4110,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.overlay = overlayNone
 			m.clearMessages()
-			cmds := []tea.Cmd{m.loadAccountsCmd(), omarchyCmd, systemCmd, m.termColorsCmd(m.styles.Theme.Fg, m.styles.Theme.Bg)}
+			cmds := []tea.Cmd{secretsCmd, m.loadAccountsCmd(), omarchyCmd, systemCmd, m.termColorsCmd(m.styles.Theme.Fg, m.styles.Theme.Bg)}
 			if m.searchActive() && m.searchQuery != "" {
 				cmds = append(cmds, m.searchAllMessagesCmd(m.searchQuery))
 			}
