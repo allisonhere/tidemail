@@ -237,25 +237,25 @@ func (db *DB) FileAttachmentFlags(ids []int64) (map[int64]bool, error) {
 		idMarks := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
 		// The NOT IN list comes before the IN list in the SQL, so the
 		// signature types lead args.
-		rows, err := db.Query(`
+		if err := func() error {
+			rows, err := db.Query(`
 			SELECT message_id, MAX(inline = 0 AND lower(content_type) NOT IN (`+sigMarks+`))
 			FROM attachments WHERE message_id IN (`+idMarks+`)
 			GROUP BY message_id`, args...)
-		if err != nil {
-			return nil, fmt.Errorf("file attachment flags: %w", err)
-		}
-		for rows.Next() {
-			var id int64
-			var file int
-			if err := rows.Scan(&id, &file); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("scan file attachment flag: %w", err)
+			if err != nil {
+				return fmt.Errorf("file attachment flags: %w", err)
 			}
-			out[id] = file != 0
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id int64
+				var file int
+				if err := rows.Scan(&id, &file); err != nil {
+					return fmt.Errorf("scan file attachment flag: %w", err)
+				}
+				out[id] = file != 0
+			}
+			return rows.Err()
+		}(); err != nil {
 			return nil, err
 		}
 	}

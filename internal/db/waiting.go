@@ -103,27 +103,27 @@ const headerColumns = `messages.id, messages.mailbox_id, messages.uid, messages.
 // outside Trash, Junk, and Drafts, across accounts. Bodies, HTML, raw
 // headers, and summaries are not loaded.
 func (db *DB) ListWaitingCandidates() ([]Message, error) {
-	rows, err := db.Query(`SELECT id, account_id, name, display_name, delimiter, flags, unread_count, last_synced FROM mailboxes`)
-	if err != nil {
-		return nil, err
-	}
 	var excluded []string
-	for rows.Next() {
-		var mb Mailbox
-		var flagsJSON string
-		var lastSynced int64
-		if err := rows.Scan(&mb.ID, &mb.AccountID, &mb.Name, &mb.DisplayName, &mb.Delimiter, &flagsJSON, &mb.UnreadCount, &lastSynced); err != nil {
-			rows.Close()
-			return nil, err
+	if err := func() error {
+		rows, err := db.Query(`SELECT id, account_id, name, display_name, delimiter, flags, unread_count, last_synced FROM mailboxes`)
+		if err != nil {
+			return err
 		}
-		mb.Flags = parseFlags(flagsJSON)
-		if ExcludedFromWaiting(mb) {
-			excluded = append(excluded, strconv.FormatInt(mb.ID, 10))
+		defer rows.Close()
+		for rows.Next() {
+			var mb Mailbox
+			var flagsJSON string
+			var lastSynced int64
+			if err := rows.Scan(&mb.ID, &mb.AccountID, &mb.Name, &mb.DisplayName, &mb.Delimiter, &flagsJSON, &mb.UnreadCount, &lastSynced); err != nil {
+				return err
+			}
+			mb.Flags = parseFlags(flagsJSON)
+			if ExcludedFromWaiting(mb) {
+				excluded = append(excluded, strconv.FormatInt(mb.ID, 10))
+			}
 		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	where := ""
@@ -131,7 +131,7 @@ func (db *DB) ListWaitingCandidates() ([]Message, error) {
 		// IDs are integers from our own table, not user input.
 		where = "WHERE messages.mailbox_id NOT IN (" + strings.Join(excluded, ",") + ")"
 	}
-	rows, err = db.Query(`SELECT ` + headerColumns + ` FROM messages ` + where)
+	rows, err := db.Query(`SELECT ` + headerColumns + ` FROM messages ` + where)
 	if err != nil {
 		return nil, err
 	}
@@ -167,12 +167,14 @@ func (db *DB) ListMessagesByIDs(ids []int64) ([]Message, error) {
 			args[i] = id
 		}
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
-		rows, err := db.Query(`SELECT `+messageColumns+` FROM messages WHERE messages.id IN (`+placeholders+`)`, args...)
-		if err != nil {
-			return nil, err
-		}
-		msgs, err := scanMessages(rows)
-		rows.Close()
+		msgs, err := func() ([]Message, error) {
+			rows, err := db.Query(`SELECT `+messageColumns+` FROM messages WHERE messages.id IN (`+placeholders+`)`, args...)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			return scanMessages(rows)
+		}()
 		if err != nil {
 			return nil, err
 		}

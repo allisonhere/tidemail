@@ -85,29 +85,29 @@ func threadCandidates(database *db.DB, id int64) ([]db.Message, error) {
 		}
 	}
 	rowKeys := map[int64]string{}
-	rows, err := database.Query("SELECT id, message_id, in_reply_to, references_text FROM messages")
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var m db.Message
-		if err = rows.Scan(&m.ID, &m.MessageID, &m.InReplyTo, &m.References); err != nil {
-			rows.Close()
-			return nil, err
+	if err := func() error {
+		rows, err := database.Query("SELECT id, message_id, in_reply_to, references_text FROM messages")
+		if err != nil {
+			return err
 		}
-		// The same row key as BuildThreads uses for a message without an ID.
-		key := conversation.NormalizeMessageID(m.MessageID)
-		if key == "" {
-			key = "row:" + strconv.FormatInt(m.ID, 10)
+		defer rows.Close()
+		for rows.Next() {
+			var m db.Message
+			if err := rows.Scan(&m.ID, &m.MessageID, &m.InReplyTo, &m.References); err != nil {
+				return err
+			}
+			// The same row key as BuildThreads uses for a message without an ID.
+			key := conversation.NormalizeMessageID(m.MessageID)
+			if key == "" {
+				key = "row:" + strconv.FormatInt(m.ID, 10)
+			}
+			rowKeys[m.ID] = key
+			for _, ref := range append(conversation.MessageIDList(m.References), conversation.MessageIDList(m.InReplyTo)...) {
+				union(key, ref)
+			}
 		}
-		rowKeys[m.ID] = key
-		for _, ref := range append(conversation.MessageIDList(m.References), conversation.MessageIDList(m.InReplyTo)...) {
-			union(key, ref)
-		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	key, ok := rowKeys[id]

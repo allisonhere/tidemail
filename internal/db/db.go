@@ -760,23 +760,26 @@ func (db *DB) rebuildFTSBatch(ctx context.Context, after int64) (last int64, n i
 		id                  int64
 		plain, markup, text string
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, body_text, body_html FROM messages WHERE id > ? ORDER BY id LIMIT ?`, after, ftsBatchSize)
-	if err != nil {
-		return 0, 0, err
-	}
 	var items []item
-	for rows.Next() {
-		var it item
-		if err = rows.Scan(&it.id, &it.plain, &it.markup); err != nil {
-			rows.Close()
-			return 0, 0, err
+	if err := func() error {
+		rows, err := db.QueryContext(ctx, `SELECT id, body_text, body_html FROM messages WHERE id > ? ORDER BY id LIMIT ?`, after, ftsBatchSize)
+		if err != nil {
+			return err
 		}
-		items = append(items, it)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil || len(items) == 0 {
+		defer rows.Close()
+		for rows.Next() {
+			var it item
+			if err := rows.Scan(&it.id, &it.plain, &it.markup); err != nil {
+				return err
+			}
+			items = append(items, it)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return 0, 0, err
+	}
+	if len(items) == 0 {
+		return 0, 0, nil
 	}
 	for i := range items {
 		if err = ctx.Err(); err != nil {

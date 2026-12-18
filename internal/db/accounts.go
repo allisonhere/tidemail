@@ -158,25 +158,26 @@ func (db *DB) MigrateAccountConfigIDs(links []AccountLink) error {
 		}
 		byName[name] = append(byName[name], l.ConfigID)
 	}
-	rows, err := db.Query(`SELECT id, name FROM accounts WHERE config_id = ''`)
-	if err != nil {
-		return err
-	}
 	type pending struct {
 		id   int64
 		name string
 	}
 	var unlinked []pending
-	for rows.Next() {
-		var p pending
-		if err := rows.Scan(&p.id, &p.name); err != nil {
-			rows.Close()
+	if err := func() error {
+		rows, err := db.Query(`SELECT id, name FROM accounts WHERE config_id = ''`)
+		if err != nil {
 			return err
 		}
-		unlinked = append(unlinked, p)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var p pending
+			if err := rows.Scan(&p.id, &p.name); err != nil {
+				return err
+			}
+			unlinked = append(unlinked, p)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	seen := map[string]int{}
@@ -327,24 +328,24 @@ func (db *DB) RenameMailboxTree(accountID int64, oldName, newName, delimiter str
 	}
 	var children []child
 	if delimiter != "" {
-		rows, err := tx.Query(`SELECT id, name FROM mailboxes WHERE account_id = ? AND substr(name, 1, ?) = ?`,
-			accountID, utf8.RuneCountInString(oldName+delimiter), oldName+delimiter)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var c child
-			if err := rows.Scan(&c.id, &c.name); err != nil {
-				rows.Close()
+		if err := func() error {
+			rows, err := tx.Query(`SELECT id, name FROM mailboxes WHERE account_id = ? AND substr(name, 1, ?) = ?`,
+				accountID, utf8.RuneCountInString(oldName+delimiter), oldName+delimiter)
+			if err != nil {
 				return err
 			}
-			children = append(children, c)
-		}
-		// A query that failed part-way must not commit a half-renamed tree.
-		iterErr := rows.Err()
-		rows.Close()
-		if iterErr != nil {
-			return iterErr
+			defer rows.Close()
+			for rows.Next() {
+				var c child
+				if err := rows.Scan(&c.id, &c.name); err != nil {
+					return err
+				}
+				children = append(children, c)
+			}
+			// A query that failed part-way must not commit a half-renamed tree.
+			return rows.Err()
+		}(); err != nil {
+			return err
 		}
 	}
 	for _, c := range children {
