@@ -1,13 +1,59 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"io"
 	"path/filepath"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
+
+var errReconcileRowsClose = errors.New("rows close failed")
+
+type reconcileCloseErrRows struct{}
+
+func (reconcileCloseErrRows) Columns() []string         { return []string{"id", "uid"} }
+func (reconcileCloseErrRows) Close() error              { return errReconcileRowsClose }
+func (reconcileCloseErrRows) Next([]driver.Value) error { return io.EOF }
+
+type reconcileCloseErrConn struct{}
+
+func (reconcileCloseErrConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("prepare not expected")
+}
+func (reconcileCloseErrConn) Close() error              { return nil }
+func (reconcileCloseErrConn) Begin() (driver.Tx, error) { return nil, errors.New("begin not expected") }
+func (reconcileCloseErrConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return reconcileCloseErrRows{}, nil
+}
+
+type reconcileCloseErrConnector struct{}
+
+func (reconcileCloseErrConnector) Connect(context.Context) (driver.Conn, error) {
+	return reconcileCloseErrConn{}, nil
+}
+func (reconcileCloseErrConnector) Driver() driver.Driver { return reconcileCloseErrDriver{} }
+
+type reconcileCloseErrDriver struct{}
+
+func (reconcileCloseErrDriver) Open(string) (driver.Conn, error) {
+	return reconcileCloseErrConn{}, nil
+}
+
+func TestReconcileMailboxUIDsReturnsRowsCloseError(t *testing.T) {
+	sqlDB := sql.OpenDB(reconcileCloseErrConnector{})
+	defer sqlDB.Close()
+	database := &DB{DB: sqlDB}
+	removed, err := database.ReconcileMailboxUIDs(1, nil)
+	if removed != 0 || !errors.Is(err, errReconcileRowsClose) {
+		t.Fatalf("ReconcileMailboxUIDs = (%d, %v), want (0, %v)", removed, err, errReconcileRowsClose)
+	}
+}
 
 func openReconcileTestDB(t *testing.T) *DB {
 	t.Helper()
