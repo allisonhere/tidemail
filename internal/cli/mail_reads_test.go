@@ -148,6 +148,54 @@ func TestMailSearchPhrasesPrefixesAndExact(t *testing.T) {
 	}
 }
 
+func TestOutboxListReturnsQueuedMetadataOnly(t *testing.T) {
+	mailReadFixture(t)
+	database, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := database.EnqueueOutbox(db.OutboxItem{
+		AccountConfigID: "account-stable",
+		Subject:         "Queued",
+		Recipients:      "hidden@example.com",
+		MessageJSON:     []byte(`{"body":"private"}`),
+		DraftJSON:       []byte(`{}`),
+		LastError:       "private",
+		MaxAttempts:     3,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	database.Close()
+	var out, diagnostics bytes.Buffer
+	if code := RunMailRead("outbox", []string{"list", "--json"}, &out, &diagnostics); code != 0 {
+		t.Fatalf("outbox list: %d %s", code, diagnostics.String())
+	}
+	var envelope struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			Items []struct {
+				ID        int64  `json:"id"`
+				AccountID string `json:"account_id"`
+				State     string `json:"state"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if !envelope.OK || len(envelope.Data.Items) != 1 {
+		t.Fatalf("outbox list = %s", out.String())
+	}
+	item := envelope.Data.Items[0]
+	if item.ID != id || item.AccountID != "account-stable" || item.State != "queued" {
+		t.Fatalf("unexpected outbox item: %+v", item)
+	}
+	if strings.Contains(out.String(), "hidden@example.com") || strings.Contains(out.String(), "private") {
+		t.Fatalf("outbox list leaked payload: %s", out.String())
+	}
+}
+
 func TestOutboxReadsHidePayloadAndBCC(t *testing.T) {
 	mailReadFixture(t)
 	database, err := db.Open()

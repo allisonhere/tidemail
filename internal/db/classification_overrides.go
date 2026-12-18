@@ -111,27 +111,27 @@ func (db *DB) GetClassificationOverridesForMessages(messageIDs []int64) (map[int
 			args[i] = id
 		}
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
-		rows, err := db.Query(`SELECT message_id, key, value, updated_at FROM classification_overrides WHERE message_id IN (`+placeholders+`) ORDER BY message_id, key`, args...)
-		if err != nil {
+		if err := func() error {
+			rows, err := db.Query(`SELECT message_id, key, value, updated_at FROM classification_overrides WHERE message_id IN (`+placeholders+`) ORDER BY message_id, key`, args...)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id, updated int64
+				var key, value string
+				if err := rows.Scan(&id, &key, &value, &updated); err != nil {
+					return err
+				}
+				if out[id] == nil {
+					out[id] = map[string]ClassificationOverride{}
+				}
+				out[id][key] = ClassificationOverride{MessageID: id, Key: key, Value: value, UpdatedAt: time.Unix(updated, 0)}
+			}
+			return rows.Err()
+		}(); err != nil {
 			return nil, err
 		}
-		for rows.Next() {
-			var id, updated int64
-			var key, value string
-			if err := rows.Scan(&id, &key, &value, &updated); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if out[id] == nil {
-				out[id] = map[string]ClassificationOverride{}
-			}
-			out[id][key] = ClassificationOverride{MessageID: id, Key: key, Value: value, UpdatedAt: time.Unix(updated, 0)}
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rows.Close()
 	}
 	return out, nil
 }

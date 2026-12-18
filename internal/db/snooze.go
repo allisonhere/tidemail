@@ -184,26 +184,26 @@ func (db *DB) ListSnoozedMessages() ([]SnoozedMessage, error) {
 		args = append(args, k)
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
-	rows, err := db.Query(`SELECT messages.id, `+messageKeySQL+` FROM messages
-		WHERE `+messageKeySQL+` IN (`+placeholders+`) ORDER BY messages.id`, args...)
-	if err != nil {
-		return nil, err
-	}
 	idByKey := map[string]int64{}
-	for rows.Next() {
-		var id int64
-		var key string
-		if err := rows.Scan(&id, &key); err != nil {
-			rows.Close()
-			return nil, err
+	if err := func() error {
+		rows, err := db.Query(`SELECT messages.id, `+messageKeySQL+` FROM messages
+		WHERE `+messageKeySQL+` IN (`+placeholders+`) ORDER BY messages.id`, args...)
+		if err != nil {
+			return err
 		}
-		if _, seen := idByKey[key]; !seen {
-			idByKey[key] = id
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var key string
+			if err := rows.Scan(&id, &key); err != nil {
+				return err
+			}
+			if _, seen := idByKey[key]; !seen {
+				idByKey[key] = id
+			}
 		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	ids := make([]int64, 0, len(idByKey))

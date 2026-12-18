@@ -102,31 +102,30 @@ func applyServerFlagsTx(tx *sql.Tx, mailboxID int64, flagsByUID map[uint32][]str
 
 // DiscoverCachedMailTags also covers databases created before mail tag support.
 func (db *DB) DiscoverCachedMailTags() error {
-	rows, err := db.Query(`SELECT DISTINCT mailbox_id, flags FROM messages WHERE flags != '[]' AND flags != 'null'`)
-	if err != nil {
-		return err
-	}
 	type cached struct {
 		mailboxID int64
 		flags     []string
 	}
 	var items []cached
-	for rows.Next() {
-		var item cached
-		var raw string
-		if err := rows.Scan(&item.mailboxID, &raw); err != nil {
-			rows.Close()
+	if err := func() error {
+		rows, err := db.Query(`SELECT DISTINCT mailbox_id, flags FROM messages WHERE flags != '[]' AND flags != 'null'`)
+		if err != nil {
 			return err
 		}
-		if err := json.Unmarshal([]byte(raw), &item.flags); err != nil {
-			rows.Close()
-			return err
+		defer rows.Close()
+		for rows.Next() {
+			var item cached
+			var raw string
+			if err := rows.Scan(&item.mailboxID, &raw); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(raw), &item.flags); err != nil {
+				return err
+			}
+			items = append(items, item)
 		}
-		items = append(items, item)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	tx, err := db.Begin()

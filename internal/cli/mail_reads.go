@@ -209,22 +209,22 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 		if e := database.QueryRow("SELECT COUNT(*) FROM outbox").Scan(&total); e != nil {
 			return fail("database_error", "Cannot count outbox items.", 1)
 		}
-		rows, e := database.Query("SELECT id FROM outbox ORDER BY CASE WHEN state='sent' THEN 1 ELSE 0 END, id DESC LIMIT ? OFFSET ?", *limit, *offset)
-		if e != nil {
-			return fail("database_error", "Cannot list outbox.", 1)
-		}
 		var ids []int64
-		for rows.Next() {
-			var id int64
-			if e = rows.Scan(&id); e != nil {
-				_ = rows.Close()
-				return fail("database_error", "Cannot list outbox.", 1)
+		if e := func() error {
+			rows, err := database.Query("SELECT id FROM outbox ORDER BY CASE WHEN state='sent' THEN 1 ELSE 0 END, id DESC LIMIT ? OFFSET ?", *limit, *offset)
+			if err != nil {
+				return err
 			}
-			ids = append(ids, id)
-		}
-		e = rows.Err()
-		_ = rows.Close()
-		if e != nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id int64
+				if err := rows.Scan(&id); err != nil {
+					return err
+				}
+				ids = append(ids, id)
+			}
+			return rows.Err()
+		}(); e != nil {
 			return fail("database_error", "Cannot list outbox.", 1)
 		}
 		safe := make([]map[string]any, 0, len(ids))

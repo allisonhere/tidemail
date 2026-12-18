@@ -20,27 +20,29 @@ func (db *DB) ReconcileMailboxUIDs(mailboxID int64, serverUIDs []uint32) (int, e
 		server[u] = struct{}{}
 	}
 
-	rows, err := db.Query(`SELECT id, uid FROM messages WHERE mailbox_id = ? AND uid != 0`, mailboxID)
-	if err != nil {
-		return 0, err
-	}
 	var stale []int64
-	for rows.Next() {
-		var id int64
-		var uid uint32
-		if err := rows.Scan(&id, &uid); err != nil {
-			rows.Close() //nolint:errcheck
-			return 0, err
+	if err := func() (err error) {
+		rows, err := db.Query(`SELECT id, uid FROM messages WHERE mailbox_id = ? AND uid != 0`, mailboxID)
+		if err != nil {
+			return err
 		}
-		if _, ok := server[uid]; !ok {
-			stale = append(stale, id)
+		defer func() {
+			if closeErr := rows.Close(); err == nil {
+				err = closeErr
+			}
+		}()
+		for rows.Next() {
+			var id int64
+			var uid uint32
+			if err := rows.Scan(&id, &uid); err != nil {
+				return err
+			}
+			if _, ok := server[uid]; !ok {
+				stale = append(stale, id)
+			}
 		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close() //nolint:errcheck
-		return 0, err
-	}
-	if err := rows.Close(); err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return 0, err
 	}
 	if len(stale) == 0 {

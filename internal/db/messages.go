@@ -493,22 +493,25 @@ func (db *DB) UnreadMessageIDs(ids []int64) (map[int64]bool, error) {
 		for _, id := range chunk {
 			args = append(args, id)
 		}
-		rows, err := db.Query(`SELECT id FROM messages WHERE read = 0 AND id IN (`+placeholders+`)`, args...)
-		if err != nil {
-			return nil, fmt.Errorf("query unread messages: %w", err)
-		}
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				rows.Close() //nolint:errcheck
-				return nil, fmt.Errorf("scan unread message: %w", err)
+		if err := func() error {
+			rows, err := db.Query(`SELECT id FROM messages WHERE read = 0 AND id IN (`+placeholders+`)`, args...)
+			if err != nil {
+				return fmt.Errorf("query unread messages: %w", err)
 			}
-			unread[id] = true
-		}
-		err = rows.Err()
-		rows.Close() //nolint:errcheck
-		if err != nil {
-			return nil, fmt.Errorf("read unread messages: %w", err)
+			defer rows.Close()
+			for rows.Next() {
+				var id int64
+				if err := rows.Scan(&id); err != nil {
+					return fmt.Errorf("scan unread message: %w", err)
+				}
+				unread[id] = true
+			}
+			if err := rows.Err(); err != nil {
+				return fmt.Errorf("read unread messages: %w", err)
+			}
+			return nil
+		}(); err != nil {
+			return nil, err
 		}
 	}
 	return unread, nil
@@ -893,26 +896,27 @@ func (db *DB) EvictMessageCopies(accountID int64, key string, keep ...int64) ([]
 	if !strings.HasPrefix(key, "<") {
 		return nil, nil // no Message-ID: nothing identifies the copies safely
 	}
-	rows, err := db.Query(`
+	var copies []Message
+	if err := func() error {
+		rows, err := db.Query(`
 		SELECT messages.id, messages.mailbox_id FROM messages
 		JOIN mailboxes ON mailboxes.id = messages.mailbox_id
 		WHERE mailboxes.account_id = ? AND `+messageKeySQL+` = ?`, accountID, key)
-	if err != nil {
-		return nil, err
-	}
-	var copies []Message
-	for rows.Next() {
-		var m Message
-		if err := rows.Scan(&m.ID, &m.MailboxID); err != nil {
-			rows.Close()
-			return nil, err
+		if err != nil {
+			return err
 		}
-		if !slices.Contains(keep, m.MailboxID) {
-			copies = append(copies, m)
+		defer rows.Close()
+		for rows.Next() {
+			var m Message
+			if err := rows.Scan(&m.ID, &m.MailboxID); err != nil {
+				return err
+			}
+			if !slices.Contains(keep, m.MailboxID) {
+				copies = append(copies, m)
+			}
 		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	for _, m := range copies {

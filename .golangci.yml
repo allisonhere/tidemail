@@ -5,8 +5,16 @@ version: "2"
 run:
   timeout: 5m
 
+# Show every finding instead of golangci-lint's default cap (3 same issues, 50 per linter).
+issues:
+  max-same-issues: 0
+  max-issues-per-linter: 0
+
 linters:
   default: standard
+  enable:
+    - bodyclose
+    - sqlclosecheck
   exclusions:
     rules:
       # Tests: don't require checking error returns (mock-pipe Write/Close etc.).

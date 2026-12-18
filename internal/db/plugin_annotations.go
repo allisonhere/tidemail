@@ -81,32 +81,32 @@ func (db *DB) ListPluginAnnotationsForMessages(messageIDs []int64) (map[int64][]
 			args[i] = id
 		}
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
-		rows, err := db.Query(`
+		if err := func() error {
+			rows, err := db.Query(`
 			SELECT plugin_id, message_id, key, value, confidence, updated_at
 			FROM plugin_annotations
 			WHERE message_id IN (`+placeholders+`)
 			ORDER BY message_id, plugin_id, key`, args...)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var a PluginAnnotation
-			var confidence sql.NullFloat64
-			var updated int64
-			if err := rows.Scan(&a.PluginID, &a.MessageID, &a.Key, &a.Value, &confidence, &updated); err != nil {
-				rows.Close()
-				return nil, err
+			if err != nil {
+				return err
 			}
-			if confidence.Valid {
-				c := confidence.Float64
-				a.Confidence = &c
+			defer rows.Close()
+			for rows.Next() {
+				var a PluginAnnotation
+				var confidence sql.NullFloat64
+				var updated int64
+				if err := rows.Scan(&a.PluginID, &a.MessageID, &a.Key, &a.Value, &confidence, &updated); err != nil {
+					return err
+				}
+				if confidence.Valid {
+					c := confidence.Float64
+					a.Confidence = &c
+				}
+				a.UpdatedAt = time.Unix(updated, 0)
+				out[a.MessageID] = append(out[a.MessageID], a)
 			}
-			a.UpdatedAt = time.Unix(updated, 0)
-			out[a.MessageID] = append(out[a.MessageID], a)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
+			return rows.Err()
+		}(); err != nil {
 			return nil, err
 		}
 	}
