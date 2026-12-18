@@ -46,7 +46,7 @@
 
             # Update after any go.mod/go.sum change: set to lib.fakeHash,
             # build, and copy the "got:" hash from the error.
-            vendorHash = "sha256-ZuAzUtm2rzjPnzFQrpqLjBFnuvbs341fZfEuHrzWvq0=";
+            vendorHash = "sha256-oHkMuN7YVIg/3c4l5AphuqxvO0768CgBO099d738EFE=";
 
             # Only the main binary; cmd/* are developer tools.
             subPackages = [ "." ];
