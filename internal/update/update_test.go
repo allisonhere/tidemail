@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -553,5 +554,345 @@ func TestInstallRemovesTheStagedDownload(t *testing.T) {
 	}
 	if _, err := os.Stat(asset.BinaryPath); err != nil {
 		t.Fatalf("the manual command needs the staged binary: %v", err)
+	}
+}
+
+const (
+	testMaxArchiveBytes  = 64 << 20
+	testMaxUnpackedBytes = 128 << 20
+	testMaxArchiveFiles  = 16
+)
+
+// zeroReader yields count zero bytes without allocating a buffer that size.
+type zeroReader struct {
+	remaining int64
+}
+
+func (z *zeroReader) Read(p []byte) (int, error) {
+	if z.remaining <= 0 {
+		return 0, io.EOF
+	}
+	n := len(p)
+	if int64(n) > z.remaining {
+		n = int(z.remaining)
+	}
+	clear(p[:n])
+	z.remaining -= int64(n)
+	return n, nil
+}
+
+func TestDownloadRejectsOversizedArchive(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	checksumRequests := 0
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.String() {
+		case testDownloadURL:
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/gzip"}},
+				Body:       io.NopCloser(&zeroReader{remaining: testMaxArchiveBytes + 1}),
+			}, nil
+		case testChecksumsURL:
+			checksumRequests++
+			return responseWithBody(http.StatusOK, ""), nil
+		default:
+			return responseWithBody(http.StatusNotFound, "not found"), nil
+		}
+	})}
+	_, err := (&Updater{HTTPClient: client}).Download(ReleaseInfo{
+		Version:      "v1.2.3",
+		AssetName:    "tidemail-linux-x86_64",
+		DownloadURL:  testDownloadURL,
+		ChecksumsURL: testChecksumsURL,
+	})
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("expected oversized-archive error, got: %v", err)
+	}
+	if checksumRequests != 0 {
+		t.Fatalf("checksum URL requested %d times for an oversized archive", checksumRequests)
+	}
+	if dirs := stagedDirs(t, tmp); len(dirs) != 0 {
+		t.Fatalf("oversized download left %v behind", dirs)
+	}
+}
+
+func TestDownloadAcceptsArchiveAtSizeLimit(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	h := sha256.New()
+	if _, err := io.Copy(h, &zeroReader{remaining: testMaxArchiveBytes}); err != nil {
+		t.Fatal(err)
+	}
+	sums := hex.EncodeToString(h.Sum(nil)) + "  tidemail-linux-x86_64.tar.gz\n"
+	checksumRequests := 0
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.String() {
+		case testDownloadURL:
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/gzip"}},
+				Body:       io.NopCloser(&zeroReader{remaining: testMaxArchiveBytes}),
+			}, nil
+		case testChecksumsURL:
+			checksumRequests++
+			return responseWithBody(http.StatusOK, sums), nil
+		default:
+			return responseWithBody(http.StatusNotFound, "not found"), nil
+		}
+	})}
+	_, err := (&Updater{HTTPClient: client}).Download(ReleaseInfo{
+		Version:      "v1.2.3",
+		AssetName:    "tidemail-linux-x86_64",
+		DownloadURL:  testDownloadURL,
+		ChecksumsURL: testChecksumsURL,
+	})
+	if err == nil {
+		t.Fatal("expected gzip error after the checksum passed")
+	}
+	if strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("archive at the exact size limit was rejected: %v", err)
+	}
+	if checksumRequests != 1 {
+		t.Fatalf("checksum URL requested %d times, want 1", checksumRequests)
+	}
+	if dirs := stagedDirs(t, tmp); len(dirs) != 0 {
+		t.Fatalf("failed extraction left %v behind", dirs)
+	}
+}
+
+type tarTestEntry struct {
+	name     string
+	content  string
+	typeflag byte
+}
+
+func multiEntryTarGz(t *testing.T, entries []tarTestEntry) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, entry := range entries {
+		typeflag := entry.typeflag
+		if typeflag == 0 {
+			typeflag = tar.TypeReg
+		}
+		hdr := &tar.Header{
+			Name:     entry.name,
+			Mode:     0o755,
+			Typeflag: typeflag,
+			Size:     int64(len(entry.content)),
+			ModTime:  time.Unix(1710000000, 0),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("write tar header %q: %v", entry.name, err)
+		}
+		if entry.content == "" {
+			continue
+		}
+		if _, err := tw.Write([]byte(entry.content)); err != nil {
+			t.Fatalf("write tar content %q: %v", entry.name, err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("close tar writer: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("close gzip writer: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func headerOnlyTarGz(t *testing.T, name string, size int64) []byte {
+	t.Helper()
+	return headerOnlyTarGzType(t, name, size, tar.TypeReg)
+}
+
+func headerOnlyTarGzType(t *testing.T, name string, size int64, typeflag byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	hdr := &tar.Header{
+		Name:     name,
+		Mode:     0o755,
+		Typeflag: typeflag,
+		Size:     size,
+		ModTime:  time.Unix(1710000000, 0),
+	}
+	if err := tw.WriteHeader(hdr); err != nil {
+		t.Fatalf("write tar header: %v", err)
+	}
+	// The payload is deliberately omitted: extractTarGz must reject on the
+	// header before it ever tries to read the body.
+	_ = tw.Close()
+	_ = gz.Close()
+	return buf.Bytes()
+}
+
+func writeArchive(t *testing.T, archive []byte) (path, dest string) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "update.tar.gz")
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+	return path, t.TempDir()
+}
+
+func TestExtractTarGzRejectsTooManyFiles(t *testing.T) {
+	regular := make([]tarTestEntry, 0, testMaxArchiveFiles)
+	for i := 0; i < testMaxArchiveFiles; i++ {
+		regular = append(regular, tarTestEntry{name: "file-" + strconv.Itoa(i), content: "x"})
+	}
+	regular = append(regular, tarTestEntry{name: "tidemail-linux-x86_64", content: "binary"})
+
+	dirs := make([]tarTestEntry, 0, testMaxArchiveFiles)
+	for i := 0; i < testMaxArchiveFiles; i++ {
+		dirs = append(dirs, tarTestEntry{name: "dir-" + strconv.Itoa(i) + "/", typeflag: tar.TypeDir})
+	}
+	dirs = append(dirs, tarTestEntry{name: "tidemail-linux-x86_64", content: "binary"})
+
+	for name, entries := range map[string][]tarTestEntry{
+		"regular files": regular,
+		"non-regular":   dirs,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path, dest := writeArchive(t, multiEntryTarGz(t, entries))
+			_, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
+			if err == nil || !strings.Contains(err.Error(), "too many files") {
+				t.Fatalf("expected too-many-files error, got: %v", err)
+			}
+			if _, statErr := os.Stat(filepath.Join(dest, "tidemail-linux-x86_64")); !os.IsNotExist(statErr) {
+				t.Fatalf("target extracted despite the file limit: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestExtractTarGzRejectsUnpackedSizeOverLimit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		header   string
+		typeflag byte
+	}{
+		"target entry":      {header: "tidemail-linux-x86_64", typeflag: tar.TypeReg},
+		"skipped entry":     {header: "notes.txt", typeflag: tar.TypeReg},
+		"non-regular entry": {header: "notes.txt", typeflag: 'Z'},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path, dest := writeArchive(t, headerOnlyTarGzType(t, tc.header, testMaxUnpackedBytes+1, tc.typeflag))
+			_, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
+			if err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
+				t.Fatalf("expected unpacked-size error, got: %v", err)
+			}
+			if _, statErr := os.Stat(filepath.Join(dest, "tidemail-linux-x86_64")); !os.IsNotExist(statErr) {
+				t.Fatalf("target created despite the size limit: %v", statErr)
+			}
+		})
+	}
+
+	// Each skipped entry is under the limit on its own, but together they push
+	// the target over it: the limit must track the running total.
+	t.Run("cumulative skipped entries", func(t *testing.T) {
+		path, dest := writeArchive(t, tarWithSkippedZeros(t, 100, testMaxUnpackedBytes-100, "x"))
+		_, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
+		if err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
+			t.Fatalf("expected unpacked-size error, got: %v", err)
+		}
+		if _, statErr := os.Stat(filepath.Join(dest, "tidemail-linux-x86_64")); !os.IsNotExist(statErr) {
+			t.Fatalf("target created despite the cumulative size limit: %v", statErr)
+		}
+	})
+}
+
+func tarWithSkippedZeros(t *testing.T, firstSize, secondSize int64, targetContent string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+	if err != nil {
+		t.Fatalf("create gzip writer: %v", err)
+	}
+	tw := tar.NewWriter(gz)
+	for i, size := range []int64{firstSize, secondSize} {
+		hdr := &tar.Header{
+			Name:    "notes-" + strconv.Itoa(i),
+			Mode:    0o644,
+			Size:    size,
+			ModTime: time.Unix(1710000000, 0),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("write tar header %q: %v", hdr.Name, err)
+		}
+		if _, err := io.Copy(tw, &zeroReader{remaining: size}); err != nil {
+			t.Fatalf("write skipped entry %q: %v", hdr.Name, err)
+		}
+	}
+	hdr := &tar.Header{
+		Name:    "tidemail-linux-x86_64",
+		Mode:    0o755,
+		Size:    int64(len(targetContent)),
+		ModTime: time.Unix(1710000000, 0),
+	}
+	if err := tw.WriteHeader(hdr); err != nil {
+		t.Fatalf("write target header: %v", err)
+	}
+	if _, err := tw.Write([]byte(targetContent)); err != nil {
+		t.Fatalf("write target content: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("close tar writer: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("close gzip writer: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestExtractTarGzAcceptsAtLimits(t *testing.T) {
+	t.Run("max files", func(t *testing.T) {
+		entries := make([]tarTestEntry, 0, testMaxArchiveFiles)
+		for i := 0; i < testMaxArchiveFiles-1; i++ {
+			entries = append(entries, tarTestEntry{name: "file-" + strconv.Itoa(i), content: "x"})
+		}
+		entries = append(entries, tarTestEntry{name: "tidemail-linux-x86_64", content: "binary"})
+		path, dest := writeArchive(t, multiEntryTarGz(t, entries))
+		got, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
+		if err != nil {
+			t.Fatalf("extractTarGz returned error: %v", err)
+		}
+		data, err := os.ReadFile(got)
+		if err != nil {
+			t.Fatalf("read extracted binary: %v", err)
+		}
+		if string(data) != "binary" {
+			t.Fatalf("extracted binary = %q, want binary", data)
+		}
+	})
+
+	t.Run("zero-byte binary", func(t *testing.T) {
+		path, dest := writeArchive(t, multiEntryTarGz(t, []tarTestEntry{{name: "tidemail-linux-x86_64"}}))
+		got, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
+		if err != nil {
+			t.Fatalf("extractTarGz returned error: %v", err)
+		}
+		data, err := os.ReadFile(got)
+		if err != nil {
+			t.Fatalf("read extracted binary: %v", err)
+		}
+		if len(data) != 0 {
+			t.Fatalf("extracted binary length = %d, want 0", len(data))
+		}
+	})
+
+	for _, size := range []int64{testMaxUnpackedBytes, testMaxUnpackedBytes - 1} {
+		t.Run("declared size "+strconv.FormatInt(size, 10), func(t *testing.T) {
+			path, dest := writeArchive(t, headerOnlyTarGz(t, "tidemail-linux-x86_64", size))
+			_, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
+			if err == nil {
+				t.Fatal("expected a payload read error on a header-only archive")
+			}
+			if strings.Contains(err.Error(), "unpacks to more than") {
+				t.Fatalf("size at the boundary was rejected: %v", err)
+			}
+		})
 	}
 }

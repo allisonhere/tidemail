@@ -27,6 +27,14 @@ import (
 // auto-installed as arbitrary code.
 const checksumsAssetName = "SHA256SUMS"
 
+// Limits mirror the plugin installer so a malicious or corrupt release cannot
+// fill the disk or unpack without bound.
+const (
+	maxArchiveBytes = 64 << 20
+	maxUnpackedSize = 128 << 20 // all tar entry payloads together
+	maxFiles        = 16
+)
+
 const defaultReleasesURL = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
 const binaryName = "tidemail"
 
@@ -226,12 +234,17 @@ func (u *Updater) Download(release ReleaseInfo) (DownloadedAsset, error) {
 	if err != nil {
 		return DownloadedAsset{}, fmt.Errorf("create archive file: %w", err)
 	}
-	if _, err := io.Copy(archiveFile, stallReader{resp.Body, stall}); err != nil {
+	n, err := io.Copy(archiveFile, io.LimitReader(stallReader{resp.Body, stall}, maxArchiveBytes+1))
+	if err != nil {
 		archiveFile.Close()
 		if ctx.Err() != nil {
 			err = errDownloadStalled
 		}
 		return DownloadedAsset{}, fmt.Errorf("download update %s: %w", release.Version, err)
+	}
+	if n > maxArchiveBytes {
+		archiveFile.Close()
+		return DownloadedAsset{}, fmt.Errorf("update archive is larger than %d bytes", maxArchiveBytes)
 	}
 	if err := archiveFile.Close(); err != nil {
 		return DownloadedAsset{}, fmt.Errorf("close archive file: %w", err)
@@ -584,6 +597,7 @@ func extractTarGz(archivePath, destDir, expectedName string) (string, error) {
 	defer gzr.Close()
 
 	tr := tar.NewReader(gzr)
+	files, total := 0, int64(0)
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -592,6 +606,17 @@ func extractTarGz(archivePath, destDir, expectedName string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("read archive: %w", err)
 		}
+		files++
+		if files > maxFiles {
+			return "", fmt.Errorf("update archive has too many files")
+		}
+		// Count every header's declared payload, not only regular files: a
+		// non-regular entry with a large Size would otherwise be skipped and
+		// discarded from the compressed stream without touching the limit.
+		if hdr.Size < 0 || hdr.Size > maxUnpackedSize-total {
+			return "", fmt.Errorf("update archive unpacks to more than %d bytes", maxUnpackedSize)
+		}
+		total += hdr.Size
 		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
@@ -605,7 +630,7 @@ func extractTarGz(archivePath, destDir, expectedName string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("create extracted binary: %w", err)
 		}
-		if _, err := io.Copy(outFile, tr); err != nil {
+		if _, err := io.Copy(outFile, io.LimitReader(tr, hdr.Size)); err != nil {
 			outFile.Close()
 			return "", fmt.Errorf("extract binary: %w", err)
 		}
