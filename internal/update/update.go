@@ -31,7 +31,7 @@ const checksumsAssetName = "SHA256SUMS"
 // fill the disk or unpack without bound.
 const (
 	maxArchiveBytes = 64 << 20
-	maxUnpackedSize = 128 << 20
+	maxUnpackedSize = 128 << 20 // all tar entry payloads together
 	maxFiles        = 16
 )
 
@@ -610,13 +610,16 @@ func extractTarGz(archivePath, destDir, expectedName string) (string, error) {
 		if files > maxFiles {
 			return "", fmt.Errorf("update archive has too many files")
 		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
-		}
+		// Count every header's declared payload, not only regular files: a
+		// non-regular entry with a large Size would otherwise be skipped and
+		// discarded from the compressed stream without touching the limit.
 		if hdr.Size < 0 || hdr.Size > maxUnpackedSize-total {
 			return "", fmt.Errorf("update archive unpacks to more than %d bytes", maxUnpackedSize)
 		}
 		total += hdr.Size
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
 		name := filepath.Base(hdr.Name)
 		if name != expectedName {
 			continue

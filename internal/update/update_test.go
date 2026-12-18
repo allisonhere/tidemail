@@ -705,14 +705,20 @@ func multiEntryTarGz(t *testing.T, entries []tarTestEntry) []byte {
 
 func headerOnlyTarGz(t *testing.T, name string, size int64) []byte {
 	t.Helper()
+	return headerOnlyTarGzType(t, name, size, tar.TypeReg)
+}
+
+func headerOnlyTarGzType(t *testing.T, name string, size int64, typeflag byte) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	hdr := &tar.Header{
-		Name:    name,
-		Mode:    0o755,
-		Size:    size,
-		ModTime: time.Unix(1710000000, 0),
+		Name:     name,
+		Mode:     0o755,
+		Typeflag: typeflag,
+		Size:     size,
+		ModTime:  time.Unix(1710000000, 0),
 	}
 	if err := tw.WriteHeader(hdr); err != nil {
 		t.Fatalf("write tar header: %v", err)
@@ -764,12 +770,16 @@ func TestExtractTarGzRejectsTooManyFiles(t *testing.T) {
 }
 
 func TestExtractTarGzRejectsUnpackedSizeOverLimit(t *testing.T) {
-	for name, header := range map[string]string{
-		"target entry":  "tidemail-linux-x86_64",
-		"skipped entry": "notes.txt",
+	for name, tc := range map[string]struct {
+		header   string
+		typeflag byte
+	}{
+		"target entry":      {header: "tidemail-linux-x86_64", typeflag: tar.TypeReg},
+		"skipped entry":     {header: "notes.txt", typeflag: tar.TypeReg},
+		"non-regular entry": {header: "notes.txt", typeflag: 'Z'},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path, dest := writeArchive(t, headerOnlyTarGz(t, header, testMaxUnpackedBytes+1))
+			path, dest := writeArchive(t, headerOnlyTarGzType(t, tc.header, testMaxUnpackedBytes+1, tc.typeflag))
 			_, err := extractTarGz(path, dest, "tidemail-linux-x86_64")
 			if err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
 				t.Fatalf("expected unpacked-size error, got: %v", err)
