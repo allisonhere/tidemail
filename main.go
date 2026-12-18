@@ -115,7 +115,11 @@ func run() (code int, restartExec string) {
 		}
 	}
 
-	cfg, err := config.Load()
+	// Saved passwords are read before the UI is up, so a keychain that asks the
+	// user something would otherwise look like a hang.
+	cfg, err := config.LoadInteractive(func() {
+		fmt.Fprintln(os.Stderr, "Waiting for your keyring: answer its prompt, or cancel it to start without saved passwords.")
+	})
 	if err != nil {
 		path, pathErr := config.Path()
 		if pathErr != nil {

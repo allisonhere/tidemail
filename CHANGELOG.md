@@ -167,6 +167,16 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Starting TideMail now waits up to a minute for you to answer your keyring's
+  prompt, as saving a password already did. It used to give up after three
+  seconds and start without your saved passwords. A line in the terminal says
+  what it is waiting for. Reported by @deutschem1.
+  ([#266](https://github.com/allisonhere/tidemail/issues/266))
+- TideMail asks the keyring for each saved password once at startup, and no
+  longer stores a test entry first when a password reads back: one request for
+  a saved password where there were five. KeePassXC asks you to allow every
+  request, so that meant a row of dialogs, and could leave an `ok-…` entry behind.
+  ([#266](https://github.com/allisonhere/tidemail/issues/266))
 - The message editor's cursor is now a solid block in every mode, with the
   character under it still readable. In vim Insert mode it was a thin bar that
   hid the next character, and the plain editor's cursor hid it too.

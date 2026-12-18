@@ -1395,7 +1395,10 @@ to clear it.
 TideMail stores IMAP and SMTP passwords, AI API keys, and OAuth refresh tokens
 in the system keychain. It uses `secret-tool` on Linux and the `security`
 command (Keychain) on macOS. When TideMail starts, it loads any blank
-password, API key, or refresh token from the keychain. Saving Settings moves
+password, API key, or refresh token from the keychain. If the keychain asks you
+to unlock it or to allow the read, TideMail waits up to a minute for your answer
+before its screen appears, and says so in the terminal. Cancel the prompt to
+start without saved passwords. Saving Settings moves
 loaded secrets into the keychain and clears them from the config file.
 With GNOME Keyring, TideMail asks you to unlock it only if it has a secret saved
 there or is about to save one. When you save a password or API key, TideMail waits

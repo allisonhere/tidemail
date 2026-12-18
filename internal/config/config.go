@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -820,7 +822,22 @@ func DefaultConfig() Config {
 	}
 }
 
-func Load() (Config, error) {
+// Load reads the config and fills in the secrets saved in the system keychain,
+// waiting only briefly for a keychain that does not answer.
+func Load() (Config, error) { return load(newSecretPass(keyringOpTimeout)) }
+
+// LoadInteractive is Load for a program the user is sitting at. Where they can
+// see the keychain's prompt, each read waits for their answer as long as saving
+// a secret does (#266). waiting is called once, on another goroutine, if a read
+// is taking long enough to need explaining.
+func LoadInteractive(waiting func()) (Config, error) {
+	secrets := newSecretPass(keyringPromptTimeout(runtime.GOOS))
+	var once sync.Once
+	secrets.slow = func() { once.Do(waiting) }
+	return load(secrets)
+}
+
+func load(secrets *secretReader) (Config, error) {
 	path, err := configPath()
 	if err != nil {
 		return DefaultConfig(), nil
@@ -850,8 +867,8 @@ func Load() (Config, error) {
 	cfg.Display.PaneCorners = NormalizePaneCorners(cfg.Display.PaneCorners)
 	idsChanged := ensureAccountIDs(&cfg)
 	normalizeDefaultAccount(&cfg)
-	migrateAuthMethod(&cfg, GetAccountPassword, GetOAuth2RefreshToken)
-	fillSecrets(&cfg)
+	migrateAuthMethod(&cfg, secrets.accountPassword, secrets.refreshToken)
+	fillSecrets(&cfg, secrets)
 	if idsChanged {
 		if err := backupPreAccountIDConfig(path, data); err != nil {
 			return cfg, fmt.Errorf("back up config before account-ID migration: %w", err)

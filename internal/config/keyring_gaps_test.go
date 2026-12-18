@@ -182,7 +182,7 @@ func TestStripAndFillAllSecrets(t *testing.T) {
 		Accounts: []AccountConfig{{ID: "acct", Name: "Work", AuthMethod: AuthOAuth2}},
 		AI:       AIConfig{CompatURL: "https://compat.example/v1"},
 	}
-	fillSecrets(filled)
+	fillSecrets(filled, newSecretPass(keyringOpTimeout))
 	if got := filled.Accounts[0]; got.Password != "pw" || got.SMTPPassword != "smtp" || got.RefreshToken != "refresh" {
 		t.Fatalf("fillSecrets account = %+v", got)
 	}
@@ -197,7 +197,7 @@ func TestStripAndFillAllSecrets(t *testing.T) {
 		}},
 		AI: AIConfig{OpenAIKey: "typed-openai", ClaudeKey: "typed-claude", GeminiKey: "typed-gemini", CompatURL: "https://compat.example/v1", CompatKey: "typed-compat"},
 	}
-	fillSecrets(kept)
+	fillSecrets(kept, newSecretPass(keyringOpTimeout))
 	if got := kept.Accounts[0]; got.Password != "typed" || got.SMTPPassword != "typed-smtp" || got.RefreshToken != "typed-refresh" {
 		t.Fatalf("fillSecrets overwrote account secrets: %+v", got)
 	}
@@ -249,7 +249,7 @@ func TestFillSecretsSkipsCommandAccountsAndInertTokens(t *testing.T) {
 		ID: "acct", Name: "Work", AuthMethod: AuthOAuth2,
 		PasswordCommand: "echo pw", SMTPPasswordCommand: "echo smtp", RefreshToken: "kept",
 	}}}
-	fillSecrets(cmd)
+	fillSecrets(cmd, newSecretPass(keyringOpTimeout))
 	if got := cmd.Accounts[0]; got.Password != "" || got.SMTPPassword != "" || got.RefreshToken != "kept" {
 		t.Fatalf("command/inert account filled = %+v", got)
 	}

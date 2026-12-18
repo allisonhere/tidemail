@@ -21,7 +21,7 @@ func TestFillSecretsSkipsClientCredsForPasswordAccount(t *testing.T) {
 		OAuth:    OAuthConfig{GoogleClientID: "app-id", GoogleClientSecret: "app-secret", MSClientID: "ms-id"},
 		Accounts: []AccountConfig{{Name: "Gmail", Provider: "Gmail", AuthMethod: AuthPassword}},
 	}
-	fillSecrets(cfg)
+	fillSecrets(cfg, newSecretPass(keyringOpTimeout))
 	a := cfg.Accounts[0]
 	if a.ClientID != "" || a.ClientSecret != "" {
 		t.Fatalf("app-password account got OAuth client creds filled: id=%q secret=%q", a.ClientID, a.ClientSecret)
@@ -33,7 +33,7 @@ func TestFillSecretsFillsClientCredsForOAuthAccount(t *testing.T) {
 		OAuth:    OAuthConfig{GoogleClientID: "app-id", GoogleClientSecret: "app-secret"},
 		Accounts: []AccountConfig{{Name: "Gmail", Provider: "Gmail", AuthMethod: AuthOAuth2}},
 	}
-	fillSecrets(gmail)
+	fillSecrets(gmail, newSecretPass(keyringOpTimeout))
 	if a := gmail.Accounts[0]; a.ClientID != "app-id" || a.ClientSecret != "app-secret" {
 		t.Fatalf("oauth2 Gmail account: id=%q secret=%q, want app-id/app-secret", a.ClientID, a.ClientSecret)
 	}
@@ -42,7 +42,7 @@ func TestFillSecretsFillsClientCredsForOAuthAccount(t *testing.T) {
 		OAuth:    OAuthConfig{MSClientID: "ms-id"},
 		Accounts: []AccountConfig{{Name: "Work", Provider: "Outlook", AuthMethod: AuthOAuth2}},
 	}
-	fillSecrets(outlook)
+	fillSecrets(outlook, newSecretPass(keyringOpTimeout))
 	if a := outlook.Accounts[0]; a.ClientID != "ms-id" || a.ClientSecret != "" {
 		t.Fatalf("oauth2 Outlook account: id=%q secret=%q, want ms-id and no secret", a.ClientID, a.ClientSecret)
 	}
@@ -454,12 +454,12 @@ func TestCompatibleKeyIsScopedToItsAddress(t *testing.T) {
 		t.Fatalf("the key should move to the keychain: %+v", cfg.AI)
 	}
 	same := &Config{AI: AIConfig{CompatURL: "https://OpenRouter.ai/api/v1"}}
-	fillSecrets(same)
+	fillSecrets(same, newSecretPass(keyringOpTimeout))
 	if same.AI.CompatKey != "sk-or-secret" {
 		t.Fatalf("same address should find its key, got %q", same.AI.CompatKey)
 	}
 	other := &Config{AI: AIConfig{CompatURL: "https://proxy.example.com/v1"}}
-	fillSecrets(other)
+	fillSecrets(other, newSecretPass(keyringOpTimeout))
 	if other.AI.CompatKey != "" {
 		t.Fatalf("another address must not get OpenRouter's key, got %q", other.AI.CompatKey)
 	}
@@ -585,6 +585,125 @@ func TestSavingWaitsForTheKeyringToBeUnlocked(t *testing.T) {
 	}
 	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
 		t.Fatalf("saved password = %q", got)
+	}
+}
+
+// savedPasswordConfig writes a config whose accounts keep their passwords in the
+// fake keychain, and leaves the keychain unchecked and its call log empty.
+func savedPasswordConfig(t *testing.T, argLog string, ids ...string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := DefaultConfig()
+	for _, id := range ids {
+		cfg.Accounts = append(cfg.Accounts, AccountConfig{ID: id, Name: "Mail " + id, User: id + "@example.com"})
+		if err := storeSecret(accountPasswordKey(id), "password-of-"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	resetKeyringProbe(t)
+	if err := os.Truncate(argLog, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Issue #266: KeePassXC asks the user to allow every keychain call. Starting with
+// one saved password made five: three for a test item, and the password twice.
+func TestLoadReadsASavedPasswordOnceAndStoresNoTestItem(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	argLog := fakeSecretTool(t)
+	savedPasswordConfig(t, argLog, "a1")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Accounts[0].Password; got != "password-of-a1" {
+		t.Fatalf("loaded password = %q", got)
+	}
+	if usable, reason := KeyringStatus(); !usable {
+		t.Fatalf("a keychain that returned the password is unusable: %s", reason)
+	}
+	calls, _ := os.ReadFile(argLog)
+	reads := 0
+	for _, line := range strings.Split(string(calls), "\n") {
+		if strings.Contains(line, "selftest") {
+			t.Fatalf("stored a test item although the password read back:\n%s", calls)
+		}
+		if line == "lookup application tidemail key account:a1" {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("read the password %d times, want once:\n%s", reads, calls)
+	}
+}
+
+// Issue #266: startup gave a keychain prompt three seconds, the same as a
+// command with nobody watching, so saved passwords were lost to a slow answer.
+func TestStartupWaitsForTheKeyringPrompt(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	t.Setenv("DISPLAY", ":0")
+	oldOp, oldUnlock := keyringOpTimeout, keyringUnlockTimeout
+	t.Cleanup(func() { keyringOpTimeout, keyringUnlockTimeout = oldOp, oldUnlock })
+	keyringOpTimeout, keyringUnlockTimeout = 300*time.Millisecond, 20*time.Second
+
+	argLog := fakeSecretTool(t)
+	savedPasswordConfig(t, argLog, "a1", "a2")
+	dir := filepath.Dir(argLog)
+	answered := filepath.Join(dir, "answered")
+	// Like the real tool, lookup blocks until the user answers the prompt.
+	if err := os.Rename(filepath.Join(dir, "secret-tool"), filepath.Join(dir, "real-tool")); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nif [ \"$1\" = lookup ]; then while [ ! -e '" + answered + "' ]; do sleep 0.02; done; fi\nexec '" + filepath.Join(dir, "real-tool") + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "secret-tool"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// A plain load gives up after the first unanswered read, and does not go on
+	// to wait for every other secret or for a test item.
+	start := time.Now()
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 4*keyringOpTimeout {
+		t.Fatalf("an unanswered keychain held the load for %s", d)
+	}
+	if cfg.Accounts[0].Password != "" || cfg.Accounts[1].Password != "" {
+		t.Fatal("read a password from a keychain that never answered")
+	}
+	if usable, reason := KeyringStatus(); usable || reason != keyringSilentReason {
+		t.Fatalf("status = %v %q, want the unanswered keychain reported", usable, reason)
+	}
+	if calls, _ := os.ReadFile(argLog); strings.Contains(string(calls), "store") {
+		t.Fatalf("stored a test item in a keychain that never answered:\n%s", calls)
+	}
+
+	// The app waits for the answer, and says that it is waiting.
+	resetKeyringProbe(t)
+	noticed := make(chan struct{})
+	go func() {
+		<-noticed
+		_ = os.WriteFile(answered, nil, 0o600)
+	}()
+	start = time.Now()
+	cfg, err = LoadInteractive(func() { close(noticed) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d <= keyringOpTimeout {
+		t.Fatalf("the load returned after %s, before the prompt was answered", d)
+	}
+	if cfg.Accounts[0].Password != "password-of-a1" || cfg.Accounts[1].Password != "password-of-a2" {
+		t.Fatalf("passwords after the prompt was answered: %q, %q", cfg.Accounts[0].Password, cfg.Accounts[1].Password)
 	}
 }
 

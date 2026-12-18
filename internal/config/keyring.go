@@ -21,13 +21,21 @@ const keyringApp = "tidemail"
 
 // keyringOpTimeout bounds every keychain CLI invocation. A locked collection
 // with an activatable-but-headless prompter (e.g. org.kde.secretprompter over
-// SSH) can otherwise hang the call — and startup with it. UnlockKeyring allows
-// longer. Both are variables only so tests can shorten them.
+// SSH) can otherwise hang the call — and startup with it. UnlockKeyring and
+// LoadInteractive allow longer. Both are variables only so tests can shorten them.
 var keyringOpTimeout = 3 * time.Second
 
-// keyringUnlockTimeout is how long saving a secret waits for the user to type
-// the keychain password, or to choose one for a new keychain.
+// keyringUnlockTimeout is how long a call waits where the user can see the
+// keychain's prompt: to type its password, choose one for a new keychain, or
+// allow the access.
 var keyringUnlockTimeout = time.Minute
+
+// keyringNoticeDelay is how long a read may take before LoadInteractive says it
+// is waiting. An unlocked keychain answers well inside it.
+const keyringNoticeDelay = 700 * time.Millisecond
+
+// keyringSilentReason is the reason for a keychain that never answered a read.
+const keyringSilentReason = "keychain is locked or unreachable (no answer)"
 
 // keyringBackend names the CLI tool a platform uses to store secrets in its
 // system keychain, and how to build that tool's input for each operation.
@@ -162,9 +170,10 @@ func keyringInstalledFor(goos string) bool {
 	return err == nil
 }
 
-// keyringProbe remembers whether the keychain works. mu is held during the short
-// startup probe, so concurrent callers share it, but never while UnlockKeyring
-// waits for the user: the UI must not block on that.
+// keyringProbe remembers whether the keychain works. mu is held during the first
+// check, so concurrent callers share it, but never while UnlockKeyring waits for
+// the user: the UI must not block on that. LoadInteractive's longer first check
+// runs before there is a UI.
 var keyringProbe struct {
 	mu     sync.Mutex
 	done   bool
@@ -212,8 +221,9 @@ func keyringUsableFor(goos string) bool {
 	return p.usable
 }
 
-// probeKeyring does the sentinel round-trip, allowing timeout for the first call,
-// the one that makes a locked keychain ask for its password.
+// probeKeyring does the sentinel round-trip. Every call gets timeout, not only
+// the one that makes a locked keychain ask for its password: KeePassXC asks the
+// user to allow each of them, and a cut-off clear left the test item behind (#266).
 func probeKeyring(goos string, timeout time.Duration) (usable bool, reason string) {
 	if !keyringInstalledFor(goos) {
 		return false, "the system keychain tool is not installed"
@@ -223,8 +233,8 @@ func probeKeyring(goos string, timeout time.Duration) (usable bool, reason strin
 	if err := storeSecretWithin(timeout, goos, k, want); err != nil {
 		return false, "keychain is locked or unreachable (store failed)"
 	}
-	got := lookupSecretFor(goos, k)
-	_ = clearSecretFor(goos, k)
+	got, _ := lookupSecretWithin(timeout, goos, k)
+	_ = clearSecretWithin(timeout, goos, k)
 	if got != want {
 		return false, "keychain is locked or unreachable (readback failed)"
 	}
@@ -243,18 +253,23 @@ func unlockKeyringFor(goos string) bool {
 	}
 	keyringUnlockMu.Lock()
 	defer keyringUnlockMu.Unlock()
-	timeout := keyringOpTimeout
-	if canPromptForKeyring(goos) {
-		timeout = keyringUnlockTimeout
-	}
 	keyringWaiting.Store(true)
-	usable, reason := probeKeyring(goos, timeout)
+	usable, reason := probeKeyring(goos, keyringPromptTimeout(goos))
 	p := &keyringProbe
 	p.mu.Lock()
 	p.done, p.usable, p.reason = true, usable, reason
 	p.mu.Unlock()
 	keyringWaiting.Store(false)
 	return usable
+}
+
+// keyringPromptTimeout is how long to wait on a call the user may have to answer:
+// long where they can see the keychain's prompt, short where nobody can.
+func keyringPromptTimeout(goos string) time.Duration {
+	if canPromptForKeyring(goos) {
+		return keyringUnlockTimeout
+	}
+	return keyringOpTimeout
 }
 
 // canPromptForKeyring reports whether the user could see a keychain prompt here.
@@ -320,20 +335,142 @@ func keyringUnusableReason() string {
 // "usable", so a locked keychain no longer looks writable.
 func keyringAvailable() bool { return keyringUsable() }
 
-// keyringReadable gates reading and removing secrets. It is false without probing
-// when the keyring holds nothing of TideMail's: the probe stores an item, which
-// makes a locked keyring ask for its password, or for one to create it with (#262).
+// keyringReadable gates removing secrets. It is false without probing when the
+// keyring holds nothing of TideMail's: the probe stores an item, which makes a
+// locked keyring ask for its password, or for one to create it with (#262).
+// Reading goes through secretReader, which needs no probe to find a secret.
 func keyringReadable() bool {
 	return !keyringDisabled() && !keyringHoldsNothing() && keyringUsable()
 }
 
-// runBackendTool runs a keychain CLI tool with the given arguments and
-// returns stdout, bounded by keyringOpTimeout.
-func runBackendTool(tool string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), keyringOpTimeout)
+// readSecret returns the secret saved under key, or "" and why. The first read
+// is also the check that the keychain works: a secret that comes back proves it.
+// Only a read that finds nothing leaves the question open, and the test item
+// settles it then. Storing that item first cost three more calls, and KeePassXC
+// asks the user to allow each one (#266).
+func readSecret(timeout time.Duration, key string) (string, error) {
+	goos := runtime.GOOS
+	p := &keyringProbe
+	p.mu.Lock()
+	if p.done {
+		usable := p.usable
+		p.mu.Unlock()
+		if !usable {
+			return "", nil
+		}
+		return lookupSecretWithin(timeout, goos, key)
+	}
+	defer p.mu.Unlock()
+	if keyringWaiting.Load() {
+		return "", nil // UnlockKeyring is already asking the user
+	}
+	v, err := lookupSecretWithin(timeout, goos, key)
+	switch {
+	case v != "":
+		p.usable, p.reason = true, ""
+	case errors.Is(err, context.DeadlineExceeded):
+		// No answer at all: the test item would only wait as long again.
+		p.usable, p.reason = false, keyringSilentReason
+	default:
+		p.usable, p.reason = probeKeyring(goos, timeout)
+	}
+	p.done = true
+	return v, err
+}
+
+// secretReader reads saved secrets, waiting up to timeout for each.
+type secretReader struct {
+	timeout time.Duration
+	// seen holds the answers of one pass over the config (newSecretPass), so a
+	// secret the pass wants twice is asked for once: with KeePassXC every read
+	// is a dialog the user has to answer (#266). Nil for a single read.
+	seen map[string]string
+	// slow, if set, is called when a read waits longer than keyringNoticeDelay.
+	slow func()
+
+	gated bool // skip is decided
+	skip  bool // nothing to read, or the keychain stopped answering
+}
+
+// newSecretPass returns a reader for one pass over the config.
+func newSecretPass(timeout time.Duration) *secretReader {
+	return &secretReader{timeout: timeout, seen: map[string]string{}}
+}
+
+func (r *secretReader) read(key string) string {
+	if !r.gated {
+		r.gated, r.skip = true, keyringDisabled() || keyringHoldsNothing()
+	}
+	if r.skip {
+		return ""
+	}
+	if v, ok := r.seen[key]; ok {
+		return v
+	}
+	if r.slow != nil {
+		defer time.AfterFunc(keyringNoticeDelay, r.slow).Stop()
+	}
+	v, err := readSecret(r.timeout, key)
+	if r.seen == nil {
+		return v
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		// Nobody answered. Waiting as long again for every other secret would
+		// hold startup for minutes, so the pass ends here and says why.
+		r.skip = true
+		p := &keyringProbe
+		p.mu.Lock()
+		p.done, p.usable, p.reason = true, false, keyringSilentReason
+		p.mu.Unlock()
+	}
+	r.seen[key] = v
+	return v
+}
+
+// withLegacy reads the ID-keyed item, falling back to the item an older build
+// wrote under the display name.
+func (r *secretReader) withLegacy(key func(string) string, id, legacyName string) string {
+	if id != "" {
+		if v := r.read(key(id)); v != "" {
+			return v
+		}
+	}
+	if legacyName == "" || legacyName == id {
+		return ""
+	}
+	return r.read(key(legacyName))
+}
+
+func (r *secretReader) accountPassword(id, legacyName string) string {
+	return r.withLegacy(accountPasswordKey, id, legacyName)
+}
+
+func (r *secretReader) refreshToken(id, legacyName string) string {
+	return r.withLegacy(oauth2RefreshKey, id, legacyName)
+}
+
+func (r *secretReader) smtpPassword(id string) string {
+	if id == "" {
+		return ""
+	}
+	return r.read(smtpPasswordKey(id))
+}
+
+func (r *secretReader) aiKey(providerField string) string {
+	return r.read(aiKeyKey(providerField))
+}
+
+// runBackendTool runs a keychain CLI tool with the given arguments and returns
+// stdout. Its error is context.DeadlineExceeded when the tool did not finish
+// within timeout.
+func runBackendTool(timeout time.Duration, tool string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, tool, args...).Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err() // killed for taking too long
+		}
 		return "", fmt.Errorf("%s %s: %w", tool, strings.Join(args, " "), err)
 	}
 	return strings.TrimRight(string(out), "\n"), nil
@@ -378,31 +515,37 @@ func storeSecretWithin(timeout time.Duration, goos, key, value string) error {
 func lookupSecret(key string) string { return lookupSecretFor(runtime.GOOS, key) }
 
 func lookupSecretFor(goos, key string) string {
+	v, _ := lookupSecretWithin(keyringOpTimeout, goos, key)
+	return v
+}
+
+// lookupSecretWithin is lookupSecretFor with its own time limit and the reason
+// for an empty answer.
+func lookupSecretWithin(timeout time.Duration, goos, key string) (string, error) {
 	b, ok := backendFor(goos)
 	if !ok {
-		return ""
+		return "", fmt.Errorf("no keychain backend for %s", goos)
 	}
-	out, err := runBackendTool(b.tool, b.lookupArgs(key)...)
-	if err != nil {
-		return ""
+	out, err := runBackendTool(timeout, b.tool, b.lookupArgs(key)...)
+	if err != nil || b.decode == nil {
+		return out, err
 	}
-	if b.decode != nil {
-		if out, err = b.decode(out); err != nil {
-			return ""
-		}
-	}
-	return out
+	return b.decode(out)
 }
 
 // clearSecret removes a secret from the system keychain.
 func clearSecret(key string) error { return clearSecretFor(runtime.GOOS, key) }
 
 func clearSecretFor(goos, key string) error {
+	return clearSecretWithin(keyringOpTimeout, goos, key)
+}
+
+func clearSecretWithin(timeout time.Duration, goos, key string) error {
 	b, ok := backendFor(goos)
 	if !ok {
 		return fmt.Errorf("no keychain backend for %s", goos)
 	}
-	_, err := runBackendTool(b.tool, b.clearArgs(key)...)
+	_, err := runBackendTool(timeout, b.tool, b.clearArgs(key)...)
 	return err
 }
 
@@ -429,21 +572,10 @@ func accountPasswordKey(id string) string {
 	return "account:" + id
 }
 
-// lookupWithLegacy reads the ID-keyed item, falling back to the item an older
-// build wrote under the display name.
+// lookupWithLegacy reads one secret outside a config load.
 func lookupWithLegacy(key func(string) string, id, legacyName string) string {
-	if !keyringReadable() {
-		return ""
-	}
-	if id != "" {
-		if v := lookupSecret(key(id)); v != "" {
-			return v
-		}
-	}
-	if legacyName == "" || legacyName == id {
-		return ""
-	}
-	return lookupSecret(key(legacyName))
+	r := secretReader{timeout: keyringOpTimeout}
+	return r.withLegacy(key, id, legacyName)
 }
 
 // StoreAccountPassword saves an account password to the keychain under the
@@ -497,10 +629,8 @@ func StoreSMTPPassword(id, password string) bool {
 // keychain. Returns empty string if there is none or the keychain is
 // unavailable.
 func GetSMTPPassword(id string) string {
-	if !keyringReadable() || id == "" {
-		return ""
-	}
-	return lookupSecret(smtpPasswordKey(id))
+	r := secretReader{timeout: keyringOpTimeout}
+	return r.smtpPassword(id)
 }
 
 // DeleteSMTPPassword removes an account's separate SMTP password from the
@@ -563,10 +693,8 @@ func StoreAIKey(providerField, key string) bool {
 
 // GetAIKey retrieves an AI provider API key from the keychain.
 func GetAIKey(providerField string) string {
-	if !keyringReadable() {
-		return ""
-	}
-	return lookupSecret(aiKeyKey(providerField))
+	r := secretReader{timeout: keyringOpTimeout}
+	return r.aiKey(providerField)
 }
 
 // DeleteAIKey removes an AI provider API key from the keychain.
@@ -613,10 +741,8 @@ func StorePluginSecret(pluginID, key, value string) error {
 // GetPluginSecret returns a plugin secret and whether it is usable. Older
 // short values remain in the keychain but appear unset until replaced.
 func GetPluginSecret(pluginID, key string) (string, bool) {
-	if !keyringReadable() {
-		return "", false
-	}
-	v := lookupSecret(pluginSecretKey(pluginID, key))
+	r := secretReader{timeout: keyringOpTimeout}
+	v := r.read(pluginSecretKey(pluginID, key))
 	if len(v) < MinPluginSecretLen {
 		return "", false
 	}
@@ -756,18 +882,18 @@ func stripSecrets(cfg *Config) int {
 	return stored
 }
 
-// fillSecrets fills in any empty password/key fields in cfg by looking them
-// up from the system keychain. This is called after loading from TOML so
+// fillSecrets fills in any empty password/key fields in cfg by reading them
+// from the system keychain through r. This is called after loading from TOML so
 // that in-memory usage (IMAP/SMTP login, AI calls) has the real values.
-func fillSecrets(cfg *Config) {
+func fillSecrets(cfg *Config, r *secretReader) {
 	for i := range cfg.Accounts {
 		if cfg.Accounts[i].Password == "" && cfg.Accounts[i].PasswordCommand == "" {
-			if pw := GetAccountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Name); pw != "" {
+			if pw := r.accountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Name); pw != "" {
 				cfg.Accounts[i].Password = pw
 			}
 		}
 		if cfg.Accounts[i].SMTPPassword == "" && cfg.Accounts[i].SMTPPasswordCommand == "" {
-			cfg.Accounts[i].SMTPPassword = GetSMTPPassword(cfg.Accounts[i].ID)
+			cfg.Accounts[i].SMTPPassword = r.smtpPassword(cfg.Accounts[i].ID)
 		}
 		// OAuth secrets are restored only for accounts that explicitly opted in
 		// (AuthMethod == "oauth2"). This is set by the account form or by
@@ -775,7 +901,7 @@ func fillSecrets(cfg *Config) {
 		// alone, so an orphaned oauth2_refresh:<name> item stays inert.
 		if cfg.Accounts[i].AuthMethod == AuthOAuth2 {
 			if cfg.Accounts[i].RefreshToken == "" {
-				if t := GetOAuth2RefreshToken(cfg.Accounts[i].ID, cfg.Accounts[i].Name); t != "" {
+				if t := r.refreshToken(cfg.Accounts[i].ID, cfg.Accounts[i].Name); t != "" {
 					cfg.Accounts[i].RefreshToken = t
 				}
 			}
@@ -795,21 +921,21 @@ func fillSecrets(cfg *Config) {
 		}
 	}
 	if cfg.AI.OpenAIKey == "" {
-		if k := GetAIKey("openai"); k != "" {
+		if k := r.aiKey("openai"); k != "" {
 			cfg.AI.OpenAIKey = k
 		}
 	}
 	if cfg.AI.ClaudeKey == "" {
-		if k := GetAIKey("claude"); k != "" {
+		if k := r.aiKey("claude"); k != "" {
 			cfg.AI.ClaudeKey = k
 		}
 	}
 	if cfg.AI.GeminiKey == "" {
-		if k := GetAIKey("gemini"); k != "" {
+		if k := r.aiKey("gemini"); k != "" {
 			cfg.AI.GeminiKey = k
 		}
 	}
 	if slot := CompatKeySlot(cfg.AI.CompatURL); cfg.AI.CompatKey == "" && slot != "" {
-		cfg.AI.CompatKey = GetAIKey(slot)
+		cfg.AI.CompatKey = r.aiKey(slot)
 	}
 }
