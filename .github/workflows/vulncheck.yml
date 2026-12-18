@@ -28,3 +28,11 @@ jobs:
 
       - name: Run govulncheck
         run: go tool govulncheck ./...
+
+      - name: Build binary for scan
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o /tmp/tidemail .
+
+      - name: Run govulncheck on binary
+        run: go tool govulncheck -mode=binary /tmp/tidemail
