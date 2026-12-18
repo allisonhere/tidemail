@@ -107,7 +107,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.ToggleStar.Help().Key, "toggle star on selected message(s)"},
 				{keys.Archive.Help().Key, "archive selected message(s)"},
 				{keys.Move.Help().Key, "move selected message(s) to folder/label; / in the picker filters every folder by fuzzy match"},
-				{keys.GoFolder.Help().Key, "go to folder: type part of a name (fuzzy match on the full path), enter jumps there"},
+				{keys.GoFolder.Help().Key, "go to folder or view (Unified Inbox, Needs You, Waiting on Them, Snoozed): type part of a name (fuzzy match on the full path), enter jumps there"},
 				{keys.Delete.Help().Key, "delete selected message(s): hidden at once, 6s undo window (ctrl+z), then server confirmation; on failure the message returns with the cursor on it; in Drafts, delete draft"},
 				{keys.DeleteForever.Help().Key, "delete selected message(s) forever without moving them to Trash: asks first (only y confirms), then the same 6s undo window; on Gmail the message is also erased from All Mail and every label"},
 				{"Drafts", "enter or c edits the draft under the cursor; → l tab only preview it; d deletes (also from the server); selection, archive, move and read/star actions are unavailable"},

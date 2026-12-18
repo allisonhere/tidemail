@@ -97,6 +97,40 @@ func TestGotoFolderExpandsCollapsedParentsAndSelects(t *testing.T) {
 	}
 }
 
+// Issue #279: G listed folders only, so it could not reach the Unified Inbox.
+func TestGotoFolderListsTheUnifiedInboxFirst(t *testing.T) {
+	m := gotoTestModel()
+	m = ffPress(ffTypeText(t, m, "Gacin"), tea.KeyEnter)
+	if m.selectedUnifiedInbox() {
+		t.Fatal("fixture: the cursor should have left the Unified Inbox")
+	}
+	m.focused = paneMessages
+	// With nothing typed, the first entry is the Unified Inbox.
+	m = ffPress(ffTypeText(t, m, "G"), tea.KeyEnter)
+	if m.overlay != overlayNone || !m.selectedUnifiedInbox() {
+		t.Fatalf("overlay = %v, on the Unified Inbox = %v", m.overlay, m.selectedUnifiedInbox())
+	}
+	if m.focused != paneAccounts {
+		t.Fatalf("focus = %v, want sidebar", m.focused)
+	}
+}
+
+// A view turned off in Settings has no sidebar row to jump to.
+func TestGotoFolderOffersOnlyTheViewsTheSidebarShows(t *testing.T) {
+	m := gotoTestModel() // Needs You is off in an empty config
+	m = ffTypeText(t, m, "Gneeds")
+	if len(m.gotoFolder.matches) != 0 {
+		t.Fatalf("offered %+v with Needs You turned off", m.gotoFolder.matches)
+	}
+	m = ffPress(m, tea.KeyEsc)
+	m.cfg.Display.ShowNeedsYou = true
+	m.rebuildSidebar()
+	m = ffPress(ffTypeText(t, m, "Gneeds"), tea.KeyEnter)
+	if !m.selectedNeedsYou() {
+		t.Fatalf("typing its name did not reach Needs You: cursor on row %d", m.sidebarCursor)
+	}
+}
+
 func TestGotoFolderEscCancelsWithoutMoving(t *testing.T) {
 	m := gotoTestModel()
 	before := m.sidebarCursor

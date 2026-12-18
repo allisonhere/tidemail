@@ -746,7 +746,10 @@ word or path segment, or an exact piece of the name) come first.
 
 - `G` opens **Go to folder**. It searches every account (with more than one
   account each result is prefixed with the account name) and skips hidden
-  folders unless hidden folders are shown. `Up`/`Down` (or `Ctrl+P`/`Ctrl+N`)
+  folders unless hidden folders are shown. The list starts with the views at
+  the top of the sidebar: Unified Inbox, Needs You, Waiting on Them and Snoozed,
+  leaving out any you turned off in Settings. So `G` then `Enter` opens the
+  Unified Inbox. `Up`/`Down` (or `Ctrl+P`/`Ctrl+N`)
   choose, `Enter` jumps to the folder in the sidebar, opening any collapsed
   account or parent folders on the way, and `Esc` cancels. The command palette
   has the same action, "Go to folder".
@@ -1961,7 +1964,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 |-----|--------|
 | `:` or `Ctrl+P` | Open the command palette. In a Vim compose body, `:` belongs to the editor, so use `Ctrl+P` for the palette. |
 | `m` | Move selected message(s) to folder/label (press `/` in the picker to fuzzy-filter every folder) |
-| `G` | Go to folder: fuzzy-filter all folders and jump to one |
+| `G` | Go to folder: fuzzy-filter all folders and the views above them (Unified Inbox, Needs You, Waiting on Them, Snoozed) and jump to one |
 | `c` | Compose (autosaves to Drafts as you type) |
 | `C` | Contacts manager |
 | `c` in Contacts | Compose to selected contact(s) |

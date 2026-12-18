@@ -8,6 +8,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- **Go to folder** (`G`) now also lists the views at the top of the sidebar:
+  Unified Inbox, Needs You, Waiting on Them and Snoozed. They come first, so
+  `G` then `Enter` opens the Unified Inbox. Suggested by @andreas-bulling.
+  ([#279](https://github.com/allisonhere/tidemail/issues/279))
 - `d` and `a` in the message list now delete or archive a whole collapsed
   conversation. They used to remove only its first message, and the next one took
   over the same line, so nothing seemed to happen. Delete asks first, and `o` there

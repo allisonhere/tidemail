@@ -16,13 +16,38 @@ type gotoFolder struct {
 	cursor  int
 }
 
-// gotoFolderCandidates lists the folders the sidebar can show. Hidden folders
-// are left out unless hidden folders are being shown. With more than one
-// account the label is prefixed with the account name.
+// standingViewName names the standing views that hold a list of mail. The
+// Outbox is not one of them: it opens its own screen.
+func standingViewName(kind sidebarRowKind) string {
+	switch kind {
+	case rowKindUnified:
+		return "Unified Inbox"
+	case rowKindNeedsYou:
+		return "Needs You"
+	case rowKindWaiting:
+		return "Waiting on Them"
+	case rowKindSnoozed:
+		return "Snoozed"
+	}
+	return ""
+}
+
+// gotoFolderCandidates lists what the sidebar can show: first the standing
+// views it has (one turned off in Settings is not offered), then the folders.
+// Hidden folders are left out unless hidden folders are being shown. With more
+// than one account a folder's label is prefixed with the account name.
 func (m Model) gotoFolderCandidates() []folderCandidate {
 	view := folderView{prefs: m.mailboxPrefs, showHidden: m.showHiddenFolders}
 	multi := len(m.accounts) > 1
 	var out []folderCandidate
+	for _, r := range m.sidebarRows {
+		if r.kind == rowKindAccount {
+			break // the standing views all come before the first account
+		}
+		if name := standingViewName(r.kind); name != "" {
+			out = append(out, folderCandidate{view: r.kind, label: name})
+		}
+	}
 	for _, mb := range view.visible(m.mailboxes) {
 		if mb.Name == "" {
 			continue
@@ -37,7 +62,7 @@ func (m Model) gotoFolderCandidates() []folderCandidate {
 }
 
 func (m *Model) openGotoFolder() {
-	if len(m.mailboxes) == 0 {
+	if len(m.gotoFolderCandidates()) == 0 {
 		m.setStatus("no folders to go to yet", false)
 		return
 	}
@@ -64,10 +89,13 @@ func (m Model) handleGotoFolder(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(m.gotoFolder.matches) == 0 {
 			return m, nil
 		}
-		id := m.gotoFolder.matches[m.gotoFolder.cursor].mailboxID
+		choice := m.gotoFolder.matches[m.gotoFolder.cursor]
 		m.gotoFolder = gotoFolder{}
 		m.overlay = overlayNone
-		return m.goToMailbox(id)
+		if choice.mailboxID == 0 {
+			return m.goToView(choice.view)
+		}
+		return m.goToMailbox(choice.mailboxID)
 	case msg.Type == tea.KeyUp, msg.String() == "ctrl+p":
 		if m.gotoFolder.cursor > 0 {
 			m.gotoFolder.cursor--
@@ -112,8 +140,23 @@ func (m Model) goToMailbox(id int64) (tea.Model, tea.Cmd) {
 		m.setStatus("folder is not shown in the sidebar", false)
 		return m, m.clearStatusCmd()
 	}
+	return m.goToSidebarRow(idx)
+}
+
+// goToView puts the sidebar cursor on a standing view and loads it.
+func (m Model) goToView(kind sidebarRowKind) (tea.Model, tea.Cmd) {
+	for i, r := range m.sidebarRows {
+		if r.kind == kind {
+			return m.goToSidebarRow(i)
+		}
+	}
+	return m, nil
+}
+
+// goToSidebarRow moves the cursor to a row and loads it like a cursor step would.
+func (m Model) goToSidebarRow(idx int) (tea.Model, tea.Cmd) {
 	if idx == m.sidebarCursor {
-		// Already there: still move focus to the sidebar and reload the folder.
+		// Already there: still move focus to the sidebar and reload the row.
 		next, focusCmd := m.focusPane(paneAccounts)
 		m = next.(Model)
 		return m, tea.Batch(focusCmd, m.loadSelectedFolderCmd())

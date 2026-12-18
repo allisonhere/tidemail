@@ -22,10 +22,10 @@ func TestFuzzyScoreMatchesSubsequences(t *testing.T) {
 
 func TestRankFoldersPrefersTighterMatches(t *testing.T) {
 	cands := []folderCandidate{
-		{1, "Archive/2019/Notes"},
-		{2, "Projects/Acme/Invoices"},
-		{3, "Invoices"},
-		{4, "Misc/Inbox/Venue Offices"},
+		{mailboxID: 1, label: "Archive/2019/Notes"},
+		{mailboxID: 2, label: "Projects/Acme/Invoices"},
+		{mailboxID: 3, label: "Invoices"},
+		{mailboxID: 4, label: "Misc/Inbox/Venue Offices"},
 	}
 	got := rankFolders("inv", cands)
 	if len(got) < 2 || got[0].mailboxID != 3 || got[1].mailboxID != 2 {

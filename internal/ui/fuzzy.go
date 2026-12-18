@@ -9,7 +9,10 @@ import (
 // folderCandidate is one folder offered to the fuzzy folder filter.
 type folderCandidate struct {
 	mailboxID int64
-	label     string // what the user types against and sees, e.g. "Projects/Acme/Invoices"
+	// view is the standing sidebar view to open when mailboxID is 0. Only "go
+	// to folder" offers these.
+	view  sidebarRowKind
+	label string // what the user types against and sees, e.g. "Projects/Acme/Invoices"
 }
 
 // fuzzyScore reports whether every non-space character of query appears in
