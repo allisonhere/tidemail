@@ -211,8 +211,11 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
   tokens to the keychain and report unavailable credential storage.
 - **Gmail & Outlook OAuth** (optional): the account form's **Auth** row is a
   `‹ ›` selector (App password ⇄ OAuth) for both providers; the OAuth guidance
-  shows only while that cluster is focused. Gmail uses bundled Desktop app
-  credentials in official builds with automatic browser sign-in; Outlook
+  shows only while that cluster is focused. Official builds bundle Google
+  Desktop app credentials for automatic browser sign-in, but new Gmail OAuth
+  sign-in is switched off while Google's approval of the Gmail scope is pending:
+  the Gmail form omits the Auth selector and points to an app password, and
+  existing Gmail OAuth accounts are left unchanged. Outlook
   defaults to Thunderbird's shared public client (paste-back flow) or a custom
   `TIDEMAIL_MS_CLIENT_ID` (device-code). XOAUTH2 for IMAP and SMTP; refresh
   token stored in the keychain and rotation-persisted.
@@ -350,9 +353,13 @@ search and CLI listing improvements — see `CHANGELOG.md` Unreleased.
 Authentication is app-password for every provider, plus optional OAuth2 (XOAUTH2)
 for Gmail and Outlook. The method is an explicit, persisted per-account setting
 (`auth_method` in `config.toml`, default `password`); OAuth never activates from
-an inferred signal such as a leftover keychain token. Gmail bundles no client —
-the user brings their own via `[oauth]` / env vars, keeping personal use free of
-Google's CASA verification.
+an inferred signal such as a leftover keychain token. Official builds embed a
+Google Desktop app client at link time (`scripts/build-release.sh`); a client
+saved under `[oauth]` replaces it, and `TIDEMAIL_GOOGLE_CLIENT_ID` /
+`TIDEMAIL_GOOGLE_CLIENT_SECRET` replace both. Until Google verifies the
+restricted `https://mail.google.com/` scope, new Google sign-in stays off unless
+both of those variables are set (`applyStartupOverrides` in `main.go`). See
+`docs/google-oauth.md` and `docs/google-approval-checklist.md`.
 Outlook falls back to Thunderbird's shared public client (no setup) and needs no
 verification on Microsoft's side; the same path also covers Microsoft 365 /
 Exchange Online mailboxes. `internal/auth` holds per-provider device-code +
