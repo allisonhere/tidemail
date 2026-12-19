@@ -27,11 +27,14 @@ import (
 // auto-installed as arbitrary code.
 const checksumsAssetName = "SHA256SUMS"
 
-// Limits mirror the plugin installer so a malicious or corrupt release cannot
-// fill the disk or unpack without bound.
+// Limits keep a malicious or corrupt release from filling the disk or
+// unpacking without bound. They are checked by the installed binary against
+// the release that replaces it, so a release that outgrows them strands every
+// user on the version before it: keep them several times the size of a real
+// release (a stripped binary is about 92 MiB, its archive about 16 MiB).
 const (
-	maxArchiveBytes = 64 << 20
-	maxUnpackedSize = 128 << 20 // all tar entry payloads together
+	maxArchiveBytes = 128 << 20
+	maxUnpackedSize = 512 << 20 // all tar entry payloads together
 	maxFiles        = 16
 )
 
