@@ -171,6 +171,9 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Deleting, archiving or moving several selected messages now leaves the cursor
+  on the next message in the list. With the cursor on a selected row it used to
+  skip ahead, by one message for each selected row above it.
 - Starting TideMail now waits up to a minute for you to answer your keyring's
   prompt, as saving a password already did. It used to give up after three
   seconds and start without your saved passwords. A line in the terminal says
