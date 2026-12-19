@@ -6,6 +6,8 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+## v1.13.0
+
 ### Changed
 
 - The selected row flashes briefly when focus moves to another pane, so it is
