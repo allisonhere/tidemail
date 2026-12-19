@@ -144,6 +144,20 @@ func TestThemePickerRendersGroupsAndSample(t *testing.T) {
 	}
 }
 
+// An emoji variation selector makes a glyph two cells wide only in terminals
+// that honor it; elsewhere the hint row came out a cell short and its right
+// border moved.
+func TestThemePickerHintsUseSingleCellGlyphs(t *testing.T) {
+	m := openedThemePickerModel(t)
+	view := m.renderThemePicker(46, 26)
+	if strings.Contains(view, "\ufe0f") {
+		t.Errorf("picker uses an emoji variation selector:\n%s", ansi.Strip(view))
+	}
+	if !strings.Contains(ansi.Strip(view), "↵ confirm") {
+		t.Errorf("picker hints should show Enter as ↵:\n%s", ansi.Strip(view))
+	}
+}
+
 func TestMatchOmarchyIsListedWithoutASwatch(t *testing.T) {
 	m := openedThemePickerModel(t)
 	m = moveThemePicker(m, len(PickableThemes())-1)

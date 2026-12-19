@@ -177,6 +177,9 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- The theme picker's key hints no longer push its right border one column out
+  of line. Enter was drawn as an emoji that some terminals show one cell wide
+  where TideMail counted two; it is now `↵`.
 - Deleting, archiving or moving several selected messages now leaves the cursor
   on the next message in the list. With the cursor on a selected row it used to
   skip ahead, by one message for each selected row above it.
