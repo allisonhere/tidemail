@@ -595,9 +595,11 @@ func isOAuthProvider(provider string) bool {
 func migrateAuthMethod(cfg *Config, getPassword, getToken func(id, legacyName string) string) {
 	for i := range cfg.Accounts {
 		a := &cfg.Accounts[i]
-		hasPassword := a.Password != "" || getPassword(a.ID, a.Name) != ""
-		hasToken := a.RefreshToken != "" || getToken(a.ID, a.Name) != ""
-		if isOAuthProvider(a.Provider) && !hasPassword && hasToken {
+		// The keychain is asked only when its answer can change the outcome:
+		// every question starts a process, and startup waits for each one.
+		if isOAuthProvider(a.Provider) &&
+			a.Password == "" && getPassword(a.ID, a.Name) == "" &&
+			(a.RefreshToken != "" || getToken(a.ID, a.Name) != "") {
 			a.AuthMethod = AuthOAuth2
 			continue
 		}

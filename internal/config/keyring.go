@@ -388,8 +388,12 @@ type secretReader struct {
 	// slow, if set, is called when a read waits longer than keyringNoticeDelay.
 	slow func()
 
-	gated bool // skip is decided
-	skip  bool // nothing to read, or the keychain stopped answering
+	gated bool // skip and known are decided
+	skip  bool // the keychain is disabled, or stopped answering
+	// known holds the keys the keyring has, when it could say: a key outside it
+	// is not asked for, which saves starting the keychain tool for a sure miss.
+	// Nil means unknown, and every key is asked for.
+	known map[string]bool
 }
 
 // newSecretPass returns a reader for one pass over the config.
@@ -399,9 +403,12 @@ func newSecretPass(timeout time.Duration) *secretReader {
 
 func (r *secretReader) read(key string) string {
 	if !r.gated {
-		r.gated, r.skip = true, keyringDisabled() || keyringHoldsNothing()
+		r.gated, r.skip = true, keyringDisabled()
+		if !r.skip {
+			r.known, _ = savedKeyringKeys()
+		}
 	}
-	if r.skip {
+	if r.skip || r.known != nil && !r.known[key] {
 		return ""
 	}
 	if v, ok := r.seen[key]; ok {

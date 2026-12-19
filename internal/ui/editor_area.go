@@ -73,14 +73,29 @@ var spellLangs = []struct {
 // setEditorSpell enables or disables spell checking and seeds the personal
 // dictionary. Turning it on again keeps no stale state: a fresh Checker is built.
 func setEditorSpell(on bool, lang string, personal []string) {
-	editorSpellGen++
 	if !on {
-		editorSpell = nil
+		installEditorSpell(nil)
 		return
 	}
-	editorSpell = tidespell.New(tidespell.WithLanguage(spellLangs[spellLangIndex(lang)].lang))
-	editorSpell.Add(personal...)
-	editorSpell.Add(editorSpellNames...)
+	installEditorSpell(buildSpellChecker(lang, personal))
+}
+
+// buildSpellChecker loads a language's dictionary, the slow part of turning
+// spell check on. It touches no shared state, so it may run off the UI goroutine.
+func buildSpellChecker(lang string, personal []string) *tidespell.Checker {
+	c := tidespell.New(tidespell.WithLanguage(spellLangs[spellLangIndex(lang)].lang))
+	c.Add(personal...)
+	return c
+}
+
+// installEditorSpell makes c the checker every compose editor uses; nil turns
+// spell check off.
+func installEditorSpell(c *tidespell.Checker) {
+	editorSpellGen++
+	editorSpell = c
+	if c != nil {
+		c.Add(editorSpellNames...)
+	}
 }
 
 // addSpellNames teaches the checker the names, addresses and domains of the

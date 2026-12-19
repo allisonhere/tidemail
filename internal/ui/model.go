@@ -567,7 +567,9 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 	setEditorVimMode(cfg.Display.ComposeVim)
 	setEditorSearchRegex(cfg.Display.ComposeSearchRegex)
 	setEditorWordWrap(cfg.Display.ComposeWordWrap)
-	setEditorSpell(cfg.Display.ComposeSpell, cfg.Display.ComposeSpellLang, loadSpellWords(database))
+	// The dictionary takes too long to load before the first frame: Init loads
+	// it in the background (loadSpellCmd).
+	installEditorSpell(nil)
 	addSpellNames(accountSpellEntries(cfg))
 
 	si := textinput.New()
@@ -705,6 +707,9 @@ func (m Model) Init() tea.Cmd {
 	// Overdue snoozes (TideMail was closed past their time) end now.
 	if cmd := expireSnoozesCmd(m.db); cmd != nil {
 		cmds = append(cmds, cmd)
+	}
+	if m.cfg.Display.ComposeSpell {
+		cmds = append(cmds, loadSpellCmd(m.db, m.cfg.Display.ComposeSpellLang))
 	}
 	return tea.Batch(cmds...)
 }
@@ -1902,6 +1907,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case needsYouCountMsg, needsYouDismissMsg:
 		return m.handleNeedsYouMsg(msg)
+
+	case spellReadyMsg:
+		// A settings save or a dictionary edit since startup has already built
+		// the checker, or turned spell check off; this one is then out of date.
+		if m.cfg.Display.ComposeSpell && editorSpell == nil && msg.lang == m.cfg.Display.ComposeSpellLang {
+			installEditorSpell(msg.checker)
+		}
+		return m, nil
 
 	case waitingLoadedMsg, waitingStopMsg:
 		m.invalidateComposePanes()

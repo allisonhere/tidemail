@@ -89,16 +89,16 @@ esac
 	t.Setenv("TIDEMAIL_DISABLE_KEYRING", "")
 	resetKeyringProbe(t)
 	// Never ask the developer's own keyring; the fake is not on the session bus.
-	fakeKeyringItems(t, 0, errors.New("no session bus"))
+	fakeKeyringItems(t, nil, errors.New("no session bus"))
 	return argLog
 }
 
 // fakeKeyringItems sets what the search for saved items answers.
-func fakeKeyringItems(t *testing.T, n int, err error) {
+func fakeKeyringItems(t *testing.T, keys []string, err error) {
 	t.Helper()
 	old := savedKeyringItems
 	keyringSearchFailed.Store(false)
-	savedKeyringItems = func() (int, error) { return n, err }
+	savedKeyringItems = func() ([]string, error) { return keys, err }
 	t.Cleanup(func() {
 		savedKeyringItems = old
 		keyringSearchFailed.Store(false)
@@ -475,7 +475,7 @@ func TestEmptyKeyringIsNotProbed(t *testing.T) {
 		t.Skip("uses the fake secret-tool")
 	}
 	argLog := fakeSecretTool(t)
-	fakeKeyringItems(t, 0, nil)
+	fakeKeyringItems(t, nil, nil)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	cfg := DefaultConfig()
@@ -506,7 +506,7 @@ func TestEmptyKeyringIsNotProbed(t *testing.T) {
 	if !StoreAccountPassword("a1", "hunter2hunter2") {
 		t.Fatal("could not save a password")
 	}
-	fakeKeyringItems(t, 1, nil)
+	fakeKeyringItems(t, []string{accountPasswordKey("a1")}, nil)
 	if got := GetAccountPassword("a1", ""); got != "hunter2hunter2" {
 		t.Fatalf("saved password = %q", got)
 	}
@@ -519,7 +519,7 @@ func TestUnknownKeyringIsStillRead(t *testing.T) {
 	}
 	fakeSecretTool(t)
 	searches := 0
-	savedKeyringItems = func() (int, error) { searches++; return 0, errors.New("timed out") }
+	savedKeyringItems = func() ([]string, error) { searches++; return nil, errors.New("timed out") }
 	defer func() {
 		if searches != 1 {
 			t.Errorf("asked an unresponsive keyring %d times, want once", searches)

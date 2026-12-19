@@ -146,7 +146,7 @@ func TestPluginSecretLengthAndDisabledDelete(t *testing.T) {
 	if err := DeletePluginSecret("p", "k"); err != nil {
 		t.Fatalf("DeletePluginSecret: %v", err)
 	}
-	fakeKeyringItems(t, 0, nil)
+	fakeKeyringItems(t, nil, nil)
 	t.Setenv("TIDEMAIL_DISABLE_KEYRING", "1")
 	if err := DeletePluginSecret("p", "k"); err == nil {
 		t.Fatal("disabled keyring with empty search must report unavailable")

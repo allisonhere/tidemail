@@ -34,6 +34,20 @@ func loadSpellWords(database *db.DB) []string {
 	return words
 }
 
+// spellReadyMsg carries the checker loadSpellCmd built for lang.
+type spellReadyMsg struct {
+	lang    string
+	checker *tidespell.Checker
+}
+
+// loadSpellCmd builds the spell checker off the UI goroutine, so startup does
+// not wait for the dictionary.
+func loadSpellCmd(database *db.DB, lang string) tea.Cmd {
+	return func() tea.Msg {
+		return spellReadyMsg{lang: lang, checker: buildSpellChecker(lang, loadSpellWords(database))}
+	}
+}
+
 // openSpell starts stepping through the misspellings in the body.
 func (c *ComposeModel) openSpell() {
 	if editorSpell == nil {
