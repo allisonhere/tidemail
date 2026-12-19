@@ -2282,7 +2282,7 @@ Dialogs take mouse input too:
   `Alt+M Maximize` to press its key.
   Click a list row to select it; click it again quickly to choose it. The wheel
   moves three rows in most lists, including Go to folder, Move to, Schedule send, Outbox,
-  plugin lists, and TideContacts. Help categories are clickable, and the wheel
+  and plugin lists. Help categories are clickable, and the wheel
   scrolls whichever Help pane is under the pointer.
 - In Settings, click a section or field to focus it. A text row opens for
   typing on the first click. Toggles flip on the first
