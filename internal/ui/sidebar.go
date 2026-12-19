@@ -692,12 +692,16 @@ func (m Model) mailboxBadgeStyle(mb db.Mailbox, selected bool) lipgloss.Style {
 
 func (m Model) sidebarSelectedStyle(accent lipgloss.Color) lipgloss.Style {
 	if m.focused == paneAccounts {
+		style := m.styles.FeedItemSelectedFocused
 		if accent != "" {
-			return m.styles.FeedItemSelectedFocused.
+			style = style.
 				Background(accent).
 				Foreground(accentReadableOn(m.styles.Theme.Fg, accent, 4.5))
 		}
-		return m.styles.FeedItemSelectedFocused
+		if m.flashing() {
+			return m.flashStyle(style)
+		}
+		return style
 	}
 
 	style := m.styles.FeedItemSelectedUnfocused

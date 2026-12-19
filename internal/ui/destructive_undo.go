@@ -275,12 +275,14 @@ func (m *Model) scheduleDestructive(kind destructiveActionKind, entries []pendin
 			}
 		}
 	}
+	follow := focusedID
+	if focusedAffected {
+		follow = m.nearestRemainingRow()
+	}
 	m.applyFilter()
-	if focusedID != 0 && !focusedAffected {
-		// Removed rows above the cursor shift every index; follow the message.
-		if idx := m.indexOfFilteredMessage(focusedID); idx >= 0 {
-			m.messageCursor = idx
-		}
+	// Removed rows above the cursor shift every index; follow the message.
+	if idx := m.indexOfFilteredMessage(follow); idx >= 0 {
+		m.messageCursor = idx
 	}
 	m.clampMessageViewAfterDestructiveChange()
 	if focusedAffected {
@@ -293,6 +295,28 @@ func (m *Model) scheduleDestructive(kind destructiveActionKind, entries []pendin
 	timer := tea.Tick(destructiveUndoWindow, func(time.Time) tea.Msg { return CommitDestructiveActionMsg{ID: id} })
 	// The read clock also redraws the undo gauge in the status bar.
 	return tea.Batch(timer, m.ensureReadAnimation())
+}
+
+// nearestRemainingRow is the message the cursor goes to when its own row is
+// being removed: the first row below it that stays, else the nearest above, or
+// 0 when none stays. The cursor's index cannot stand in for it: with several
+// rows going, the ones above the cursor shift everything below them up.
+func (m *Model) nearestRemainingRow() int64 {
+	stays := func(i int) (int64, bool) {
+		msg := m.rowMessage(i)
+		return msg.ID, !m.messageHiddenDestructive(msg.ID) && !m.gmailCopyPendingDelete(*msg)
+	}
+	for i := m.messageCursor + 1; i < m.activeMessageRowCount(); i++ {
+		if id, ok := stays(i); ok {
+			return id
+		}
+	}
+	for i := m.messageCursor - 1; i >= 0; i-- {
+		if id, ok := stays(i); ok {
+			return id
+		}
+	}
+	return 0
 }
 
 func (m *Model) undoLatestDestructive() tea.Cmd {

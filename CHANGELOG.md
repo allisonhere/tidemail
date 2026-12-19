@@ -15,8 +15,16 @@ All notable changes to TideMail are documented in this file.
   `data-remote-src="https://example.com/logo.svg"` on the image to use that URL
   instead. This setting is off by default.
 
+## v1.13.0
+
 ### Changed
 
+- The selected row flashes briefly when focus moves to another pane, so it is
+  easy to see where you are. A pane with no selected row flashes its title.
+- Help search (`?`, then `/`) understands plain words. `file attachment`,
+  `atach` or "how do I send an email" now find the right shortcut; word order,
+  endings, everyday synonyms and small typing errors are fine. The best matches
+  come first, on one page.
 - **Go to folder** (`G`) now also lists the views at the top of the sidebar:
   Unified Inbox, Needs You, Waiting on Them and Snoozed. They come first, so
   `G` then `Enter` opens the Unified Inbox. Suggested by @andreas-bulling.
@@ -180,6 +188,12 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- The theme picker's key hints no longer push its right border one column out
+  of line. Enter was drawn as an emoji that some terminals show one cell wide
+  where TideMail counted two; it is now `↵`.
+- Deleting, archiving or moving several selected messages now leaves the cursor
+  on the next message in the list. With the cursor on a selected row it used to
+  skip ahead, by one message for each selected row above it.
 - Starting TideMail now waits up to a minute for you to answer your keyring's
   prompt, as saving a password already did. It used to give up after three
   seconds and start without your saved passwords. A line in the terminal says
@@ -539,9 +553,6 @@ All notable changes to TideMail are documented in this file.
   open list rows, scroll lists and Help, and focus Settings, account, contact,
   classification, schedule, and Compose controls. Clicks outside a dialog do
   not dismiss it.
-- The People view's `A` key (Advanced CRM) now launches the `tidecontacts`
-  installed on your `$PATH`, so the version you installed is the one that runs.
-  The copy in the plugin directory is used only when none is installed.
 - **`messages list` and `messages search` now leave out Trash, Junk, Spam and
   Deleted folders by default** (detected by the `\Trash` / `\Junk` flags, then
   by name). Pass `--include-trash`, or name the folder with `--mailbox`, to get

@@ -558,8 +558,8 @@ func TestInstallRemovesTheStagedDownload(t *testing.T) {
 }
 
 const (
-	testMaxArchiveBytes  = 64 << 20
-	testMaxUnpackedBytes = 128 << 20
+	testMaxArchiveBytes  = 128 << 20
+	testMaxUnpackedBytes = 512 << 20
 	testMaxArchiveFiles  = 16
 )
 

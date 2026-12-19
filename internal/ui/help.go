@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/allisonhere/tidemail/internal/helpsearch"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -410,33 +411,34 @@ func helpSections(keys KeyMap) []helpSection {
 	}
 }
 
-// filterHelpSections keeps the entries matching query (on key or description);
-// a matching section name keeps the whole section. It also returns how many
-// entries matched.
+// filterHelpSections is the help to show for query: what was found, best match
+// first, then the same entries under their own sections. It also returns how
+// many entries matched.
 func filterHelpSections(sections []helpSection, query string) ([]helpSection, int) {
-	query = strings.TrimSpace(strings.ToLower(query))
-	if query == "" {
+	if strings.TrimSpace(query) == "" {
 		return sections, 0
 	}
-	var out []helpSection
-	count := 0
+	var topics []helpsearch.Topic
 	for _, s := range sections {
-		if strings.Contains(strings.ToLower(s.name), query) {
-			out = append(out, s)
-			count += len(s.entries)
-			continue
-		}
-		var kept []helpEntry
 		for _, e := range s.entries {
-			if strings.Contains(strings.ToLower(e.key), query) ||
-				strings.Contains(strings.ToLower(e.desc), query) {
-				kept = append(kept, e)
-			}
+			topics = append(topics, helpsearch.Topic{Section: s.name, Key: e.key, Text: e.desc})
 		}
-		if len(kept) > 0 {
-			out = append(out, helpSection{name: s.name, entries: kept})
-			count += len(kept)
+	}
+	pages := helpsearch.Pages(topics, query)
+	if len(pages) == 0 {
+		return nil, 0
+	}
+	count := len(pages[0].Topics)
+	if pages[0].Name == sections[0].name { // only filler words: everything
+		count = len(topics)
+	}
+	var out []helpSection
+	for _, p := range pages {
+		s := helpSection{name: p.Name}
+		for _, t := range p.Topics {
+			s.entries = append(s.entries, helpEntry{key: t.Key, desc: t.Text})
 		}
+		out = append(out, s)
 	}
 	return out, count
 }
@@ -540,7 +542,11 @@ func renderHelpCategories(sections []helpSection, cat int, focused bool, width, 
 func helpPaneContent(sections []helpSection, cat int, query string, width int, chrome managerChrome) string {
 	base := lipgloss.NewStyle().Background(chrome.baseBg)
 	if len(sections) == 0 {
-		return padStyled(base.Foreground(chrome.muted).Render(fmt.Sprintf("  No shortcuts match %q.", strings.TrimSpace(query))), width, chrome.baseBg)
+		lines := []string{fmt.Sprintf("  No shortcuts match %q.", strings.TrimSpace(query)), "", "  Try one plain word, like attach or delete."}
+		for i, l := range lines {
+			lines[i] = padStyled(base.Foreground(chrome.muted).Render(truncate(l, width)), width, chrome.baseBg)
+		}
+		return strings.Join(lines, "\n")
 	}
 	return strings.Join(helpSectionLines(sections[min(max(cat, 0), len(sections)-1)], width, chrome, true), "\n")
 }

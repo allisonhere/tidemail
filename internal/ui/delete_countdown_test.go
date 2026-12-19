@@ -883,6 +883,36 @@ func TestDeleteLeavesCursorWhenFocusedMessageNotDeleted(t *testing.T) {
 	}
 }
 
+// Deleting a selection with the cursor on its last row kept the cursor's index,
+// which by then pointed one row past the selection's neighbor for each extra
+// row removed above it.
+func TestRemovingSeveralRowsPutsCursorOnTheNextRemainingRow(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		removed         []int
+		cursor, landsOn int
+	}{
+		{"cursor on the last of two", []int{0, 1}, 1, 2},
+		{"cursor on the last of three", []int{1, 2, 3}, 3, 4},
+		{"rows apart", []int{0, 2}, 2, 3},
+		{"cursor on the first", []int{1, 2}, 1, 3},
+		{"row below goes too", []int{2, 3}, 2, 4},
+		{"nothing left below", []int{4, 5}, 5, 3},
+	} {
+		f := newUndoTestFixture(t, 6)
+		m := f.model
+		m.messageCursor = tc.cursor
+		var msgs []db.Message
+		for _, i := range tc.removed {
+			msgs = append(msgs, f.messages[i])
+		}
+		m.scheduleDelete(msgs)
+		if cur := m.currentRowMessage(); cur == nil || cur.ID != f.messages[tc.landsOn].ID {
+			t.Errorf("%s: cursor on %+v, want message %d", tc.name, cur, tc.landsOn)
+		}
+	}
+}
+
 func TestStuckDeleteIsRestoredByWatchdog(t *testing.T) {
 	f := newUndoTestFixture(t, 2)
 	m := f.model

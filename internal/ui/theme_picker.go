@@ -43,7 +43,11 @@ func (m *Model) openThemePicker() tea.Cmd {
 
 // renderThemePicker draws the picker as a finished panel.
 func (m Model) renderThemePicker(width, height int) string {
-	renderer := tideui.NewRenderer(m.styles.Theme, tideui.StyleOptions{})
+	// Plain key glyphs, not tideui's emoji default: its Enter is "↩️", a narrow
+	// arrow made wide by a variation selector. tideui counts it as two cells,
+	// but terminals that ignore the selector draw one, which pulls the rest of
+	// the hint row, the modal's right border included, one column left.
+	renderer := tideui.NewRenderer(m.styles.Theme, tideui.StyleOptions{IconStyle: tideui.IconPlain})
 	return m.themePicker.SoftModal(renderer, width, height, "tidemail").Content
 }
 
