@@ -25,10 +25,13 @@ const armoredSig = "-----BEGIN PGP SIGNATURE-----\n\nQUJD\n-----END PGP SIGNATUR
 
 func TestProtectEncryptLeavesNoPlaintext(t *testing.T) {
 	var got plugin.PrepareRequest
+	msg := outgoing()
+	msg.InlineImages = []smtp.InlineImage{{ContentID: "logo@example.test", ContentType: "image/png", Data: []byte("secret image")}}
+	msg.HTMLBody += `<img src="cid:logo@example.test">`
 	out, err := Protect(context.Background(), func(_ context.Context, r plugin.PrepareRequest) (plugin.PrepareResult, error) {
 		got = r
 		return plugin.PrepareResult{Encrypted: []byte(armoredMsg)}, nil
-	}, outgoing(), true, true)
+	}, msg, true, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +43,14 @@ func TestProtectEncryptLeavesNoPlaintext(t *testing.T) {
 	if strings.Join(got.Recipients, ",") != "bob@example.test,cy@example.test,dee@example.test" {
 		t.Errorf("recipients = %v", got.Recipients)
 	}
-	if out.Body != "" || out.HTMLBody != "" || len(out.Attachments) != 0 {
+	if out.Body != "" || out.HTMLBody != "" || len(out.Attachments) != 0 || len(out.InlineImages) != 0 {
 		t.Fatalf("plaintext survived: %+v", out)
 	}
+	if !bytes.Contains(got.Entity, []byte("Content-ID: <logo@example.test>")) {
+		t.Fatal("inline image missing from the entity passed to the plugin")
+	}
 	raw := smtp.BuildRaw(configFor("ann@example.test"), out)
-	for _, leak := range []string{"café", "secret attachment", "a.txt"} {
+	for _, leak := range []string{"café", "secret attachment", "a.txt", "logo@example.test"} {
 		if bytes.Contains(raw, []byte(leak)) {
 			t.Errorf("built message contains %q", leak)
 		}

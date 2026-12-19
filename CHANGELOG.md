@@ -6,6 +6,15 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Set `embed_signature_images = true` in an account's TOML block to send
+  relative PNG, JPEG, and GIF signature images as inline MIME parts. For example,
+  use `<img src="logo.png">` with `logo.png` beside the signature HTML file.
+  Remote URLs stay remote. For an unsupported local image, set
+  `data-remote-src="https://example.com/logo.svg"` on the image to use that URL
+  instead. This setting is off by default.
+
 ### Changed
 
 - **Go to folder** (`G`) now also lists the views at the top of the sidebar:

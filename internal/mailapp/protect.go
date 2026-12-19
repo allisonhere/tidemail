@@ -16,7 +16,7 @@ type Preparer func(context.Context, plugin.PrepareRequest) (plugin.PrepareResult
 
 // Protect signs and/or encrypts msg through prepare and returns the message to
 // queue: its content replaced by the protected form, with no plaintext body,
-// HTML, or attachments left in it when it is encrypted.
+// HTML, attachments, or inline images left in it when it is encrypted.
 //
 // It fails closed. Any error means there is nothing to send, and the caller
 // must show it and keep the compose window open; an unprotected message is
@@ -59,7 +59,7 @@ func Protect(ctx context.Context, prepare Preparer, msg smtp.OutgoingMessage, si
 	}
 
 	out := msg
-	out.Body, out.HTMLBody, out.Attachments = "", "", nil
+	out.Body, out.HTMLBody, out.Attachments, out.InlineImages = "", "", nil, nil
 	if encrypt {
 		out.Protected = &smtp.Protection{Encrypted: res.Encrypted, SignedInside: sign}
 	} else {

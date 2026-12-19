@@ -526,6 +526,8 @@ type AccountConfig struct {
 	// SignatureHTMLFile is an optional .html file sent as the signature in the
 	// HTML part of outgoing mail. Signature stays the plain-text part.
 	SignatureHTMLFile string `toml:"signature_html_file,omitempty"`
+	// EmbedSignatureImages applies to this account and its sending identities.
+	EmbedSignatureImages bool `toml:"embed_signature_images,omitempty"`
 
 	// OAuth2 — if RefreshToken is set, OAuth2 is used instead of password.
 	// ClientID and ClientSecret are auto-filled from the app-level [oauth] config at load time.

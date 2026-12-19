@@ -354,6 +354,8 @@ type AccountManager struct {
 	sigPicker        pathPicker
 	pickReturn       amMode
 
+	embedSignatureImages bool // preserve the config-only option on save
+
 	// identities is the account's sending identities while the form is open.
 	// Edits stay here until the account is saved, and buildCfg writes them
 	// back, so saving never drops them. See account_identities.go.
@@ -595,6 +597,7 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	// The form is single-line; real newlines round-trip as literal \n escapes.
 	am.sigArea.SetValue(acfg.Signature)
 	am.sigHTMLInput.SetValue(acfg.SignatureHTMLFile)
+	am.embedSignatureImages = acfg.EmbedSignatureImages
 	// Auth method comes from the explicit marker, never from "a token exists".
 	am.useOAuth = acfg.AuthMethod == config.AuthOAuth2
 	// Carry the existing refresh token so buildCfg preserves OAuth on save.
@@ -630,6 +633,8 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		Signature:         strings.TrimSpace(am.sigArea.Value()),
 		SignatureHTMLFile: strings.TrimSpace(am.sigHTMLInput.Value()),
 		Identities:        slices.Clone(am.identities),
+
+		EmbedSignatureImages: am.embedSignatureImages,
 
 		PasswordCommand:     strings.TrimSpace(am.passCmdInput.Value()),
 		SMTPPasswordCommand: strings.TrimSpace(am.smtpPassCmdInput.Value()),
@@ -2087,6 +2092,7 @@ func (am *AccountManager) resetForm() {
 	am.identityCursor = 0
 	am.sigArea.Reset()
 	am.sigHTMLInput.Reset()
+	am.embedSignatureImages = false
 	am.syncInput.SetValue("0")
 	am.cancelOAuth()
 	am.oauthSignedIn = false
