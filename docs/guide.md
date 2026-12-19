@@ -227,6 +227,8 @@ have to press `s`.
 
 Use the three panes to choose an account or folder, select a message, and read
 its contents. Press `Tab` or `Shift+Tab` to move between panes.
+The selected row flashes briefly in the pane you move to; a pane with no selected
+row flashes its title instead.
 
 A message with a file attachment shows `@` next to its star in the message
 list (a paperclip when you use a Nerd Font tag style, **Tag icons** or round

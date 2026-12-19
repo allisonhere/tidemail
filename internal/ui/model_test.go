@@ -13,6 +13,7 @@ import (
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/flash"
 )
 
 func TestSaveConfigSurfacesError(t *testing.T) {
@@ -475,8 +476,13 @@ func TestRightFromMessageListRespectsMarkReadOnOpenDisabled(t *testing.T) {
 	if m.focused != paneContent {
 		t.Fatalf("expected focus to move to content, got %v", m.focused)
 	}
-	if cmd != nil {
-		t.Fatal("did not expect mark-read command when mark_read_on_open is disabled")
+	if cmd != nil { // only the focus flash may run
+		if _, ok := cmd().(flash.Tick); !ok {
+			t.Fatal("did not expect mark-read command when mark_read_on_open is disabled")
+		}
+	}
+	if m.messages[0].Read {
+		t.Fatal("the message was marked read")
 	}
 }
 

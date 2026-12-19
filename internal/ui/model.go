@@ -20,6 +20,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/auth"
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/flash"
 	imapClient "github.com/allisonhere/tidemail/internal/imap"
 	"github.com/allisonhere/tidemail/internal/notify"
 	"github.com/allisonhere/tidemail/internal/update"
@@ -160,7 +161,8 @@ const (
 // the large modal state stored here; those helpers must not mutate value fields.
 // The existing pointer-owned rendering caches are intentionally shared.
 type Model struct {
-	db *db.DB
+	flash flash.Flash // of the focused row, after focus moved
+	db    *db.DB
 	// sessions pools one live IMAP connection per account; all background
 	// commands go through it instead of dialing, so bursts of operations
 	// can't exceed per-user server connection caps. Pointer-typed: shared
@@ -709,7 +711,7 @@ func (m Model) Init() tea.Cmd {
 
 // ── Update ───────────────────────────────────────────────────────────────────
 
-func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m Model) updateModel(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if returned, ok := msg.(terminalReturnedMsg); ok {
 		return m.handleTerminalReturned(returned)
 	}
@@ -4345,6 +4347,7 @@ func (m Model) View() string {
 	if m.width == 0 {
 		return ""
 	}
+	m.flashRows()
 
 	if m.overlay == overlayCompose && m.compose.maximized {
 		return m.renderOverlay("")
@@ -4399,6 +4402,9 @@ func (m *Model) renderPaneHeaderWithAccent(p pane, label string, focused bool, w
 	title := m.headerLabel(label)
 	if focused {
 		style = activeStyle
+		if m.flashHeader(p) {
+			style = m.flashStyle(style)
+		}
 		prefix = "> "
 	}
 	hint := m.renderPaneHint(p)
@@ -4539,8 +4545,12 @@ func (m Model) statusBarContextHintStrip() string {
 	if m.cfg.Display.ShowPaneHeaders {
 		return m.statusBarKeyHintStrip()
 	}
+	title := m.styles.StatusBar
+	if m.flashHeader(m.focused) {
+		title = m.flashStyle(title)
+	}
 	parts := []string{
-		m.statusBarInlineText(m.styles.StatusBar, m.focusedPaneTitle()),
+		m.statusBarInlineText(title, m.focusedPaneTitle()),
 		m.styles.StatusHint.Render(markHintText(m.renderPaneHint(m.focused))),
 	}
 	if m.focused == paneAccounts {

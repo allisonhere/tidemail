@@ -8,6 +8,8 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- The selected row flashes briefly when focus moves to another pane, so it is
+  easy to see where you are. A pane with no selected row flashes its title.
 - Help search (`?`, then `/`) understands plain words. `file attachment`,
   `atach` or "how do I send an email" now find the right shortcut; word order,
   endings, everyday synonyms and small typing errors are fine. The best matches
