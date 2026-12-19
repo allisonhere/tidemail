@@ -56,6 +56,10 @@ esac
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", dir)
+			// The fake secret-tool stands in for the keyring. Without a bus,
+			// the key search that skips absent keys cannot ask a real GNOME
+			// Keyring, which does not hold this test's key.
+			t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(dir, "no-bus"))
 			t.Setenv("TIDEMAIL_TEST_SECRET_DIR", dir)
 			t.Setenv("TIDEMAIL_DISABLE_KEYRING", disabled)
 			t.Setenv("TIDEMAIL_TEST_OAUTH_HELPER", "1")
