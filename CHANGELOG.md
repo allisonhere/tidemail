@@ -15,6 +15,12 @@ All notable changes to TideMail are documented in this file.
   `data-remote-src="https://example.com/logo.svg"` on the image to use that URL
   instead. This setting is off by default.
 
+### Changed
+
+- TideMail starts faster. It no longer asks the keyring for secrets that are
+  not saved there, and it loads the spell check dictionary after the first
+  screen is drawn, not before.
+
 ## v1.13.0
 
 ### Changed
