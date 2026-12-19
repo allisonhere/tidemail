@@ -581,7 +581,7 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 	csi.CharLimit = 100
 
 	hsi := textinput.New()
-	hsi.Placeholder = "search help..."
+	hsi.Placeholder = "type what you want to do, like attach file"
 	hsi.CharLimit = 100
 
 	sp := spinner.New()

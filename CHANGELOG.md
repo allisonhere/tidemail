@@ -8,6 +8,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Changed
 
+- Help search (`?`, then `/`) understands plain words. `file attachment`,
+  `atach` or "how do I send an email" now find the right shortcut; word order,
+  endings, everyday synonyms and small typing errors are fine. The best matches
+  come first, on one page.
 - **Go to folder** (`G`) now also lists the views at the top of the sidebar:
   Unified Inbox, Needs You, Waiting on Them and Snoozed. They come first, so
   `G` then `Enter` opens the Unified Inbox. Suggested by @andreas-bulling.

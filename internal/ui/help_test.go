@@ -378,3 +378,15 @@ func TestHelpSearchNoMatchShowsMessage(t *testing.T) {
 		t.Errorf("pane = %q", v)
 	}
 }
+
+func TestHelpSearchFindsPlainWords(t *testing.T) {
+	for query, want := range map[string]string{
+		"attach": "attach file", "file attachment": "attach file", "atach": "attach file",
+		"how do I send an email": "send message", "delete email": "delete selected message(s)",
+	} {
+		sections, _ := filterHelpSections(helpSections(DefaultKeys), query)
+		if len(sections) == 0 || !strings.HasPrefix(sections[0].entries[0].desc, want) {
+			t.Errorf("%q does not show %q first: %+v", query, want, sections[:min(1, len(sections))])
+		}
+	}
+}
