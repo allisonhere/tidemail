@@ -326,6 +326,18 @@ func TestAccountManagerFormShowsTestAction(t *testing.T) {
 	}
 }
 
+func TestAccountFormPreservesSignatureImageSetting(t *testing.T) {
+	am := NewAccountManager(nil)
+	am.populateFormFrom(config.AccountConfig{EmbedSignatureImages: true})
+	if !am.buildCfg().EmbedSignatureImages {
+		t.Fatal("editing an account dropped its signature image setting")
+	}
+	am.resetForm()
+	if am.buildCfg().EmbedSignatureImages {
+		t.Fatal("signature image setting leaked into a new account")
+	}
+}
+
 func TestAccountManagerColorListIncludesVibrantChoices(t *testing.T) {
 	want := map[string]string{
 		"Crimson":       "#ff3366",

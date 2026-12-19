@@ -2,11 +2,12 @@ package mailapp
 
 import (
 	"fmt"
+	"net/mail"
+	"strings"
+
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/smtp"
-	"net/mail"
-	"strings"
 )
 
 func ResolveAccount(cfg config.Config, selector string) (config.AccountConfig, error) {
@@ -84,7 +85,7 @@ func Prepare(account config.AccountConfig, draft db.Draft, signature bool) (smtp
 	msg.InReplyTo = draft.InReplyTo
 	msg.References = draft.References
 	if signature {
-		sigHTML, err := signatureHTMLFor(account)
+		sigHTML, images, err := signatureHTMLFor(account, true)
 		if err != nil {
 			return msg, err
 		}
@@ -95,6 +96,7 @@ func Prepare(account config.AccountConfig, draft db.Draft, signature bool) (smtp
 			}
 		}
 		msg.HTMLBody += sigHTML
+		msg.InlineImages = images
 	}
 	for _, a := range draft.Attachments {
 		if strings.ContainsAny(a.Filename, "\r\n") {

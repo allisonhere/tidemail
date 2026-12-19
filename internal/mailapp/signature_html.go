@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/allisonhere/tidemail/internal/config"
+	"github.com/allisonhere/tidemail/internal/smtp"
 	"golang.org/x/net/html"
 )
 
@@ -199,9 +200,18 @@ func signatureBody(src string) (string, error) {
 // when none is configured. It is read at send time so edits apply at once, and
 // a file that has gone missing or no longer passes the checks is an error,
 // never a silently unsigned message.
-func signatureHTMLFor(account config.AccountConfig) (string, error) {
-	if strings.TrimSpace(account.SignatureHTMLFile) == "" {
-		return "", nil
+func signatureHTMLFor(account config.AccountConfig, includeImages bool) (string, []smtp.InlineImage, error) {
+	path := ExpandHome(strings.TrimSpace(account.SignatureHTMLFile))
+	if path == "" {
+		return "", nil, nil
 	}
-	return readSignatureHTML(account.SignatureHTMLFile)
+	src, err := readSignatureHTML(path)
+	if err != nil || !account.EmbedSignatureImages || !includeImages {
+		return src, nil, err
+	}
+	src, images, err := embedSignatureImages(src, filepath.Dir(path))
+	if err != nil {
+		return "", nil, &SignatureHTMLError{Path: path, Reason: err.Error()}
+	}
+	return src, images, nil
 }

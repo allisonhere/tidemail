@@ -48,17 +48,25 @@ type Attachment struct {
 	Data []byte
 }
 
+// InlineImage is a MIME resource referenced by the HTML body as cid:ContentID.
+type InlineImage struct {
+	ContentType string
+	ContentID   string // bare ID, generated once during message preparation
+	Data        []byte
+}
+
 type OutgoingMessage struct {
-	From        string
-	To          []string
-	CC          []string
-	BCC         []string
-	Subject     string
-	Body        string
-	HTMLBody    string
-	InReplyTo   string
-	References  string
-	Attachments []Attachment
+	From         string
+	To           []string
+	CC           []string
+	BCC          []string
+	Subject      string
+	Body         string
+	HTMLBody     string
+	InReplyTo    string
+	References   string
+	Attachments  []Attachment
+	InlineImages []InlineImage `json:"inline_images,omitempty"`
 	// Date and MessageID are stamped once, before the message is transmitted,
 	// so that a copy appended to the Sent folder is byte-identical to what was
 	// delivered. Generating them inside buildRaw would differ per call.
@@ -66,8 +74,8 @@ type OutgoingMessage struct {
 	MessageID string
 	// Protected, when set, replaces the content: the message was already
 	// signed or encrypted before it was queued (see Protection). The plain
-	// Body, HTMLBody and Attachments are then empty, so an encrypted message's
-	// text is never stored with the outgoing mail.
+	// Body, HTMLBody, Attachments and InlineImages are then empty, so an
+	// encrypted message's contents are never stored with the outgoing mail.
 	Protected *Protection `json:"protected,omitempty"`
 	// Draft marks a message that is being stored, not sent: the To header may be
 	// empty, and Bcc is written so the draft keeps its Bcc recipients. It is
@@ -555,7 +563,7 @@ func BuildEntity(msg OutgoingMessage) []byte {
 		hdr.WriteString("\r\n")
 		buf.WriteString(hdr.String())
 		addTextPart(mw, msg.Body)
-		addHTMLPart(mw, msg.HTMLBody)
+		addHTMLAlternative(mw, msg)
 		mw.Close()
 		return buf.Bytes()
 	}
@@ -578,7 +586,7 @@ func BuildEntity(msg OutgoingMessage) []byte {
 		altWriter = multipart.NewWriter(altPart)
 		_ = altWriter.SetBoundary(boundary)
 		addTextPart(altWriter, msg.Body)
-		addHTMLPart(altWriter, msg.HTMLBody)
+		addHTMLAlternative(altWriter, msg)
 		altWriter.Close()
 	} else {
 		addTextPart(mw, msg.Body)
@@ -591,19 +599,46 @@ func BuildEntity(msg OutgoingMessage) []byte {
 			"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": att.Name})},
 			"Content-Transfer-Encoding": {"base64"},
 		}
-		w, _ := mw.CreatePart(attHdr)
-		encoded := base64.StdEncoding.EncodeToString(att.Data)
-		for i := 0; i < len(encoded); i += 76 {
-			end := i + 76
-			if end > len(encoded) {
-				end = len(encoded)
-			}
-			_, _ = w.Write([]byte(encoded[i:end] + "\r\n"))
-		}
+		addBinaryPart(mw, attHdr, att.Data)
 	}
 
 	mw.Close()
 	return buf.Bytes()
+}
+
+func addHTMLAlternative(w *multipart.Writer, msg OutgoingMessage) {
+	if len(msg.InlineImages) == 0 {
+		addHTMLPart(w, msg.HTMLBody)
+		return
+	}
+	boundary := fmt.Sprintf("tm-%x", sha256.Sum256([]byte(msg.MessageID+"related")))
+	part, _ := w.CreatePart(textproto.MIMEHeader{
+		"Content-Type": {mime.FormatMediaType("multipart/related", map[string]string{
+			"boundary": boundary,
+			"type":     "text/html",
+		})},
+	})
+	related := multipart.NewWriter(part)
+	_ = related.SetBoundary(boundary)
+	// RFC 2387: with no start parameter, the first part is the root.
+	addHTMLPart(related, msg.HTMLBody)
+	for _, img := range msg.InlineImages {
+		addBinaryPart(related, textproto.MIMEHeader{
+			"Content-Type":              {mime.FormatMediaType(img.ContentType, nil)},
+			"Content-ID":                {"<" + img.ContentID + ">"},
+			"Content-Disposition":       {"inline"},
+			"Content-Transfer-Encoding": {"base64"},
+		}, img.Data)
+	}
+	related.Close()
+}
+
+func addBinaryPart(mw *multipart.Writer, hdr textproto.MIMEHeader, data []byte) {
+	w, _ := mw.CreatePart(hdr)
+	encoded := base64.StdEncoding.EncodeToString(data)
+	for i := 0; i < len(encoded); i += 76 {
+		_, _ = w.Write([]byte(encoded[i:min(i+76, len(encoded))] + "\r\n"))
+	}
 }
 
 func addTextPart(mw *multipart.Writer, body string) {
