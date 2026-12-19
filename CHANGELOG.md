@@ -21,6 +21,13 @@ All notable changes to TideMail are documented in this file.
   not saved there, and it loads the spell check dictionary after the first
   screen is drawn, not before.
 
+### Fixed
+
+- Sync no longer fails with "uid search: … Bad token (expecting date
+  specification)" on mail servers that reject date searches, such as
+  Seznam's. TideMail now looks for new mail by message number on those
+  servers.
+
 ## v1.13.0
 
 ### Changed

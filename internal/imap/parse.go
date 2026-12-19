@@ -70,7 +70,6 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 		// Incremental sync: use UID SEARCH SINCE to ask the server for
 		// only messages received since the last sync. This avoids fetching
 		// and discarding the full body of every previously-seen message.
-		criteria := &imap.SearchCriteria{Since: since}
 		// A move/APPEND can preserve an old INTERNALDATE while assigning a new
 		// destination UID. Fill unknown UIDs above the cached history floor as
 		// well, so subsequent pages also recover old-dated moves.
@@ -80,12 +79,27 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 				oldest = uid
 			}
 		}
-		if oldest != 0 {
-			criteria = &imap.SearchCriteria{Or: [][2]imap.SearchCriteria{{
-				{Since: since}, {UID: []imap.UIDSet{{{Start: imap.UID(oldest), Stop: 0}}}},
-			}}}
+		// Without SINCE, every UID from the cached floor up (or the whole
+		// mailbox when nothing is cached) is a candidate; known UIDs are
+		// dropped and the page limit keeps the newest.
+		floor := imap.UID(max(oldest, 1))
+		uidOnly := &imap.SearchCriteria{UID: []imap.UIDSet{{{Start: floor, Stop: 0}}}}
+		criteria := uidOnly
+		if !c.sinceRejected {
+			criteria = &imap.SearchCriteria{Since: since}
+			if oldest != 0 {
+				criteria = &imap.SearchCriteria{Or: [][2]imap.SearchCriteria{{{Since: since}, *uidOnly}}}
+			}
 		}
 		searchData, err := c.conn.UIDSearch(criteria, nil).Wait()
+		var rejected *imap.Error
+		if err != nil && criteria != uidOnly && errors.As(err, &rejected) {
+			// Some servers (Seznam's, for one) reject the quoted date go-imap
+			// sends with SINCE, though RFC 3501 allows it. Search by UID alone
+			// for the rest of this connection.
+			c.sinceRejected = true
+			searchData, err = c.conn.UIDSearch(uidOnly, nil).Wait()
+		}
 		if err != nil {
 			return nil, false, fmt.Errorf("uid search: %w", err)
 		}

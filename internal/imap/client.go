@@ -33,6 +33,9 @@ type Client struct {
 	conn                *imapclient.Client
 	selectedUIDValidity uint32
 	netConn             net.Conn
+	// sinceRejected records that the server refused a UID SEARCH with SINCE,
+	// so incremental sync searches by UID alone on this connection.
+	sinceRejected bool
 	// onUpdate, when set, is invoked from the client's read goroutine whenever
 	// the server sends unilateral mailbox data for the selected mailbox. Used
 	// by Watcher for IMAP IDLE push notifications.

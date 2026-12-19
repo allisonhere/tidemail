@@ -1,8 +1,13 @@
 package imap
 
 import (
+	"bufio"
 	"context"
+	"fmt"
+	"net"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,5 +152,110 @@ func TestIncrementalPagesIncludeOldDatedMoves(t *testing.T) {
 	}
 	if len(known) != 7 {
 		t.Fatal("old-dated moves skipped", known)
+	}
+}
+
+// sinceRejectingProxy forwards IMAP traffic to port but answers any command
+// using SINCE with NO, as Seznam's server does for go-imap's quoted dates.
+func sinceRejectingProxy(t *testing.T, port int) (int, *atomic.Int32) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	var rejected atomic.Int32
+	go func() {
+		for {
+			client, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			server, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+			if err != nil {
+				client.Close()
+				return
+			}
+			var mu sync.Mutex
+			go func() {
+				buf := make([]byte, 4096)
+				for {
+					n, err := server.Read(buf)
+					if n > 0 {
+						mu.Lock()
+						_, _ = client.Write(buf[:n])
+						mu.Unlock()
+					}
+					if err != nil {
+						client.Close()
+						return
+					}
+				}
+			}()
+			go func() {
+				defer server.Close()
+				r := bufio.NewReader(client)
+				for {
+					line, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					if strings.Contains(line, " SINCE ") {
+						rejected.Add(1)
+						tag := strings.Fields(line)[0]
+						mu.Lock()
+						_, _ = client.Write([]byte(tag + " NO SEARCH: mtd: internal error: Bad token (expecting date specification)\r\n"))
+						mu.Unlock()
+						continue
+					}
+					if _, err := server.Write([]byte(line)); err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, &rejected
+}
+
+func TestIncrementalSyncFallsBackWhenServerRejectsSince(t *testing.T) {
+	port, cleanup := startTestServer(t)
+	defer cleanup()
+	for range 5 {
+		appendTestMessage(t, port, "INBOX", false)
+	}
+	proxyPort, rejected := sinceRejectingProxy(t, port)
+	c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: proxyPort, User: "testuser", Password: "testpass"})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	since := time.Now().Add(-24 * time.Hour)
+	// No cache yet: the fallback searches the whole mailbox, newest first.
+	msgs, more, err := c.FetchSincePage(ctx, "INBOX", since, 3, nil)
+	if err != nil || !more || len(msgs) != 3 {
+		t.Fatalf("first page: %d messages, more=%v, err=%v", len(msgs), more, err)
+	}
+	known := map[uint32]bool{}
+	for _, m := range msgs {
+		known[m.UID] = true
+	}
+	// New mail arrives above the cached UIDs and is found by UID alone.
+	appendTestMessage(t, port, "INBOX", false)
+	appendTestMessage(t, port, "INBOX", false)
+	msgs, more, err = c.FetchSincePage(ctx, "INBOX", since, 3, known)
+	if err != nil || more || len(msgs) != 2 {
+		t.Fatalf("second page: %d messages, more=%v, err=%v", len(msgs), more, err)
+	}
+	for _, m := range msgs {
+		if known[m.UID] {
+			t.Fatalf("UID %d fetched twice", m.UID)
+		}
+	}
+	if got := rejected.Load(); got != 1 {
+		t.Fatalf("server saw %d SINCE searches, want 1 before falling back", got)
 	}
 }
