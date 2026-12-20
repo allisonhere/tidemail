@@ -254,7 +254,7 @@ Current release: **v1.13.0**. Changes on `main` since then are listed under
   Delete (with the normal undo window), and Read actions. Mark Read and Delete
   cover every message in a batch; dismissing ignores it. Read or clicking the notification
   opens the first unread message in the reader, following Mark read on open; Hyprland
-  and KDE Plasma also raise the identified terminal window across workspaces. Open dialogs
+  and KDE Plasma 6 also raise the identified terminal window across workspaces. Open dialogs
   and composers defer navigation until closed. The notification closes once
   all of its mail has been read, deleted, archived, or moved, in TideMail or
   elsewhere; until then its actions cover only the messages still unread.

@@ -2339,7 +2339,7 @@ selection while it's enabled.
 
   The Read button or clicking the notification body opens the first unread notified message in the reader,
   clears search and unread-only filters, and follows **Mark read on open**. On
-  Hyprland and KDE Plasma, TideMail also brings its terminal window forward,
+  Hyprland and KDE Plasma 6, TideMail also brings its terminal window forward,
   including from another workspace. Window activation requires a local terminal
   window that TideMail can identify at startup; other desktops still load the
   message but may require you to switch to TideMail yourself. If a composer or

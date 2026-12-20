@@ -2,9 +2,14 @@ package ui
 
 import (
 	"context"
+	"errors"
+	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/godbus/dbus/v5"
 )
 
 func TestChooseNotificationWindow(t *testing.T) {
@@ -54,52 +59,488 @@ func TestFocusNotificationWindowDispatchers(t *testing.T) {
 
 func TestRunningOnKDE(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
-	if !runningOnKDE() {
-		t.Fatal("XDG_CURRENT_DESKTOP=KDE not recognized")
+	t.Setenv("KDE_FULL_SESSION", "")
+	t.Setenv("KDE_SESSION_VERSION", "6")
+	if !runningOnKDE() || !runningOnKDEPlasma6() {
+		t.Fatal("KDE Plasma 6 environment not recognized")
 	}
+	t.Setenv("KDE_SESSION_VERSION", "5")
+	if !runningOnKDE() || runningOnKDEPlasma6() {
+		t.Fatal("KDE Plasma 5 must not be treated as Plasma 6")
+	}
+
 	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
 	t.Setenv("KDE_FULL_SESSION", "")
 	t.Setenv("KDE_SESSION_VERSION", "")
-	if runningOnKDE() {
+	if runningOnKDE() || runningOnKDEPlasma6() {
 		t.Fatal("GNOME environment recognized as KDE")
 	}
 }
 
-func TestKWinFocusScript(t *testing.T) {
-	script := kwinFocusScript([]int{12607, 12205, 1})
-	for _, want := range []string{
-		"const pids = [12607, 12205, 1];",
-		"workspace.windowList()",
-		"target.minimized = false;",
-		"workspace.activeWindow = target;",
-	} {
-		if !strings.Contains(script, want) {
-			t.Fatalf("script missing %q:\n%s", want, script)
+func TestProcessAncestors(t *testing.T) {
+	got := processAncestors()
+	if len(got) == 0 || got[0] != os.Getpid() {
+		t.Fatalf("ancestors = %v, want current pid %d first", got, os.Getpid())
+	}
+	if len(got) > 64 {
+		t.Fatalf("ancestors length = %d, want <= 64", len(got))
+	}
+	for _, pid := range got {
+		if pid <= 0 {
+			t.Fatalf("invalid ancestor pid in %v", got)
 		}
 	}
 }
 
-func TestFocusKDEWindowRunsScript(t *testing.T) {
-	var gotScript, gotPlugin string
-	err := focusKDEWindow(context.Background(), []int{30, 20}, func(_ context.Context, script, plugin string) error {
-		gotScript, gotPlugin = script, plugin
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gotScript != kwinFocusScript([]int{30, 20}) {
-		t.Fatalf("script = %q", gotScript)
-	}
-	if !strings.HasPrefix(gotPlugin, "tidemail-focus-") {
-		t.Fatalf("plugin name = %q", gotPlugin)
+func TestChooseKDEWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		candidates []kdeWindowCandidate
+		ancestors  []int
+		want       string
+		wantErr    string
+	}{
+		{
+			name:       "single window",
+			candidates: []kdeWindowCandidate{{UUID: "{w1}", PID: 20, Caption: "Terminal"}},
+			ancestors:  []int{30, 20, 10},
+			want:       "{w1}",
+		},
+		{
+			name: "nearest ancestor wins",
+			candidates: []kdeWindowCandidate{
+				{UUID: "{w1}", PID: 10, Caption: "Outer"},
+				{UUID: "{w2}", PID: 20, Caption: "Terminal"},
+			},
+			ancestors: []int{30, 20, 10},
+			want:      "{w2}",
+		},
+		{
+			name: "multiple windows picks unique TideMail title",
+			candidates: []kdeWindowCandidate{
+				{UUID: "{w1}", PID: 20, Caption: "bash"},
+				{UUID: "{w2}", PID: 20, Caption: "TideMail"},
+			},
+			ancestors: []int{30, 20},
+			want:      "{w2}",
+		},
+		{
+			name: "multiple windows without TideMail title rejected",
+			candidates: []kdeWindowCandidate{
+				{UUID: "{w1}", PID: 20, Caption: "bash", Active: true},
+				{UUID: "{w2}", PID: 20, Caption: "btop"},
+			},
+			ancestors: []int{30, 20},
+			wantErr:   "multiple windows",
+		},
+		{
+			name: "multiple TideMail titles still ambiguous",
+			candidates: []kdeWindowCandidate{
+				{UUID: "{w1}", PID: 20, Caption: "TideMail"},
+				{UUID: "{w2}", PID: 20, Caption: "tidemail"},
+			},
+			ancestors: []int{30, 20},
+			wantErr:   "multiple windows",
+		},
+		{
+			name:       "blank uuid ignored",
+			candidates: []kdeWindowCandidate{{UUID: " ", PID: 20}},
+			ancestors:  []int{20},
+			wantErr:    "no TideMail",
+		},
+		{
+			name:       "no matching window",
+			candidates: []kdeWindowCandidate{{UUID: "{w1}", PID: 99}},
+			ancestors:  []int{30, 20},
+			wantErr:    "no TideMail",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := chooseKDEWindow(tc.candidates, tc.ancestors)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("chooseKDEWindow() = (%q, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("chooseKDEWindow() = (%q, %v), want (%q, nil)", got, err, tc.want)
+			}
+		})
 	}
 }
 
-func TestRaiseNotificationWindowUnsupported(t *testing.T) {
-	msg := raiseNotificationWindowCmd(notificationWindowTarget{})()
-	focus, ok := msg.(notificationFocusMsg)
-	if !ok || focus.err == nil {
-		t.Fatalf("raiseNotificationWindowCmd(empty) = %#v, want focus error", msg)
+func TestKWinProbeScript(t *testing.T) {
+	got := kwinProbeScript([]int{12607, 12205}, ":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus")
+	want := `const pids = [12607, 12205];
+const candidates = workspace.windowList()
+    .filter(w => pids.indexOf(w.pid) >= 0)
+    .map(w => ({
+        uuid: String(w.internalId),
+        pid: w.pid,
+        caption: String(w.caption || ""),
+        active: Boolean(w.active)
+    }));
+callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Candidates", JSON.stringify(candidates));
+`
+	if got != want {
+		t.Fatalf("probe script mismatch:\ngot:\n%s\nwant:\n%s", got, want)
 	}
+}
+
+func TestKWinFocusScript(t *testing.T) {
+	got := kwinFocusScript("{107a3628-4de7-4bc8-9e2e-c285e6958f9c}", ":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus")
+	want := `const targetID = "{107a3628-4de7-4bc8-9e2e-c285e6958f9c}";
+const target = workspace.windowList()
+    .find(w => String(w.internalId) === targetID);
+let focused = false;
+if (target) {
+    target.minimized = false;
+    workspace.activeWindow = target;
+    focused = true;
+}
+callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Result", focused);
+`
+	if got != want {
+		t.Fatalf("focus script mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+type fakeKWinTransport struct {
+	exportErr     error
+	onRun         func(ctx context.Context, script, plugin string, listener any) error
+	listener      any
+	lastScript    string
+	lastPlugin    string
+	cleanupCalled bool
+}
+
+func (f *fakeKWinTransport) Export(v any, path dbus.ObjectPath, iface string) (string, func(), error) {
+	if f.exportErr != nil {
+		return "", nil, f.exportErr
+	}
+	f.listener = v
+	return ":1.42", func() { f.cleanupCalled = true }, nil
+}
+
+func (f *fakeKWinTransport) RunScript(ctx context.Context, script, plugin string) error {
+	f.lastScript = script
+	f.lastPlugin = plugin
+	if f.onRun != nil {
+		return f.onRun(ctx, script, plugin, f.listener)
+	}
+	return nil
+}
+
+func TestCaptureKDEWindow(t *testing.T) {
+	t.Run("pins selected window", func(t *testing.T) {
+		fake := &fakeKWinTransport{}
+		fake.onRun = func(_ context.Context, script, plugin string, listener any) error {
+			if !strings.HasPrefix(plugin, "tidemail-probe-") {
+				t.Fatalf("plugin = %q", plugin)
+			}
+			if !strings.Contains(script, "const pids = [") {
+				t.Fatalf("script missing pids:\n%s", script)
+			}
+			probe := listener.(*kdeProbeListener)
+			if derr := probe.Candidates(`[{"uuid":"{w1}","pid":12205,"caption":"TideMail","active":false}]`); derr != nil {
+				return derr
+			}
+			return nil
+		}
+		got, err := captureKDEWindow(context.Background(), []int{12607, 12205}, fake)
+		if err != nil || got != "{w1}" {
+			t.Fatalf("captureKDEWindow() = (%q, %v), want ({w1}, nil)", got, err)
+		}
+		if !fake.cleanupCalled {
+			t.Fatal("D-Bus export cleanup was not called")
+		}
+	})
+
+	t.Run("no ancestors", func(t *testing.T) {
+		if _, err := captureKDEWindow(context.Background(), nil, &fakeKWinTransport{}); err == nil {
+			t.Fatal("captureKDEWindow(nil) succeeded")
+		}
+	})
+
+	t.Run("export error", func(t *testing.T) {
+		fake := &fakeKWinTransport{exportErr: errors.New("bus down")}
+		if _, err := captureKDEWindow(context.Background(), []int{1}, fake); err == nil || !strings.Contains(err.Error(), "bus down") {
+			t.Fatalf("err = %v, want export error", err)
+		}
+	})
+
+	t.Run("run error", func(t *testing.T) {
+		fake := &fakeKWinTransport{onRun: func(context.Context, string, string, any) error {
+			return errors.New("kwin failed")
+		}}
+		if _, err := captureKDEWindow(context.Background(), []int{1}, fake); err == nil || !strings.Contains(err.Error(), "kwin failed") {
+			t.Fatalf("err = %v, want run error", err)
+		}
+	})
+
+	t.Run("invalid candidates JSON", func(t *testing.T) {
+		fake := &fakeKWinTransport{}
+		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+			_ = listener.(*kdeProbeListener).Candidates("not-json")
+			return nil
+		}
+		if _, err := captureKDEWindow(context.Background(), []int{1}, fake); err == nil {
+			t.Fatal("captureKDEWindow() accepted invalid candidates JSON")
+		}
+	})
+
+	t.Run("ambiguous windows", func(t *testing.T) {
+		fake := &fakeKWinTransport{}
+		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+			probe := listener.(*kdeProbeListener)
+			if derr := probe.Candidates(`[{"uuid":"{a}","pid":20,"caption":"bash"},{"uuid":"{b}","pid":20,"caption":"htop"}]`); derr != nil {
+				return derr
+			}
+			return nil
+		}
+		if _, err := captureKDEWindow(context.Background(), []int{20}, fake); err == nil || !strings.Contains(err.Error(), "multiple windows") {
+			t.Fatalf("err = %v, want ambiguity error", err)
+		}
+	})
+
+	t.Run("callback timeout", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		fake := &fakeKWinTransport{onRun: func(context.Context, string, string, any) error {
+			cancel()
+			return nil
+		}}
+		if _, err := captureKDEWindow(ctx, []int{1}, fake); err == nil || !strings.Contains(err.Error(), "context canceled") {
+			t.Fatalf("err = %v, want context canceled", err)
+		}
+	})
+}
+
+func TestFocusKDEWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		windowID  string
+		exportErr error
+		runErr    error
+		result    *bool
+		cancel    bool
+		wantErr   string
+		wantClean bool
+		expectRun bool
+	}{
+		{name: "focused", windowID: "{w1}", result: boolPtr(true), wantClean: true, expectRun: true},
+		{name: "window gone", windowID: "{w1}", result: boolPtr(false), wantErr: "no longer available", wantClean: true, expectRun: true},
+		{name: "no window identified", wantErr: "not identified"},
+		{name: "export error", windowID: "{w1}", exportErr: errors.New("bus down"), wantErr: "bus down"},
+		{name: "run error", windowID: "{w1}", runErr: errors.New("kwin failed"), wantErr: "kwin failed", wantClean: true, expectRun: true},
+		{name: "callback timeout", windowID: "{w1}", cancel: true, wantErr: "context canceled", wantClean: true, expectRun: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fake := &fakeKWinTransport{exportErr: tc.exportErr}
+			ran := false
+			fake.onRun = func(_ context.Context, script, plugin string, listener any) error {
+				ran = true
+				if !strings.HasPrefix(plugin, "tidemail-focus-") {
+					t.Fatalf("plugin = %q", plugin)
+				}
+				if !strings.Contains(script, "targetID") {
+					t.Fatalf("script missing targetID:\n%s", script)
+				}
+				if tc.cancel {
+					cancel()
+					return nil
+				}
+				if tc.runErr != nil {
+					return tc.runErr
+				}
+				if tc.result != nil {
+					_ = listener.(*kdeFocusListener).Result(*tc.result)
+				}
+				return nil
+			}
+			err := focusKDEWindow(ctx, tc.windowID, fake)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("focusKDEWindow() error = %v, want %q", err, tc.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("focusKDEWindow() error = %v", err)
+			}
+			if fake.cleanupCalled != tc.wantClean {
+				t.Fatalf("cleanupCalled = %t, want %t", fake.cleanupCalled, tc.wantClean)
+			}
+			if ran != tc.expectRun {
+				t.Fatalf("RunScript called = %t, want %t", ran, tc.expectRun)
+			}
+		})
+	}
+}
+
+func boolPtr(b bool) *bool { return &b }
+
+func withFakeKWinBackend(t *testing.T, fake kwinTransport) {
+	t.Helper()
+	old := kwinBackend
+	kwinBackend = fake
+	t.Cleanup(func() { kwinBackend = old })
+}
+
+func TestRaiseNotificationWindowKDE(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		fake := &fakeKWinTransport{}
+		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+			_ = listener.(*kdeFocusListener).Result(true)
+			return nil
+		}
+		withFakeKWinBackend(t, fake)
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, windowID: "{w1}"})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err != nil {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want success", msg)
+		}
+	})
+
+	t.Run("window gone", func(t *testing.T) {
+		fake := &fakeKWinTransport{}
+		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+			_ = listener.(*kdeFocusListener).Result(false)
+			return nil
+		}
+		withFakeKWinBackend(t, fake)
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, windowID: "{w1}"})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err == nil {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want error", msg)
+		}
+	})
+
+	t.Run("plasma 5", func(t *testing.T) {
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDEUnsupported})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err == nil || !strings.Contains(focus.err.Error(), "KDE Plasma 6") {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want Plasma 6 error", msg)
+		}
+	})
+
+	t.Run("unsupported desktop", func(t *testing.T) {
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowUnsupported})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err == nil || !strings.Contains(focus.err.Error(), "not available") {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want unsupported error", msg)
+		}
+	})
+}
+
+func TestNotificationWindowKDE(t *testing.T) {
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
+	t.Setenv("KDE_FULL_SESSION", "true")
+	t.Setenv("KDE_SESSION_VERSION", "6")
+
+	fake := &fakeKWinTransport{}
+	fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+		data := `[{"uuid":"{pinned}","pid":` + strconv.Itoa(os.Getpid()) + `,"caption":"TideMail","active":false}]`
+		if derr := listener.(*kdeProbeListener).Candidates(data); derr != nil {
+			return derr
+		}
+		return nil
+	}
+	withFakeKWinBackend(t, fake)
+	target, err := notificationWindow()
+	if err != nil || target.kind != notificationWindowKDE || target.windowID != "{pinned}" {
+		t.Fatalf("notificationWindow() = (%#v, %v), want pinned KDE window", target, err)
+	}
+
+	t.Setenv("KDE_SESSION_VERSION", "5")
+	target, err = notificationWindow()
+	if err != nil || target.kind != notificationWindowKDEUnsupported {
+		t.Fatalf("Plasma 5 notificationWindow() = (%#v, %v), want unsupported KDE", target, err)
+	}
+
+	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
+	t.Setenv("KDE_FULL_SESSION", "")
+	t.Setenv("KDE_SESSION_VERSION", "")
+	target, err = notificationWindow()
+	if err != nil || target.kind != notificationWindowUnsupported {
+		t.Fatalf("GNOME notificationWindow() = (%#v, %v), want unsupported", target, err)
+	}
+}
+
+type fakeKWinScriptClient struct {
+	order     []string
+	script    string
+	path      string
+	plugin    string
+	id        int32
+	loadErr   error
+	runErr    error
+	unloadErr error
+}
+
+func (f *fakeKWinScriptClient) LoadScript(_ context.Context, path, plugin string) (int32, error) {
+	f.order = append(f.order, "load")
+	f.path = path
+	f.plugin = plugin
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	f.script = string(data)
+	if f.loadErr != nil {
+		return 0, f.loadErr
+	}
+	return f.id, nil
+}
+
+func (f *fakeKWinScriptClient) RunScript(_ context.Context, _ int32) error {
+	f.order = append(f.order, "run")
+	return f.runErr
+}
+
+func (f *fakeKWinScriptClient) UnloadScript(_ context.Context, plugin string) error {
+	f.order = append(f.order, "unload")
+	if plugin != f.plugin {
+		f.order = append(f.order, "wrong-plugin")
+	}
+	return f.unloadErr
+}
+
+func TestRunKWinScriptWith(t *testing.T) {
+	t.Run("loads runs and unloads", func(t *testing.T) {
+		client := &fakeKWinScriptClient{id: 7}
+		if err := runKWinScriptWith(context.Background(), "script body", "plugin-a", client); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(client.order, []string{"load", "run", "unload"}) {
+			t.Fatalf("order = %v", client.order)
+		}
+		if client.script != "script body" || client.plugin != "plugin-a" {
+			t.Fatalf("script=%q plugin=%q", client.script, client.plugin)
+		}
+		if _, err := os.Stat(client.path); !os.IsNotExist(err) {
+			t.Fatalf("temporary script %q still exists: %v", client.path, err)
+		}
+	})
+
+	t.Run("load error skips run and unload", func(t *testing.T) {
+		client := &fakeKWinScriptClient{loadErr: errors.New("load failed")}
+		if err := runKWinScriptWith(context.Background(), "script", "plugin", client); err == nil {
+			t.Fatal("runKWinScriptWith succeeded despite load error")
+		}
+		if !reflect.DeepEqual(client.order, []string{"load"}) {
+			t.Fatalf("order = %v, want [load]", client.order)
+		}
+	})
+
+	t.Run("run error still unloads", func(t *testing.T) {
+		client := &fakeKWinScriptClient{id: 3, runErr: errors.New("run failed")}
+		if err := runKWinScriptWith(context.Background(), "script", "plugin", client); err == nil {
+			t.Fatal("runKWinScriptWith succeeded despite run error")
+		}
+		if !reflect.DeepEqual(client.order, []string{"load", "run", "unload"}) {
+			t.Fatalf("order = %v, want [load run unload]", client.order)
+		}
+	})
 }

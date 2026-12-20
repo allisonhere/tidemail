@@ -9,11 +9,14 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/godbus/dbus/v5"
 )
+
+const kdeFocusInterface = "org.tidemail.Focus"
 
 type notificationFocusMsg struct{ err error }
 
@@ -23,34 +26,61 @@ type notificationClient struct {
 	FocusHistoryID int    `json:"focusHistoryID"`
 }
 
+type kdeWindowCandidate struct {
+	UUID    string `json:"uuid"`
+	PID     int    `json:"pid"`
+	Caption string `json:"caption"`
+	Active  bool   `json:"active"`
+}
+
 type notificationWindowKind int
 
 const (
 	notificationWindowUnsupported notificationWindowKind = iota
 	notificationWindowHyprland
 	notificationWindowKDE
+	notificationWindowKDEUnsupported
 )
 
 type notificationWindowTarget struct {
-	kind      notificationWindowKind
-	address   string
-	ancestors []int
+	kind     notificationWindowKind
+	address  string
+	windowID string
 }
+
+// kwinTransport is the D-Bus/KWin seam used by KDE window discovery and focus.
+type kwinTransport interface {
+	Export(v any, path dbus.ObjectPath, iface string) (dest string, cleanup func(), err error)
+	RunScript(ctx context.Context, script, plugin string) error
+}
+
+type dbusKWinTransport struct{}
+
+var kwinBackend kwinTransport = dbusKWinTransport{}
 
 // Pin the terminal window when the notifier starts, rather than focusing an
 // arbitrary window with the same title when the notification is clicked.
-func notificationWindow() notificationWindowTarget {
+func notificationWindow() (notificationWindowTarget, error) {
 	ancestors := processAncestors()
 	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
 		return notificationWindowTarget{
 			kind:    notificationWindowHyprland,
 			address: hyprlandNotificationWindow(ancestors),
-		}
+		}, nil
 	}
 	if runningOnKDE() {
-		return notificationWindowTarget{kind: notificationWindowKDE, ancestors: ancestors}
+		if !runningOnKDEPlasma6() {
+			return notificationWindowTarget{kind: notificationWindowKDEUnsupported}, nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		id, err := captureKDEWindow(ctx, ancestors, kwinBackend)
+		if err != nil {
+			return notificationWindowTarget{kind: notificationWindowKDE}, err
+		}
+		return notificationWindowTarget{kind: notificationWindowKDE, windowID: id}, nil
 	}
-	return notificationWindowTarget{kind: notificationWindowUnsupported}
+	return notificationWindowTarget{kind: notificationWindowUnsupported}, nil
 }
 
 func runningOnKDE() bool {
@@ -61,6 +91,10 @@ func runningOnKDE() bool {
 		return true
 	}
 	return os.Getenv("KDE_SESSION_VERSION") != ""
+}
+
+func runningOnKDEPlasma6() bool {
+	return runningOnKDE() && os.Getenv("KDE_SESSION_VERSION") == "6"
 }
 
 func processAncestors() []int {
@@ -147,10 +181,9 @@ func raiseNotificationWindowCmd(target notificationWindowTarget) tea.Cmd {
 			})
 			return notificationFocusMsg{err: err}
 		case notificationWindowKDE:
-			if len(target.ancestors) == 0 {
-				return notificationFocusMsg{err: errors.New("window activation could not identify the terminal process")}
-			}
-			return notificationFocusMsg{err: focusKDEWindow(ctx, target.ancestors, runKWinScript)}
+			return notificationFocusMsg{err: focusKDEWindow(ctx, target.windowID, kwinBackend)}
+		case notificationWindowKDEUnsupported:
+			return notificationFocusMsg{err: errors.New("window activation requires KDE Plasma 6")}
 		default:
 			return notificationFocusMsg{err: errors.New("window activation is not available on this desktop")}
 		}
@@ -181,17 +214,150 @@ func focusNotificationWindow(ctx context.Context, address string, run func(conte
 	return lastErr
 }
 
-// focusKDEWindow runs a one-shot KWin script that restores and focuses the
-// window owned by the nearest ancestor process (the terminal hosting TideMail).
-func focusKDEWindow(ctx context.Context, ancestors []int, run func(context.Context, string, string) error) error {
-	if len(ancestors) == 0 {
-		return errors.New("kwin: no terminal process ancestry")
+func chooseKDEWindow(candidates []kdeWindowCandidate, ancestors []int) (string, error) {
+	for _, pid := range ancestors {
+		var matches []kdeWindowCandidate
+		for _, candidate := range candidates {
+			if candidate.PID == pid && strings.TrimSpace(candidate.UUID) != "" {
+				matches = append(matches, candidate)
+			}
+		}
+		if len(matches) == 0 {
+			continue
+		}
+		if len(matches) == 1 {
+			return matches[0].UUID, nil
+		}
+		// A terminal server can own several windows. Only accept an unambiguous
+		// TideMail title; never guess which background terminal hosts TideMail.
+		var titled []kdeWindowCandidate
+		for _, match := range matches {
+			if strings.Contains(strings.ToLower(match.Caption), "tidemail") {
+				titled = append(titled, match)
+			}
+		}
+		if len(titled) == 1 {
+			return titled[0].UUID, nil
+		}
+		return "", fmt.Errorf("kwin: multiple windows for terminal process %d", pid)
 	}
-	plugin := fmt.Sprintf("tidemail-focus-%d", time.Now().UnixNano())
-	return run(ctx, kwinFocusScript(ancestors), plugin)
+	return "", errors.New("kwin: no TideMail terminal window found")
 }
 
-func kwinFocusScript(ancestors []int) string {
+type kdeProbeListener struct {
+	mu         sync.Mutex
+	candidates []kdeWindowCandidate
+	err        error
+	done       chan struct{}
+	once       sync.Once
+}
+
+func newKDEProbeListener() *kdeProbeListener {
+	return &kdeProbeListener{done: make(chan struct{})}
+}
+
+func (l *kdeProbeListener) Candidates(data string) *dbus.Error {
+	var candidates []kdeWindowCandidate
+	err := json.Unmarshal([]byte(data), &candidates)
+	l.mu.Lock()
+	if err != nil {
+		l.err = err
+	} else {
+		l.candidates = candidates
+	}
+	l.mu.Unlock()
+	l.once.Do(func() { close(l.done) })
+	if err != nil {
+		return dbus.MakeFailedError(err)
+	}
+	return nil
+}
+
+func (l *kdeProbeListener) snapshot() ([]kdeWindowCandidate, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.candidates, l.err
+}
+
+type kdeFocusListener struct {
+	result chan bool
+	once   sync.Once
+}
+
+func newKDEFocusListener() *kdeFocusListener {
+	return &kdeFocusListener{result: make(chan bool, 1)}
+}
+
+func (l *kdeFocusListener) Result(ok bool) *dbus.Error {
+	l.once.Do(func() { l.result <- ok })
+	return nil
+}
+
+func exportKDEListener(t kwinTransport, v any) (string, dbus.ObjectPath, func(), error) {
+	path := dbus.ObjectPath(fmt.Sprintf("/org/tidemail/Focus/f%d_%d", os.Getpid(), time.Now().UnixNano()))
+	dest, cleanup, err := t.Export(v, path, kdeFocusInterface)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return dest, path, cleanup, nil
+}
+
+func captureKDEWindow(ctx context.Context, ancestors []int, t kwinTransport) (string, error) {
+	if len(ancestors) == 0 {
+		return "", errors.New("kwin: no terminal process ancestry")
+	}
+	listener := newKDEProbeListener()
+	dest, path, cleanup, err := exportKDEListener(t, listener)
+	if err != nil {
+		return "", fmt.Errorf("kwin probe export: %w", err)
+	}
+	if cleanup != nil {
+		defer cleanup()
+	}
+	plugin := fmt.Sprintf("tidemail-probe-%d", time.Now().UnixNano())
+	if err := t.RunScript(ctx, kwinProbeScript(ancestors, dest, path, kdeFocusInterface), plugin); err != nil {
+		return "", err
+	}
+	select {
+	case <-listener.done:
+	case <-ctx.Done():
+		return "", fmt.Errorf("kwin probe: %w", ctx.Err())
+	}
+	candidates, err := listener.snapshot()
+	if err != nil {
+		return "", fmt.Errorf("kwin probe: %w", err)
+	}
+	return chooseKDEWindow(candidates, ancestors)
+}
+
+func focusKDEWindow(ctx context.Context, windowID string, t kwinTransport) error {
+	if strings.TrimSpace(windowID) == "" {
+		return errors.New("kwin: TideMail window was not identified at startup")
+	}
+	listener := newKDEFocusListener()
+	dest, path, cleanup, err := exportKDEListener(t, listener)
+	if err != nil {
+		return fmt.Errorf("kwin focus export: %w", err)
+	}
+	if cleanup != nil {
+		defer cleanup()
+	}
+	plugin := fmt.Sprintf("tidemail-focus-%d", time.Now().UnixNano())
+	if err := t.RunScript(ctx, kwinFocusScript(windowID, dest, path, kdeFocusInterface), plugin); err != nil {
+		return err
+	}
+	select {
+	case ok := <-listener.result:
+		if !ok {
+			return errors.New("kwin: TideMail window is no longer available")
+		}
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("kwin focus result: %w", ctx.Err())
+	}
+}
+
+func kwinPids(ancestors []int) string {
 	var b strings.Builder
 	b.WriteString("const pids = [")
 	for i, pid := range ancestors {
@@ -201,25 +367,113 @@ func kwinFocusScript(ancestors []int) string {
 		fmt.Fprintf(&b, "%d", pid)
 	}
 	b.WriteString("];\n")
-	b.WriteString("const windows = workspace.windowList();\n")
-	b.WriteString("for (const pid of pids) {\n")
-	b.WriteString("    const matches = windows.filter(w => w.pid === pid);\n")
-	b.WriteString("    if (matches.length === 0) continue;\n")
-	b.WriteString("    const target = matches.find(w => w.active) || matches[0];\n")
-	b.WriteString("    target.minimized = false;\n")
-	b.WriteString("    workspace.activeWindow = target;\n")
-	b.WriteString("    break;\n")
-	b.WriteString("}\n")
 	return b.String()
 }
 
-func runKWinScript(ctx context.Context, script, pluginName string) error {
+func kwinProbeScript(ancestors []int, dest string, path dbus.ObjectPath, iface string) string {
+	var b strings.Builder
+	b.WriteString(kwinPids(ancestors))
+	b.WriteString("const candidates = workspace.windowList()\n")
+	b.WriteString("    .filter(w => pids.indexOf(w.pid) >= 0)\n")
+	b.WriteString("    .map(w => ({\n")
+	b.WriteString("        uuid: String(w.internalId),\n")
+	b.WriteString("        pid: w.pid,\n")
+	b.WriteString("        caption: String(w.caption || \"\"),\n")
+	b.WriteString("        active: Boolean(w.active)\n")
+	b.WriteString("    }));\n")
+	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Candidates\", JSON.stringify(candidates));\n", dest, string(path), iface)
+	return b.String()
+}
+
+func kwinFocusScript(windowID, dest string, path dbus.ObjectPath, iface string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "const targetID = %q;\n", windowID)
+	b.WriteString("const target = workspace.windowList()\n")
+	b.WriteString("    .find(w => String(w.internalId) === targetID);\n")
+	b.WriteString("let focused = false;\n")
+	b.WriteString("if (target) {\n")
+	b.WriteString("    target.minimized = false;\n")
+	b.WriteString("    workspace.activeWindow = target;\n")
+	b.WriteString("    focused = true;\n")
+	b.WriteString("}\n")
+	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Result\", focused);\n", dest, string(path), iface)
+	return b.String()
+}
+
+type kwinScriptClient interface {
+	LoadScript(ctx context.Context, path, plugin string) (int32, error)
+	RunScript(ctx context.Context, id int32) error
+	UnloadScript(ctx context.Context, plugin string) error
+}
+
+type dbusKWinClient struct{}
+
+func (dbusKWinClient) LoadScript(ctx context.Context, path, plugin string) (int32, error) {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		return 0, fmt.Errorf("connect session bus: %w", err)
+	}
+	scripting := bus.Object("org.kde.KWin", dbus.ObjectPath("/Scripting"))
+	call := scripting.CallWithContext(ctx, "org.kde.kwin.Scripting.loadScript", 0, path, plugin)
+	if call.Err != nil {
+		return 0, fmt.Errorf("kwin loadScript: %w", call.Err)
+	}
+	var id int32
+	if err := call.Store(&id); err != nil {
+		return 0, fmt.Errorf("kwin loadScript: %w", err)
+	}
+	return id, nil
+}
+
+func (dbusKWinClient) RunScript(ctx context.Context, id int32) error {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		return fmt.Errorf("connect session bus: %w", err)
+	}
+	scriptObj := bus.Object("org.kde.KWin", dbus.ObjectPath(fmt.Sprintf("/Scripting/Script%d", id)))
+	if err := scriptObj.CallWithContext(ctx, "org.kde.kwin.Script.run", 0).Err; err != nil {
+		return fmt.Errorf("kwin run script: %w", err)
+	}
+	return nil
+}
+
+func (dbusKWinClient) UnloadScript(ctx context.Context, plugin string) error {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		return fmt.Errorf("connect session bus: %w", err)
+	}
+	return bus.Object("org.kde.KWin", dbus.ObjectPath("/Scripting")).
+		CallWithContext(ctx, "org.kde.kwin.Scripting.unloadScript", 0, plugin).Err
+}
+
+func (dbusKWinTransport) Export(v any, path dbus.ObjectPath, iface string) (string, func(), error) {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		return "", nil, fmt.Errorf("connect session bus: %w", err)
+	}
+	if err := bus.Export(v, path, iface); err != nil {
+		return "", nil, fmt.Errorf("export kwin callback: %w", err)
+	}
+	names := bus.Names()
+	if len(names) == 0 {
+		_ = bus.Export(nil, path, iface)
+		return "", nil, errors.New("session bus has no unique name")
+	}
+	cleanup := func() { _ = bus.Export(nil, path, iface) }
+	return names[0], cleanup, nil
+}
+
+func (dbusKWinTransport) RunScript(ctx context.Context, script, plugin string) error {
+	return runKWinScriptWith(ctx, script, plugin, dbusKWinClient{})
+}
+
+func runKWinScriptWith(ctx context.Context, script, pluginName string, client kwinScriptClient) error {
 	f, err := os.CreateTemp("", "tidemail-kwin-*.js")
 	if err != nil {
 		return fmt.Errorf("kwin script: %w", err)
 	}
 	path := f.Name()
-	defer os.Remove(path)
+	defer func() { _ = os.Remove(path) }()
 	if _, err := f.WriteString(script); err != nil {
 		_ = f.Close()
 		return fmt.Errorf("kwin script: %w", err)
@@ -227,30 +481,14 @@ func runKWinScript(ctx context.Context, script, pluginName string) error {
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("kwin script: %w", err)
 	}
-
-	bus, err := dbus.SessionBus()
+	id, err := client.LoadScript(ctx, path, pluginName)
 	if err != nil {
-		return fmt.Errorf("connect session bus: %w", err)
-	}
-	scripting := bus.Object("org.kde.KWin", dbus.ObjectPath("/Scripting"))
-	call := scripting.CallWithContext(ctx, "org.kde.kwin.Scripting.loadScript", 0, path, pluginName)
-	if call.Err != nil {
-		return fmt.Errorf("kwin loadScript: %w", call.Err)
-	}
-	var id int32
-	if err := call.Store(&id); err != nil {
-		return fmt.Errorf("kwin loadScript: %w", err)
+		return err
 	}
 	defer func() {
 		unloadCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		_ = bus.Object("org.kde.KWin", dbus.ObjectPath("/Scripting")).
-			CallWithContext(unloadCtx, "org.kde.kwin.Scripting.unloadScript", 0, pluginName).Err
+		_ = client.UnloadScript(unloadCtx, pluginName)
 	}()
-
-	scriptObj := bus.Object("org.kde.KWin", dbus.ObjectPath(fmt.Sprintf("/Scripting/Script%d", id)))
-	if err := scriptObj.CallWithContext(ctx, "org.kde.kwin.Script.run", 0).Err; err != nil {
-		return fmt.Errorf("kwin run script: %w", err)
-	}
-	return nil
+	return client.RunScript(ctx, id)
 }
