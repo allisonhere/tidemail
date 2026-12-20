@@ -295,6 +295,7 @@ type Model struct {
 
 	saveAttachPicker     filePicker
 	saveAttachPickerKind saveAttachPickerKind
+	saveMessage          saveMessageState // what a message save picker writes, see save_message.go
 	movePicker           movePicker
 	gotoFolder           gotoFolder
 	filterManager        filterManager
@@ -1899,6 +1900,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleReportSaved(msg)
 	case reportPrintedMsg:
 		return m.handleReportPrinted(msg)
+
+	case messageSavedMsg:
+		return m.handleMessageSaved(msg)
 
 	case logsSavedMsg:
 		return m.handleLogsSaved(msg)

@@ -309,7 +309,13 @@ In the content pane, `Ctrl+E` shows the full headers and authentication results.
 complete source exactly as the server stores it, fetched fresh and without
 marking the message read; press `c` there to copy all of it to the clipboard.
 It also works from the message list and the command palette ("View message
-source"). `Ctrl+U` opens the mailing list's
+source"). Press `s` there to save the message as an `.eml` file, which other
+mail apps open and which keeps everything, attachments included. Choose a
+folder in the same browser attachments use; the file is named after the date
+and subject (`2026-12-20-your-order.eml`), is readable only by you, and never
+replaces an existing file. **Save message as .eml file…** in the command
+palette does the same without opening the source. Saving needs a connection,
+because TideMail fetches the original from the server. `Ctrl+U` opens the mailing list's
 unsubscribe option when the message provides one.
 
 ### Expandable conversations
@@ -2023,7 +2029,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Alt+P` | Select the previous LINKS entry and scroll it into view |
 | `Alt+P` on the account form's Password row | Enter the password in a native dialog (`zenity` or `kdialog`) |
 | `Ctrl+E` | Toggle email headers on/off |
-| `Ctrl+O` | View the message source; `c` copies it, `Esc` closes |
+| `Ctrl+O` | View the message source; `c` copies it, `s` saves it as an `.eml` file, `Esc` closes |
 | `Ctrl+B` | View the whole message in your browser (remote content blocked) |
 | `Ctrl+F` | Find in message; Find/Replace when composing in the body |
 | `v` / `V` | Visual select line range / whole message |
@@ -2464,3 +2470,9 @@ the configured account; sync in the interface first if needed. Safe basenames
 and numeric suffixes preserve existing files. JSON lists absolute saved paths
 and attachment metadata. Files use mode 0600; a write error may leave earlier
 exports saved. See [CLI reference](cli.md#export-attachments).
+
+Save a whole message as an `.eml` file with
+`tidemail messages export cache:ID --out DIR`. It is fetched from IMAP without
+marking it read, exactly as the server stores it. Under `--agent` it needs both
+`messages.read` and `attachments.read`. See
+[CLI reference](cli.md#save-a-message-as-eml).

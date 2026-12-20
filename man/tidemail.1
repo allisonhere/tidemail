@@ -384,3 +384,18 @@ bytes are shortened, keeping an extension of up to 10 bytes.
 JSON data contains id and items with name, absolute path, size, type and inline.
 No attachments yields an empty items array. Fetch failure writes no files; an
 output error may leave earlier files saved. Repeating export creates more files.
+
+.SH MESSAGE EXPORT
+.B messages export cache:ID --out DIR [--agent] [--json]
+.PP
+Save one cached message as an .eml file: its complete source exactly as the
+server stores it, attachments included. The cache keeps no original copy, so
+the message is always fetched from IMAP, without marking it read. This needs a
+configured account and known matching mailbox UIDVALIDITY; sync first if needed.
+Agent mode requires both messages.read and attachments.read.
+.PP
+The required --out directory is created if absent. The file is named after the
+message's date and subject, cleaned like attachment names, with mode 0600 and a
+numeric suffix instead of replacing an existing file or symlink. JSON data
+contains id and one item with name, absolute path, size and type
+(message/rfc822). A fetch failure writes nothing.

@@ -4,9 +4,28 @@ package filename
 import (
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
+
+// Message names a saved email: its date and subject cleaned like Safe, with an
+// .eml extension, such as "2026-12-20-your-order-1234.eml". A zero date is
+// left out, and a message with neither date nor usable subject is
+// "message.eml".
+func Message(date time.Time, subject string) string {
+	// Safe keeps only the last path element; a subject such as "Invoice
+	// 12/2026" is words, not a path.
+	stem := strings.NewReplacer("/", " ", `\`, " ").Replace(subject)
+	if !date.IsZero() {
+		stem = date.Local().Format("2006-01-02") + " " + stem
+	}
+	if !strings.ContainsFunc(stem, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		return "message.eml"
+	}
+	// Safe keeps the extension when it shortens a long subject.
+	return strings.TrimRight(strings.TrimSuffix(Safe(stem+".eml"), ".eml"), ".-_") + ".eml"
+}
 
 // Safe reduces an attachment name to a lowercase filename of letters, digits,
 // '.', '_' and '-', keeping non-ASCII letters, digits and marks. Only the last

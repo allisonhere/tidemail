@@ -470,3 +470,8 @@ parts (including inline files), using cached contents or IMAP when unavailable.
 Agent mode requires the separate, default-denied `attachments.read` capability.
 Safe filenames and numeric suffixes preserve existing files; JSON reports saved
 paths.
+
+Message export: `s` in the source view (`Ctrl+O`), **Save message as .eml
+file…** in the command palette, or `tidemail messages export cache:ID --out DIR`
+saves the exact server copy as a dated `.eml` file without overwriting. Agent
+mode needs both `messages.read` and `attachments.read`.

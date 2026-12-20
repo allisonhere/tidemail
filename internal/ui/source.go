@@ -13,13 +13,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/filename"
 	imapClient "github.com/allisonhere/tidemail/internal/imap"
 )
 
 // Viewing a message's source. Ctrl+O fetches the message's exact RFC 822
 // bytes from the server (without marking it read) and shows them in an
-// overlay; c copies them to the clipboard unchanged. Nothing is stored: the
-// bytes live in sourceState until the overlay closes.
+// overlay; c copies them to the clipboard unchanged and s saves them as an
+// .eml file (see save_message.go). Nothing is stored in TideMail: the bytes
+// live in sourceState until the overlay closes.
 
 // sourceTimeout bounds one fetch.
 const sourceTimeout = time.Minute
@@ -31,6 +33,7 @@ const maxSourceDisplay = 1 << 20
 type sourceState struct {
 	messageID int64
 	subject   string
+	filename  string // name s saves under, see filename.Message
 	pending   bool
 	err       string
 	raw       string // exact bytes, for copying
@@ -44,15 +47,20 @@ type SourceFetchedMsg struct {
 	Err       error
 }
 
+// canFetchSource reports whether msg lives on a server TideMail can fetch it
+// from: a known folder of an IMAP account, with a UID.
+func (m Model) canFetchSource(msg db.Message) bool {
+	acfg, err := m.accountCfgForMailbox(msg.MailboxID)
+	return m.mailboxByID(msg.MailboxID) != nil && err == nil && acfg.IMAPHost != "" && msg.UID != 0
+}
+
 // openSource opens the source overlay for msg and starts the fetch.
 func (m Model) openSource(msg db.Message) (tea.Model, tea.Cmd) {
-	mailbox := m.mailboxByID(msg.MailboxID)
-	acfg, err := m.accountCfgForMailbox(msg.MailboxID)
-	if mailbox == nil || err != nil || acfg.IMAPHost == "" || msg.UID == 0 {
+	if !m.canFetchSource(msg) {
 		m.setStatus("This message can't be fetched from a server", true)
 		return m, m.clearStatusCmd()
 	}
-	m.source = sourceState{messageID: msg.ID, subject: msg.Subject, pending: true}
+	m.source = sourceState{messageID: msg.ID, subject: msg.Subject, filename: filename.Message(msg.Date, msg.Subject), pending: true}
 	m.overlay = overlaySource
 	m.layoutSource()
 
@@ -112,6 +120,8 @@ func (m Model) handleSourceKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, clipboardWriteCmd(m.source.raw)
 		}
 		return m, nil
+	case msg.String() == "s":
+		return m.saveShownSource()
 	case msg.String() == "g" || msg.String() == "home":
 		m.source.vp.GotoTop()
 		return m, nil
@@ -202,7 +212,7 @@ func (m Model) renderSourceOverlay() string {
 	chrome := newManagerChrome(width, m.styles.Theme, m.styles.PlainUI)
 	pairs := []string{"j/k", "scroll", "home/end", "top/bottom"}
 	if m.source.raw != "" {
-		pairs = append(pairs, "c", "copy")
+		pairs = append(pairs, "c", "copy", "s", "save .eml")
 	}
 	pairs = append(pairs, "esc", "close")
 	hints := renderSoftHints(width, chrome, pairs...)

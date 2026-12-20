@@ -18,6 +18,12 @@ All notable changes to TideMail are documented in this file.
   without an internet connection. `/` searches all guides, `Tab` and `Enter`
   follow links, `Backspace` goes back, and `o` opens the online edition with
   screenshots and diagrams. Press `g` again to return to the shortcuts.
+- Save a message as an `.eml` file, exactly as the server stores it, for an
+  archive or another mail app. Press `s` in the message source view
+  (`Ctrl+O`), or choose **Save message as .eml file…** in the command palette
+  (`:`), then pick a folder. Existing files are never overwritten. From scripts,
+  use `tidemail messages export cache:ID --out DIR`. Suggested by @deutschem1.
+  ([#297](https://github.com/allisonhere/tidemail/issues/297))
 
 ### Changed
 
