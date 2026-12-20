@@ -1,9 +1,31 @@
 name: CI
 
+# Skip runs when only these files change. They are read by people, not built
+# or tested: CHANGELOG.md, man/tidemail.1, internal/ui/guides/ and docs/plugins/
+# are built into the app or read by tests, so they are not listed. A change
+# that also touches any other file runs everything.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/ISSUE_TEMPLATE/**'
+      - README.md
+      - CONTRIBUTING.md
+      - STATUS.md
+      - HANDOVER.md
+      - PLAN.md
+      - docs/guide.md
+      - 'screenshots/**'
   pull_request:
+    paths-ignore:
+      - '.github/ISSUE_TEMPLATE/**'
+      - README.md
+      - CONTRIBUTING.md
+      - STATUS.md
+      - HANDOVER.md
+      - PLAN.md
+      - docs/guide.md
+      - 'screenshots/**'
 
 permissions:
   contents: read
