@@ -14,6 +14,10 @@ All notable changes to TideMail are documented in this file.
   Remote URLs stay remote. For an unsupported local image, set
   `data-remote-src="https://example.com/logo.svg"` on the image to use that URL
   instead. This setting is off by default.
+- Help has offline guides. Press `?`, then `g` to read the TideMail guides
+  without an internet connection. `/` searches all guides, `Tab` and `Enter`
+  follow links, `Backspace` goes back, and `o` opens the online edition with
+  screenshots and diagrams. Press `g` again to return to the shortcuts.
 
 ### Changed
 

@@ -1,0 +1,9 @@
+flowchart TD
+    A["Send"] --> B{"Undo window<br/>5 s by default"}
+    B -->|Ctrl+Z| C["Back to the draft"]
+    B --> D["Deliver"]
+    D -->|accepted| E["Copy saved to Sent<br/>(Gmail files it itself)"]
+    D -->|failed| F["Retry after 1 minute<br/>3 attempts by default"]
+    F --> D
+    F -->|attempts used up| G["Failed send in Outbox<br/>r retry, e edit"]
+    D -->|interrupted| H["Uncertain: check Sent<br/>before retrying"]

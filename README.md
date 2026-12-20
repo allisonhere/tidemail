@@ -108,7 +108,8 @@ iCloud have their server settings built in. For any other server, choose
   [Configuration files](docs/guide.md#configuration-files).
 
 Then: `j`/`k` to move, `Tab` to cross panes, `c` to compose, `r` to reply, and
-`?` for searchable help. The full list is in
+`?` for searchable shortcuts. Press `g` in Help to read and search the
+[guides](https://mylivelab.com/tide/tidemail/help/) offline. See also
 [Keyboard shortcuts](docs/guide.md#keyboard-shortcuts).
 
 ## Scripting and AI agents

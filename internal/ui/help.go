@@ -15,6 +15,7 @@ type helpEntry struct{ key, desc string }
 type helpSection struct {
 	name    string
 	entries []helpEntry
+	guide   *guidePage
 }
 
 // helpSections is the whole help text as data: the two-pane overlay shows one
@@ -31,6 +32,7 @@ func helpSections(keys KeyMap) []helpSection {
 			entries: []helpEntry{
 				{"Pane headers on", "shows M accounts · C contacts · S settings · / search · ? help"},
 				{"Pane headers off", "shows the focused pane title and shortcuts; Accounts also keeps the global shortcuts"},
+				{"g in Help", "browse offline guides or switch back to shortcuts"},
 			},
 		},
 		{
@@ -46,6 +48,19 @@ func helpSections(keys KeyMap) []helpSection {
 				bind(keys.Quit),
 				bind(keys.UpdateInstall),
 				bind(keys.UpdateIgnore),
+			},
+		},
+		{
+			name: "Offline guides",
+			entries: []helpEntry{
+				{"g in Help", "switch between shortcuts and offline guides"},
+				{"/", "search guide titles and text; Enter keeps the results, Esc clears"},
+				{"↑↓ · → · ←", "choose a guide, read it, return to the list"},
+				{"PgUp/PgDn", "scroll a page; Home and End jump to the top and bottom"},
+				{"n / N", "next or previous match in the selected guide"},
+				{"Tab / Shift+Tab", "select the next or previous link while reading"},
+				{"Enter", "follow the selected link; Backspace returns to the previous guide"},
+				{"o", "open this guide online with screenshots and diagrams"},
 			},
 		},
 		{

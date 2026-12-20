@@ -1,0 +1,10 @@
+flowchart TD
+    A["tidemail command"] --> B{"--agent or<br/>TIDEMAIL_AGENT=1?"}
+    B -->|no| R["Runs under normal CLI rules"]
+    B -->|yes| C{"Capability granted?"}
+    C -->|no| X["Refused"]
+    C -->|yes| D{"Sends mail?"}
+    D -->|no| R
+    D -->|yes| E{"Approved with --yes<br/>or preview?"}
+    E -->|yes| R
+    E -->|no| X

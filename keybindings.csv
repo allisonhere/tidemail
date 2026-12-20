@@ -69,6 +69,12 @@ Outbox,O,O,outbox,global
 UpdateInstall,U,U,install update,main
 UpdateIgnore,i,i,ignore update,main
 Help,?,?,help,global
+HelpGuides,g,g,switch between shortcuts and offline guides,help
+HelpSearch,/,/,search shortcuts or guides; Enter applies and Esc clears,help
+GuideMatch,"n,N",n/N,next or previous match in the selected guide,offline guides
+GuideLink,"tab,shift+tab",tab/shift+tab,select next or previous link while reading; Enter follows it,offline guides
+GuideBack,backspace,backspace,return to previous guide,offline guides
+GuideOnline,o,o,open current guide online,offline guides
 Quit,q,q,quit,global
 Summary,`,`,AI summary,main
 VisualSelect,v,v,visual select,content

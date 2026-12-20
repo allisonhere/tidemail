@@ -1,0 +1,8 @@
+flowchart LR
+    A["Email address"] --> B{"SRV records?"}
+    B -->|yes| Z["Fill in the form"]
+    B -->|no| C{"MX at a known provider?"}
+    C -->|yes| Y["Switch to that provider"]
+    C -->|no| D{"Domain autoconfig file?"}
+    D -->|yes| Z
+    D -->|no| E["Enter servers yourself"]

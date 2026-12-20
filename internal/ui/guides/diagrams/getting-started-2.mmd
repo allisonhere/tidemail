@@ -1,0 +1,7 @@
+flowchart TD
+    Q{"Where is your<br/>email address from?"}
+    Q -->|Gmail| G["Provider: Gmail<br/>Use an app password"]
+    Q -->|Yahoo| Y["Provider: Yahoo<br/>Use an app password"]
+    Q -->|iCloud| I["Provider: iCloud<br/>Use an app-specific password"]
+    Q -->|"Outlook, Hotmail,<br/>Microsoft 365"| O["Provider: Outlook<br/>Sign in through your web browser"]
+    Q -->|"Work, school, or<br/>another provider"| C["Provider: Custom<br/>Use your normal email password"]

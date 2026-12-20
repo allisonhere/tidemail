@@ -297,6 +297,18 @@ func (m Model) handleOverlayWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 // clickHelp handles clicks in Help: a category selects it (left pane focus),
 // the text pane takes focus for keyboard scrolling.
 func (m Model) clickHelp(id string) (tea.Model, tea.Cmd, bool) {
+	if m.helpSearchActive {
+		m.helpSearchInput.Blur()
+		m.helpSearchActive = false
+	}
+	if d, ok := strings.CutPrefix(id, "guidelink:"); ok && m.helpGuides != nil {
+		i, err := strconv.Atoi(d)
+		if err == nil && i >= 0 && i < len(m.helpGuides.links) {
+			cmd := m.followGuideLink(i)
+			return m, cmd, true
+		}
+		return m, nil, true
+	}
 	if id == "helppane" {
 		m.helpRight = true
 		return m, nil, true
@@ -338,6 +350,9 @@ func (m Model) wheelHelp(msg tea.MouseMsg, overCategories bool) (tea.Model, tea.
 			m.resetHelpVP()
 		}
 		return m, nil, true
+	}
+	if m.helpGuides != nil {
+		m.helpGuides.link = -1
 	}
 	if dir < 0 {
 		m.helpVP.ScrollUp(wheelStepRows)

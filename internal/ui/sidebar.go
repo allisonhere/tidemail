@@ -971,6 +971,9 @@ func (m Model) emptyAccountsHint() string {
 
 // helpSectionsFiltered is the help categories matching the search, if any.
 func (m Model) helpSectionsFiltered() []helpSection {
+	if m.helpGuides != nil {
+		return m.helpGuides.sections
+	}
 	sections, _ := filterHelpSections(helpSections(m.keys), m.helpSearchInput.Value())
 	return sections
 }
@@ -979,10 +982,21 @@ func (m Model) helpSectionsFiltered() []helpSection {
 // the top.
 func (m *Model) resetHelpVP() {
 	_, _, rightW, paneH := helpLayout(m.width, m.height)
+	if g := m.helpGuides; g != nil {
+		query := strings.ToLower(strings.TrimSpace(m.helpSearchInput.Value()))
+		if g.query != query {
+			g.query = query
+			g.sections = guideSections(query)
+		}
+	}
 	sections := m.helpSectionsFiltered()
 	m.helpCat = min(max(m.helpCat, 0), max(0, len(sections)-1))
-	chrome := newManagerChrome(rightW, m.styles.Theme, m.styles.PlainUI)
 	m.helpVP = viewport.New(rightW, paneH)
+	if m.helpGuides != nil {
+		m.helpGuides.layout(&m.helpVP, m.helpCat)
+		return
+	}
+	chrome := newManagerChrome(rightW, m.styles.Theme, m.styles.PlainUI)
 	m.helpVP.SetContent(helpPaneContent(sections, m.helpCat, m.helpSearchInput.Value(), rightW, chrome))
 }
 

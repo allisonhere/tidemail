@@ -2044,8 +2044,24 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | Standard compose editor | Selection, system clipboard, undo/redo, word movement, and Home/End |
 | Spell check in compose | Off by default. Turn on **Settings → Editor → Spell check in compose (F7)** to underline misspelled words in the body as you type (the word you are still typing is left alone until you move on). Press `F7` to step through them: `Enter` replaces with the highlighted suggestion (or press `1`–`5`), `←`/`→` choose another, `s` skips, `i` ignores the word until you restart, `a` adds it to your personal dictionary (kept in TideMail's database), and `Esc` closes. To see, add, or remove those words later, open **Settings → Editor → Personal dictionary** (`a` adds, `d` removes, `Esc` goes back); changes apply right away. The language is **Settings → Editor → Spell check language**: English (US and GB spellings), Español or Français. French accepts elided forms such as `l'ami`, `qu'il` and `jusqu'à` when the word after the apostrophe is right, and corrects a typo in it while keeping the prefix. It works offline and never sends text anywhere. It ignores URLs, email addresses, numbers, ALL-CAPS words and quoted or forwarded text, and it accepts the names, addresses and domains of people in your mail, so correspondents are not flagged. Suggestions put the likeliest fix first: swapped or doubled letters, neighbouring-key slips and sound-alikes are weighed, favouring everyday words. `Ctrl+G` still runs the AI grammar check |
 | Vim keys in compose | Enable in Settings → Editor. `:w`/`:wq` send; `:q` or double `Esc` cancels |
-| `?` | Help. `/` searches it by meaning: plain words, word order, synonyms and small typing errors are fine |
+| `?` | Help. `/` searches shortcuts by meaning: plain words, word order, synonyms and small typing errors are fine. `g` switches to offline guides. |
 | `q` | Quit |
+
+### Offline guides
+
+Press `?`, then `g` to browse the guides without an internet connection.
+Use `↑`/`↓` to choose a guide and `→` or `Enter` to read it. Scroll with
+`↑`/`↓`, `PgUp`/`PgDn`, `Home` or `End`. Press `←` to return to the list.
+
+Press `/` to search titles and text across all guides. Press `Enter` to keep
+the results, `n` or `N` to move between matches in the selected guide, and
+`Esc` to clear the search. While reading, select a link with `Tab` or
+`Shift+Tab` and press `Enter` to follow it. `Backspace` returns to the
+previous guide. External links open in your browser.
+
+Press `o` to open the [online edition](https://mylivelab.com/tide/tidemail/help/)
+of the selected guide with screenshots and diagrams. Press `g` to switch back
+to shortcuts or `q` to close Help.
 
 ### PGP encryption and signing
 

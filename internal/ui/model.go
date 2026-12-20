@@ -338,6 +338,7 @@ type Model struct {
 	helpRight             bool // keys scroll the right pane instead of choosing a category
 	helpSearchInput       textinput.Model
 	helpSearchActive      bool
+	helpGuides            *guideReader // nil when showing keyboard shortcuts
 	overlay               overlayMode
 	searchInput           textinput.Model
 	searchTags            tagComplete // # suggestions under the search box
@@ -823,7 +824,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if m.overlay == overlayHelp {
-			m.resetHelpVP()
+			if g := m.helpGuides; g != nil {
+				pos := g.position(m.helpVP)
+				m.resetHelpVP()
+				g.restore(&m.helpVP, pos)
+			} else {
+				m.resetHelpVP()
+			}
 		}
 		if m.overlay == overlaySource {
 			m.layoutSource()
@@ -2420,6 +2427,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case keyMatches(msg, m.keys.Help):
 		m.overlay = overlayHelp
+		m.helpGuides = nil
 		m.helpCat, m.helpRight = 0, false
 		m.resetHelpVP()
 		return m, nil
@@ -3858,15 +3866,36 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.helpSearchInput.Blur()
 			default:
 				var cmd tea.Cmd
+				previous := m.helpSearchInput.Value()
 				m.helpSearchInput, cmd = m.helpSearchInput.Update(msg)
-				m.helpCat = 0
-				m.resetHelpVP()
+				if m.helpSearchInput.Value() != previous {
+					m.helpCat = 0
+					m.resetHelpVP()
+				}
 				return m, cmd
 			}
 			return m, nil
 		}
+		if m.helpGuides != nil {
+			if cmd, handled := m.guideKey(msg); handled {
+				return m, cmd
+			}
+		}
 		switch {
+		case msg.String() == "g":
+			if m.helpGuides == nil {
+				m.helpGuides = &guideReader{sections: guideLibrary()}
+			} else {
+				m.helpGuides = nil
+			}
+			m.helpSearchInput.SetValue("")
+			m.helpCat, m.helpRight = 0, false
+			m.resetHelpVP()
+			return m, nil
 		case keyMatches(msg, m.keys.Search):
+			if m.helpGuides != nil {
+				m.helpRight = false
+			}
 			m.helpSearchActive = true
 			m.helpSearchInput.Focus()
 			return m, nil
@@ -3879,6 +3908,7 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.overlay = overlayNone
+			m.helpGuides = nil
 			m.helpSearchActive = false
 			m.helpSearchInput.SetValue("")
 			return m, nil

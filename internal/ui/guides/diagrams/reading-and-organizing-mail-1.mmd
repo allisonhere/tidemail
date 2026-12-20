@@ -1,0 +1,7 @@
+flowchart LR
+    A["Press / and type"] --> B["Cached search<br/>all accounts and folders<br/>matches as you type"]
+    B -->|Ctrl+G| C["Server search<br/>known folders, not Drafts"]
+    C --> D["Download up to 25 newest<br/>matches per folder, unread state kept"]
+    D --> E["Server matches shown"]
+    C -->|no folder searchable| F["Cached results<br/>with an error"]
+    E -->|edit the query| B

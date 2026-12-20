@@ -300,6 +300,9 @@ func (m Model) renderOverlay(base string) string {
 		switch {
 		case m.helpSearchActive:
 			input := m.helpSearchInput
+			if m.helpGuides != nil {
+				input.Placeholder = "search all guides"
+			}
 			if input.Value() == "" {
 				// bubbles' placeholderView pads to Width with unstyled spaces
 				// when Width is set, leaking the terminal's default background.
@@ -314,17 +317,28 @@ func (m Model) renderOverlay(base string) string {
 			input.PlaceholderStyle = lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted)
 			input.Cursor.Style = lipgloss.NewStyle().Background(chrome.accent).Foreground(accentReadableOn(chrome.text, chrome.accent, 4.5))
 			footer = padStyled("  "+inputViewWithCursor(input, true), winW, chrome.baseBg)
+		case m.helpGuides != nil:
+			footer = m.guideHints(winW, chrome)
 		case m.helpSearchInput.Value() != "":
-			footer = renderSoftHints(winW, chrome, "/", "edit search", "esc", "clear", "?/q", "close", "↑↓", "choose/scroll", "←→", "pane")
+			footer = renderSoftHints(winW, chrome, "/", "edit search", "esc", "clear", "g", "guides", "?/q", "close", "↑↓", "choose/scroll", "←→", "pane")
 		default:
-			footer = renderSoftHints(winW, chrome, "/", "search", "esc/?/q", "close", "↑↓", "choose/scroll", "←→", "pane")
+			footer = renderSoftHints(winW, chrome, "/", "search", "g", "guides", "esc/?/q", "close", "↑↓", "choose/scroll", "←→", "pane")
 		}
 		left := renderHelpCategories(m.helpSectionsFiltered(), m.helpCat, !m.helpRight, leftW, paneH, chrome)
 		divider := strings.TrimSuffix(strings.Repeat(lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Render("│")+"\n", paneH), "\n")
-		panes := lipgloss.JoinHorizontal(lipgloss.Top, left, divider, markHit("helppane", m.helpVP.View()))
-		inner := panes + "\n\n" + footer
+		title := "help"
+		var right, status string
+		if m.helpGuides != nil {
+			title = "offline guides"
+			right = m.helpGuides.view(m.helpVP, chrome)
+			status = m.guideStatus(winW, chrome)
+		} else {
+			right = m.helpVP.View()
+		}
+		panes := lipgloss.JoinHorizontal(lipgloss.Top, left, divider, markHit("helppane", right))
+		inner := panes + "\n" + status + "\n" + footer
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
-		box = renderSoftPanelBox(inner, winW, "tidemail", "help", chrome)
+		box = renderSoftPanelBox(inner, winW, "tidemail", title, chrome)
 
 	case overlaySettings:
 		winW := settingsOverlayContentWidth(m.width)
