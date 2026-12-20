@@ -10,6 +10,7 @@ import (
 
 	"github.com/allisonhere/tidemail/internal/appearance"
 	"github.com/allisonhere/tidemail/internal/config"
+	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/notify"
 )
 
@@ -20,14 +21,25 @@ type backgroundStartMsg struct{ cmd tea.Cmd }
 // withSettleBackground gives the model a policy that marks long-lived
 // commands so settle skips them. The policy lives in the model copy, not in a
 // package global, so parallel tests stay isolated.
-func withSettleBackground(m Model) Model {
-	mark := func(cmd tea.Cmd) tea.Cmd {
-		return func() tea.Msg { return backgroundStartMsg{cmd: cmd} }
-	}
-	m.backgroundPolicy = mark
-	m.settings.backgroundPolicy = mark
-	m.accountManager.backgroundPolicy = mark
+func withBackgroundPolicy(m Model, policy func(tea.Cmd) tea.Cmd) Model {
+	m.backgroundPolicy = policy
+	m.settings.backgroundPolicy = policy
+	m.accountManager.backgroundPolicy = policy
 	return m
+}
+
+func withSettleBackground(m Model) Model {
+	return withBackgroundPolicy(m, func(cmd tea.Cmd) tea.Cmd {
+		return func() tea.Msg { return backgroundStartMsg{cmd: cmd} }
+	})
+}
+
+func withCountingBackground(m Model) (Model, *int) {
+	calls := new(int)
+	return withBackgroundPolicy(m, func(cmd tea.Cmd) tea.Cmd {
+		(*calls)++
+		return func() tea.Msg { return backgroundStartMsg{cmd: cmd} }
+	}), calls
 }
 
 func TestSettleRejectsUnmarkedModel(t *testing.T) {
@@ -82,6 +94,11 @@ func TestBackgroundCommandsAreMarked(t *testing.T) {
 	m := withSettleBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
 	m.styles.PlainUI = false
 	m.cfg.Display.SyncDrafts = true
+	if cmd := m.ensureSpinner(); cmd == nil {
+		t.Fatal("spinner did not start")
+	} else {
+		assertBackgroundStart(t, "spinner", cmd)
+	}
 	m.pendingReads = map[int64]pendingRead{0: {Token: 1}}
 	if cmd := m.ensureReadAnimation(); cmd == nil {
 		t.Fatal("read animation did not start")
@@ -200,43 +217,131 @@ func TestBackgroundBuilderNilAndSettingsBranches(t *testing.T) {
 }
 
 func TestInitMarksOptionalBackgroundCommands(t *testing.T) {
+	baseCalls := countInitPolicyCalls(t, NewModel(nil, config.DefaultConfig(), "dev", true))
+
 	omarchyCfg := config.DefaultConfig()
 	omarchyCfg.Theme = ThemeNameMatchOmarchy
-	omarchy := withSettleBackground(NewModel(nil, omarchyCfg, "dev", true))
-	omarchy.updateState = updateStateDownloading
-	if cmd := omarchy.Init(); cmd == nil {
-		t.Fatal("omarchy/update Init returned nil")
+	if got := countInitPolicyCalls(t, NewModel(nil, omarchyCfg, "dev", true)); got != baseCalls+1 {
+		t.Fatalf("omarchy Init wraps = %d, want %d", got, baseCalls+1)
+	}
+
+	updating := NewModel(nil, omarchyCfg, "dev", true)
+	updating.updateState = updateStateDownloading
+	if got := countInitPolicyCalls(t, updating); got != baseCalls+2 {
+		t.Fatalf("omarchy+downloading Init wraps = %d, want %d", got, baseCalls+2)
 	}
 
 	stubSystemScheme(t, appearance.Dark)
-	system := withSettleBackground(NewModel(nil, systemConfig(), "dev", true))
-	if cmd := system.Init(); cmd == nil {
-		t.Fatal("match-system Init returned nil")
+	wantSystem := baseCalls
+	if systemAppearanceSupported() {
+		wantSystem++
 	}
-
-	plain := NewModel(nil, config.DefaultConfig(), "dev", true)
-	if cmd := plain.Init(); cmd == nil {
-		t.Fatal("plain Init returned nil")
+	if got := countInitPolicyCalls(t, NewModel(nil, systemConfig(), "dev", true)); got != wantSystem {
+		t.Fatalf("match-system Init wraps = %d, want %d", got, wantSystem)
 	}
 }
 
 func TestResumeGapAndThemeWatchersAreMarked(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	m := withSettleBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+	m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
 	m.lastResumeTick = now.Add(-time.Hour)
-	if _, cmd := m.handleResumeTick(resumeTickMsg{at: now}); cmd == nil {
-		t.Fatal("resume gap did not re-arm background commands")
+	_, cmd := m.handleResumeTick(resumeTickMsg{at: now})
+	if *calls != 1 {
+		t.Fatalf("resume gap background wraps = %d, want 1", *calls)
+	}
+	if got := backgroundStartCount(t, cmd); got != 1 {
+		t.Fatalf("resume gap background markers = %d, want 1", got)
 	}
 
 	omarchyCfg := config.Config{Theme: ThemeNameMatchOmarchy, Display: config.DefaultConfig().Display}
 	om := withSettleBackground(NewModel(nil, omarchyCfg, "dev", true))
 	om.omarchySig = omarchySignature()
-	_, cmd := om.handleOmarchyThemeTick(omarchyThemeTickMsg{Generation: om.omarchyWatchGeneration})
+	_, cmd = om.handleOmarchyThemeTick(omarchyThemeTickMsg{Generation: om.omarchyWatchGeneration})
 	assertBackgroundStart(t, "unchanged omarchy tick", cmd)
 
 	stubSystemScheme(t, appearance.Dark)
 	sys := withSettleBackground(NewModel(nil, systemConfig(), "dev", true))
 	assertBackgroundStart(t, "system watcher", sys.startSystemWatchIfNeeded())
+}
+
+func TestMoreBackgroundCommandsAreMarked(t *testing.T) {
+	t.Run("keyring unlock notice", func(t *testing.T) {
+		m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+		batch, ok := m.afterKeyringUnlock(func() tea.Msg { return nil })().(tea.BatchMsg)
+		if !ok || len(batch) != 2 {
+			t.Fatalf("afterKeyringUnlock = %v, want 2-command batch", batch)
+		}
+		if *calls != 1 {
+			t.Fatalf("keyring unlock background wraps = %d, want 1", *calls)
+		}
+		assertBackgroundStart(t, "keyring notice", batch[1])
+	})
+
+	t.Run("destructive undo", func(t *testing.T) {
+		f := newUndoTestFixture(t, 1)
+		m, calls := withCountingBackground(f.model)
+		cmd := m.scheduleDelete(f.messages)
+		if cmd == nil || *calls != 2 {
+			t.Fatalf("scheduleDelete cmd=%v wraps=%d, want cmd and 2 wraps", cmd, *calls)
+		}
+		if got := backgroundStartCount(t, cmd); got != 2 {
+			t.Fatalf("destructive undo background markers = %d, want 2", got)
+		}
+	})
+
+	t.Run("snooze timer", func(t *testing.T) {
+		m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+		_, cmd := m.handleSnoozeMsg(snoozeLoadedMsg{Next: time.Now().Add(time.Hour), HasNext: true})
+		if cmd == nil || *calls != 1 {
+			t.Fatalf("snooze timer cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+		}
+		if got := backgroundStartCount(t, cmd); got != 1 {
+			t.Fatalf("snooze timer background markers = %d, want 1", got)
+		}
+	})
+
+	t.Run("next sync", func(t *testing.T) {
+		cfg := config.DefaultConfig()
+		cfg.Accounts = []config.AccountConfig{{Name: "Poll", SyncMinutes: 5}}
+		m, calls := withCountingBackground(NewModel(nil, cfg, "dev", true))
+		m.accounts = []db.Account{{ID: 1, Name: "Poll"}}
+		cmd := m.scheduleNextSync(1)
+		if cmd == nil || *calls != 1 {
+			t.Fatalf("scheduleNextSync cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+		}
+		assertBackgroundStart(t, "next sync", cmd)
+	})
+
+	t.Run("folder settle", func(t *testing.T) {
+		m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+		m.mailboxes = []db.Mailbox{{ID: 1, Name: "INBOX"}}
+		m.sidebarRows = []sidebarRow{{kind: rowKindMailbox, mailboxID: 1}}
+		m.sidebarCursor = 0
+		t.Cleanup(m.cancelFolderSettle)
+		cmd := m.scheduleFolderSettle()
+		if cmd == nil || *calls != 1 {
+			t.Fatalf("scheduleFolderSettle cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+		}
+		assertBackgroundStart(t, "folder settle", cmd)
+	})
+
+	t.Run("update progress", func(t *testing.T) {
+		m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+		if cmd := m.beginUpdateInstall(); cmd == nil || *calls != 1 {
+			t.Fatalf("beginUpdateInstall cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+		}
+	})
+
+	t.Run("reader mouse autoscroll", func(t *testing.T) {
+		m, calls := withCountingBackground(readerScrollModel(8192, 100, 35, false))
+		x, y, _, height := m.readerMouseBounds()
+		m.readerSelectionMouse(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: x + 2, Y: y + 1})
+		_, cmd := m.readerSelectionMouse(tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft, X: x + 4, Y: y + height})
+		if cmd == nil || *calls != 1 {
+			t.Fatalf("readerMouseScrollCmd cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+		}
+		assertBackgroundStart(t, "reader autoscroll", cmd)
+	})
 }
 
 func TestNotifyListenersAreMarked(t *testing.T) {
@@ -269,6 +374,36 @@ func assertBackgroundStart(t *testing.T, name string, cmd tea.Cmd) {
 	if _, ok := cmd().(backgroundStartMsg); !ok {
 		t.Fatalf("%s command was not marked as background", name)
 	}
+}
+
+func countInitPolicyCalls(t *testing.T, m Model) int {
+	t.Helper()
+	m, calls := withCountingBackground(m)
+	if cmd := m.Init(); cmd == nil {
+		t.Fatal("Init returned nil")
+	}
+	return *calls
+}
+
+func backgroundStartCount(t *testing.T, cmd tea.Cmd) int {
+	t.Helper()
+	count := 0
+	var walk func(tea.Cmd)
+	walk = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case backgroundStartMsg:
+			count++
+		case tea.BatchMsg:
+			for _, child := range msg {
+				walk(child)
+			}
+		}
+	}
+	walk(cmd)
+	return count
 }
 
 func TestSettleFailsOnStepBudgetExhaustion(t *testing.T) {

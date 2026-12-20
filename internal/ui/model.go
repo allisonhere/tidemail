@@ -4996,7 +4996,7 @@ func (m *Model) ensureSpinner() tea.Cmd {
 		return nil
 	}
 	m.spinnerRunning = true
-	return m.spinner.Tick
+	return m.backgroundBuilder(func() tea.Cmd { return m.spinner.Tick })
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

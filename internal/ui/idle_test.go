@@ -8,6 +8,29 @@ import (
 	imapClient "github.com/allisonhere/tidemail/internal/imap"
 )
 
+func TestIdleWatcherWaitIsMarked(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	database, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	cfg := config.DefaultConfig()
+	cfg.Accounts = []config.AccountConfig{{Name: "Push", IMAPHost: "127.0.0.1", IMAPPort: 1, SyncMinutes: 0}}
+	m, calls := withCountingBackground(NewModel(database, cfg, "dev", true))
+	m.accounts = []db.Account{{ID: 1, Name: "Push"}}
+	m.mailboxes = []db.Mailbox{{ID: 10, AccountID: 1, Name: "INBOX"}}
+	cmd := m.startIdleWatchers()
+	t.Cleanup(m.stopIdleWatchers)
+	if cmd == nil || *calls != 1 {
+		t.Fatalf("startIdleWatchers cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+	}
+	if got := backgroundStartCount(t, cmd); got != 1 {
+		t.Fatalf("idle wait background markers = %d, want 1", got)
+	}
+}
+
 func TestIdleEventTriggersInboxSyncAndRearms(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

@@ -8,7 +8,6 @@ import (
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
-	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -57,12 +56,7 @@ func settleModel(m Model, cmd tea.Cmd) (Model, error) {
 		default:
 			next, follow := m.Update(msg)
 			m = next.(Model)
-			// Spinner ticks only advance an animation frame and reschedule
-			// themselves; following them would spend the whole step budget
-			// sleeping on the ticker without changing business state.
-			if _, isSpinnerTick := msg.(spinner.TickMsg); !isSpinnerTick {
-				queue = append(queue, follow)
-			}
+			queue = append(queue, follow)
 		}
 	}
 	return m, nil

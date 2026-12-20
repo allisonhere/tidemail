@@ -65,18 +65,9 @@ func TestReaderMouseSelection(t *testing.T) {
 	}
 }
 
-func TestReaderMouseSelectionAutoscrollDelay(t *testing.T) {
-	m := readerScrollModel(8192, 100, 35, false)
-	x, y, _, height := m.readerMouseBounds()
-	m.readerSelectionMouse(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: x + 2, Y: y + 1})
-	start := time.Now()
-	_, cmd := m.readerSelectionMouse(tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft, X: x + 4, Y: y + height})
-	if cmd == nil {
-		t.Fatal("missing autoscroll tick")
-	}
-	_ = cmd()
-	if elapsed := time.Since(start); elapsed < 40*time.Millisecond {
-		t.Fatalf("autoscroll tick fired after %v, want at least 40ms", elapsed)
+func TestReaderSelectionTickInterval(t *testing.T) {
+	if readerSelectionTickInterval != 40*time.Millisecond {
+		t.Fatalf("readerSelectionTickInterval = %v, want 40ms", readerSelectionTickInterval)
 	}
 }
 

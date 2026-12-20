@@ -28,12 +28,28 @@ func newEventModel(t *testing.T, root string, n int) (Model, *db.DB, []db.Messag
 func TestInitWrapsPluginEventListener(t *testing.T) {
 	root := t.TempDir()
 	installDataPlugin(t, root, "smart", twoAnnotations, eventPerms)
-	m, _, _ := newEventModel(t, root, 1)
+	m, database, _ := newEventModel(t, root, 1)
 	if m.pluginEventListenCmd() == nil {
 		t.Fatal("event listener was not started")
 	}
-	if cmd := m.Init(); cmd == nil {
-		t.Fatal("Init returned nil with an event listener")
+	eventCalls := countInitPolicyCalls(t, m)
+	plainCalls := countInitPolicyCalls(t, NewModel(database, m.cfg, "dev", false))
+	if eventCalls != plainCalls+1 {
+		t.Fatalf("Init wraps with event listener = %d, without = %d; want one extra wrap", eventCalls, plainCalls)
+	}
+}
+
+func TestPluginEventListenerRelistenIsMarked(t *testing.T) {
+	root := t.TempDir()
+	installDataPlugin(t, root, "smart", twoAnnotations, eventPerms)
+	m, _, _ := newEventModel(t, root, 1)
+	m, calls := withCountingBackground(m)
+	_, cmd := m.handlePluginEvent(pluginEventMsg{})
+	if cmd == nil || *calls != 1 {
+		t.Fatalf("handlePluginEvent cmd=%v wraps=%d, want cmd and 1 wrap", cmd, *calls)
+	}
+	if got := backgroundStartCount(t, cmd); got != 1 {
+		t.Fatalf("plugin relisten background markers = %d, want 1", got)
 	}
 }
 
