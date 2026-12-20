@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +49,57 @@ func TestFocusNotificationWindowDispatchers(t *testing.T) {
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %#v want %#v", calls, want)
 		}
+	}
+}
+
+func TestRunningOnKDE(t *testing.T) {
+	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
+	if !runningOnKDE() {
+		t.Fatal("XDG_CURRENT_DESKTOP=KDE not recognized")
+	}
+	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
+	t.Setenv("KDE_FULL_SESSION", "")
+	t.Setenv("KDE_SESSION_VERSION", "")
+	if runningOnKDE() {
+		t.Fatal("GNOME environment recognized as KDE")
+	}
+}
+
+func TestKWinFocusScript(t *testing.T) {
+	script := kwinFocusScript([]int{12607, 12205, 1})
+	for _, want := range []string{
+		"const pids = [12607, 12205, 1];",
+		"workspace.windowList()",
+		"target.minimized = false;",
+		"workspace.activeWindow = target;",
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("script missing %q:\n%s", want, script)
+		}
+	}
+}
+
+func TestFocusKDEWindowRunsScript(t *testing.T) {
+	var gotScript, gotPlugin string
+	err := focusKDEWindow(context.Background(), []int{30, 20}, func(_ context.Context, script, plugin string) error {
+		gotScript, gotPlugin = script, plugin
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotScript != kwinFocusScript([]int{30, 20}) {
+		t.Fatalf("script = %q", gotScript)
+	}
+	if !strings.HasPrefix(gotPlugin, "tidemail-focus-") {
+		t.Fatalf("plugin name = %q", gotPlugin)
+	}
+}
+
+func TestRaiseNotificationWindowUnsupported(t *testing.T) {
+	msg := raiseNotificationWindowCmd(notificationWindowTarget{})()
+	focus, ok := msg.(notificationFocusMsg)
+	if !ok || focus.err == nil {
+		t.Fatalf("raiseNotificationWindowCmd(empty) = %#v, want focus error", msg)
 	}
 }

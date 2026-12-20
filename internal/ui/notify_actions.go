@@ -14,7 +14,7 @@ const maxEarlyNotifyActions = 16
 
 type notifierOpenedMsg struct {
 	conn   notify.Conn
-	window string
+	window notificationWindowTarget
 }
 
 type notifySentMsg struct {

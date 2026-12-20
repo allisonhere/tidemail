@@ -477,7 +477,7 @@ type Model struct {
 	autoClosedNotifyIDs        map[uint32]struct{}
 	notifyReconcileRunning     bool
 	notifyReconcileDirty       bool
-	notificationWindow         string
+	notificationWindow         notificationWindowTarget
 	pendingNotificationMessage int64
 	earlyNotifyActions         map[uint32]notify.Event
 	// lastResumeTick is the wall-clock time of the previous resume check.

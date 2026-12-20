@@ -38,6 +38,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Clicking **Read** or the notification body now brings TideMail to the front on
+  KDE Plasma too, not only on Hyprland, so the notified message opens in a
+  visible window.
+
 - Sync no longer fails with "uid search: … Bad token (expecting date
   specification)" on mail servers that reject date searches, such as
   Seznam's. TideMail now looks for new mail by message number on those
