@@ -30,8 +30,7 @@ type changelogBlock struct {
 
 // parseChangelog flattens the Keep-a-Changelog style markdown into release
 // headings, group headings, and bullet items. The preamble before the first
-// "## " heading is dropped, and releases with no entries (an empty
-// "## Unreleased") are omitted.
+// "## " heading is dropped, and releases with no entries are omitted.
 func parseChangelog(src string) []changelogBlock {
 	var blocks []changelogBlock
 	started := false

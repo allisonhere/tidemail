@@ -1058,7 +1058,7 @@ readiness_checks() {
     local pending
     pending=$(changelog_section "Unreleased")
     if [ -z "$(printf '%s' "$pending" | tr -d '[:space:]')" ]; then
-      check_line warn "CHANGELOG.md's Unreleased section is empty"
+      check_line warn "CHANGELOG.md has no unreleased entries"
     else
       check_line ok "CHANGELOG.md has $(printf '%s\n' "$pending" | grep -cE '^- ') unreleased entr$([ "$(printf '%s\n' "$pending" | grep -cE '^- ')" = 1 ] && echo y || echo ies)"
     fi
@@ -1216,28 +1216,25 @@ changelog_section() {
   ' "$PROJECT_DIR/CHANGELOG.md" 2>/dev/null
 }
 
-# changelog_promote renames "## Unreleased" to "## VERSION" and opens a fresh
-# empty Unreleased above it. Without this the release workflow finds no section
-# for the tag and publishes nothing but the boilerplate description.
+# changelog_promote renames "## Unreleased" to "## VERSION". Without this the
+# release workflow finds no section for the tag and publishes nothing but the
+# boilerplate description. No empty Unreleased is left behind: the release
+# commit's CHANGELOG.md is bundled into the binary and shown in Settings →
+# Changelog, so the next change adds the heading back.
 changelog_promote() {
   local version=$1 tmp
   if ! grep -qx "## Unreleased" "$PROJECT_DIR/CHANGELOG.md"; then
     log_err "CHANGELOG.md has no '## Unreleased' heading to promote"
+    log_detail "add '## Unreleased' above the newest release, with the changes in $version"
     return 1
   fi
   tmp=$(mktemp "${TMPDIR:-/tmp}/${BINARY_NAME}-changelog-XXXXXX")
   awk -v ver="## $version" '
-    !promoted && $0 == "## Unreleased" {
-      print "## Unreleased"
-      print ""
-      print ver
-      promoted = 1
-      next
-    }
+    !promoted && $0 == "## Unreleased" { print ver; promoted = 1; next }
     { print }
   ' "$PROJECT_DIR/CHANGELOG.md" > "$tmp" || { rm -f "$tmp"; return 1; }
 
-  if ! grep -qx "## $version" "$tmp"; then
+  if ! grep -qx "## $version" "$tmp" || grep -qx "## Unreleased" "$tmp"; then
     log_err "promotion produced no '## $version' section — changelog left alone"
     rm -f "$tmp"
     return 1
@@ -1267,18 +1264,21 @@ changelog_pending_section() {
   return 1
 }
 
-# changelog_fold_back drops the "## VERSION" heading of a section that was never
+# changelog_fold_back undoes the promotion of a section that was never
 # released, so its entries sit under Unreleased again, ready to be promoted
 # under whichever version is chosen now.
 changelog_fold_back() {
-  local version=$1 tmp
+  local version=$1 tmp merge=0
   if dry_run_blocks "fold '## $version' back into Unreleased in CHANGELOG.md"; then
     return 0
   fi
+  grep -qx "## Unreleased" "$PROJECT_DIR/CHANGELOG.md" && merge=1
   tmp=$(mktemp "${TMPDIR:-/tmp}/${BINARY_NAME}-changelog-XXXXXX")
-  # Drop the heading and the blank line under it, so the entries it held join
-  # Unreleased without leaving a double gap.
-  awk -v h="## $version" '
+  # Changes written since then already opened a new Unreleased above it: drop
+  # the heading and the blank line under it, so the entries join that section
+  # without leaving a double gap. Otherwise the heading becomes Unreleased again.
+  awk -v h="## $version" -v merge="$merge" '
+    $0 == h && !merge { print "## Unreleased"; next }
     $0 == h { skip = 1; next }
     skip && $0 == "" { skip = 0; next }
     { skip = 0; print }
@@ -1335,7 +1335,7 @@ act_notes() {
   local pending
   pending=$(changelog_section "Unreleased")
   if [ -z "$(printf '%s' "$pending" | tr -d '[:space:]')" ]; then
-    log_warn "the Unreleased section is empty — $VERSION would publish empty notes"
+    log_warn "CHANGELOG.md has no unreleased entries — $VERSION would publish empty notes"
   else
     log_info "Unreleased holds $(printf '%s\n' "$pending" | grep -cE '^- ') entries"
   fi
