@@ -373,6 +373,7 @@ type Model struct {
 	statusHits              *overlayHitMap
 	composeDisplayRevision  uint64
 	readerPanes             *readerPaneCache
+	readerMaximized         bool // the reading pane fills the window; see reader_maximize.go
 	pendingReads            map[int64]pendingRead
 	pendingBulkReads        map[int64]uint64 // mailbox reservations for local mark-all-read
 	nextReadOperation       uint64
@@ -2344,7 +2345,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.overlay != overlayNone {
 		return m.handleOverlayKey(msg)
 	}
-	return m.handleMainKey(msg)
+	next, cmd := m.handleMainKey(msg)
+	if nm, ok := next.(Model); ok && nm.readerMaximized {
+		nm.leaveReaderMaximizedIfDone()
+		return nm, cmd
+	}
+	return next, cmd
 }
 
 func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -2446,6 +2452,9 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case keyMatches(msg, m.keys.EditTags) && m.focused != paneAccounts && !m.selectedDraftsMailbox():
 		return m.openClassificationEditor()
+	case keyMatches(msg, m.keys.MaximizeReader) && (m.focused != paneAccounts || m.readerMaximized):
+		next, _ := m.toggleReaderMaximized()
+		return next, next.clearStatusCmd()
 
 	case keyMatches(msg, m.keys.Undo):
 		// A queued send is the most recent (and most urgent) thing to take
@@ -4455,19 +4464,24 @@ func (m Model) render() string {
 	if m.overlay == overlayCompose && m.composeBackdrop != nil {
 		return m.viewCachedCompose()
 	}
-	var accounts, messages string
-	cacheReader := m.overlay == overlayNone && m.readerPanes != nil && (m.focused == paneContent || m.readerPanes.navigationOnly)
-	if cacheReader && m.readerPanes.valid {
-		accounts, messages = m.readerPanes.accounts, m.readerPanes.messages
+	var main string
+	if m.readerMaximized {
+		main = m.renderContentPane()
 	} else {
-		accounts, messages = m.renderAccountsPane(), m.renderMessagesPane()
-		if cacheReader {
-			m.readerPanes.accounts, m.readerPanes.messages = accounts, messages
-			m.readerPanes.valid = true
+		var accounts, messages string
+		cacheReader := m.overlay == overlayNone && m.readerPanes != nil && (m.focused == paneContent || m.readerPanes.navigationOnly)
+		if cacheReader && m.readerPanes.valid {
+			accounts, messages = m.readerPanes.accounts, m.readerPanes.messages
+		} else {
+			accounts, messages = m.renderAccountsPane(), m.renderMessagesPane()
+			if cacheReader {
+				m.readerPanes.accounts, m.readerPanes.messages = accounts, messages
+				m.readerPanes.valid = true
+			}
 		}
+		right := lipgloss.JoinVertical(lipgloss.Left, messages, m.renderContentPane())
+		main = lipgloss.JoinHorizontal(lipgloss.Top, accounts, right)
 	}
-	right := lipgloss.JoinVertical(lipgloss.Left, messages, m.renderContentPane())
-	main := lipgloss.JoinHorizontal(lipgloss.Top, accounts, right)
 	view := m.joinMainAndStatus(main, m.renderStatusBar())
 
 	if m.overlay != overlayNone {
@@ -4542,6 +4556,9 @@ func (m Model) renderPaneHint(p pane) string {
 		if m.contentLineCount > 0 {
 			pct := min(100, (m.viewport.YOffset+m.viewport.Height)*100/m.contentLineCount)
 			progress = fmt.Sprintf("%d%%  ", pct)
+		}
+		if m.readerMaximized {
+			progress += m.keyHint(m.keys.MaximizeReader) + " restore  "
 		}
 		hint = progress + m.keyHint(m.keys.Up) + "/" + m.keyHint(m.keys.Down) + " line  " +
 			m.keyHint(m.keys.VisualSelect) + "/" + m.keyHint(m.keys.VisualLine) + " select  " +
@@ -5792,7 +5809,12 @@ func (m *Model) refreshContentAfterPaneResize() {
 	}
 }
 
+// feedsPaneWidth is the accounts pane's outer width; zero while the reading
+// pane fills the window.
 func (m *Model) feedsPaneWidth() int {
+	if m.readerMaximized {
+		return 0
+	}
 	w := m.width * m.accountsWidthPercent() / 100
 	return clamp(w, 1, max(1, m.width-1))
 }
@@ -5805,7 +5827,19 @@ func (m *Model) mainHeight() int        { return m.height - 1 }
 func (m *Model) accountsPaneContentWidth() int  { return max(1, m.feedsPaneWidth()-2) }
 func (m *Model) accountsPaneContentHeight() int { return max(1, m.mainHeight()-2) }
 
+// articlesPaneOuterHeight is the messages pane's outer height as drawn; zero
+// while the reading pane fills the window.
 func (m *Model) articlesPaneOuterHeight() int {
+	if m.readerMaximized {
+		return 0
+	}
+	return m.listPaneOuterHeight()
+}
+
+// listPaneOuterHeight is the messages pane's height in the three-pane layout.
+// List scrolling keeps using it while reading full screen, so the list is
+// where it was when the panes come back.
+func (m *Model) listPaneOuterHeight() int {
 	h := m.mainHeight() * m.messagesHeightPercent() / 100
 	if m.mainHeight() <= 6 {
 		return max(1, h)
@@ -5817,7 +5851,7 @@ func (m *Model) articlesPaneOuterHeight() int {
 // its full 4-sided focus border is subtracted.
 func (m *Model) messagesPaneContentWidth() int { return max(1, m.articlesPaneWidth()-2) }
 func (m *Model) articlesPaneContentHeight() int {
-	return max(2, m.articlesPaneOuterHeight()-2)
+	return max(2, m.listPaneOuterHeight()-2)
 }
 
 // clampMessageListViewport keeps focus visible after terminal geometry changes.

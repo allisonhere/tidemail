@@ -101,6 +101,13 @@ palette does the same without opening the source. Saving needs a connection,
 because TideMail fetches the original from the server. `Ctrl+U` opens the mailing list's
 unsubscribe option when the message provides one.
 
+Press `Alt+M` to read the open message full screen, the way `Alt+M` maximizes
+compose. The folder and message panes step aside and the text rewraps to the
+full width. Every reading key still works, including reply, forward,
+attachments, links and find. Press `Alt+M` again, or `Esc`, to bring the panes
+back as they were, with the same message selected. It lasts until you restore
+it or quit.
+
 ## Expandable conversations
 
 Press `g` to toggle conversation grouping (also in Settings → Display).

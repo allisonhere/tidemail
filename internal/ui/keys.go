@@ -97,6 +97,7 @@ type KeyMap struct {
 	MoveAccountDown  key.Binding
 	IndentFolder     key.Binding
 	OutdentFolder    key.Binding
+	MaximizeReader   key.Binding
 
 	MaximizeCompose key.Binding
 	AttachFile      key.Binding
@@ -216,6 +217,7 @@ var DefaultKeys = KeyMap{
 	MoveAccountDown:  key.NewBinding(key.WithKeys("J"), key.WithHelp("shift+j", "move account down")),
 	IndentFolder:     key.NewBinding(key.WithKeys(">"), key.WithHelp(">", "nest folder under the one above")),
 	OutdentFolder:    key.NewBinding(key.WithKeys("<"), key.WithHelp("<", "move folder out of its parent")),
+	MaximizeReader:   key.NewBinding(key.WithKeys("alt+m"), key.WithHelp("alt+m", "full-screen reading")),
 
 	MaximizeCompose: key.NewBinding(key.WithKeys("alt+m"), key.WithHelp("alt+m", "maximize/restore compose")),
 	AttachFile:      key.NewBinding(key.WithKeys("alt+f"), key.WithHelp("alt+f", "attach file")),
