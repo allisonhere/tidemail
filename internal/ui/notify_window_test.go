@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -440,7 +441,14 @@ func TestNotificationWindowKDE(t *testing.T) {
 	t.Setenv("KDE_SESSION_VERSION", "6")
 
 	fake := &fakeKWinTransport{}
-	fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+	fake.onRun = func(ctx context.Context, _, _ string, listener any) error {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Fatal("notificationWindow context has no deadline")
+		}
+		if remaining := time.Until(deadline); remaining <= time.Second || remaining > 2*time.Second {
+			t.Fatalf("notificationWindow deadline remaining = %v, want near 2s", remaining)
+		}
 		data := `[{"uuid":"{pinned}","pid":` + strconv.Itoa(os.Getpid()) + `,"caption":"TideMail","active":false}]`
 		if derr := listener.(*kdeProbeListener).Candidates(data); derr != nil {
 			return derr
