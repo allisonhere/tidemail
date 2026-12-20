@@ -292,7 +292,11 @@ func (m *Model) scheduleDestructive(kind destructiveActionKind, entries []pendin
 			action.ReplacementID = replacement.ID
 		}
 	}
-	timer := tea.Tick(destructiveUndoWindow, func(time.Time) tea.Msg { return CommitDestructiveActionMsg{ID: id} })
+	timer := m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(destructiveUndoWindow, func(time.Time) tea.Msg {
+			return CommitDestructiveActionMsg{ID: id}
+		})
+	})
 	// The read clock also redraws the undo gauge in the status bar.
 	return tea.Batch(timer, m.ensureReadAnimation())
 }

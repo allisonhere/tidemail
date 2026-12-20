@@ -122,6 +122,7 @@ func finishRead(t *testing.T, m Model, done <-chan tea.Msg) Model {
 		if _, ok := msg.(readRemoteCompletedMsg); !ok {
 			t.Fatalf("unexpected completion %T", msg)
 		}
+		m = withSettleBackground(m)
 		next, follow := m.Update(msg)
 		return settle(t, next.(Model), follow)
 	case <-time.After(3 * time.Second):
@@ -473,6 +474,7 @@ func TestServerConfirmedReadPartialBatch(t *testing.T) {
 
 func TestServerConfirmedUnreadOrdering(t *testing.T) {
 	m, entered, release := readPendingModel(t)
+	m = withSettleBackground(m)
 	msg := m.messages[0]
 	if err := m.db.MarkRead(msg.ID, true); err != nil {
 		t.Fatal(err)
@@ -533,6 +535,7 @@ func TestServerConfirmedReadLocalAndErrors(t *testing.T) {
 
 func TestServerConfirmedReadStaleReloadsAndCompletionOrder(t *testing.T) {
 	m, entered, release := readPendingModel(t)
+	m = withSettleBackground(m)
 	staleMessages := m.loadMailboxMessagesCmd(m.messages[0].MailboxID)()
 	staleAccounts := m.loadAccountsCmd()()
 	first := m.setMessageReadCmd(m.messages[0], true, true)
@@ -576,6 +579,7 @@ func TestServerConfirmedReadStaleReloadsAndCompletionOrder(t *testing.T) {
 
 func TestServerConfirmedReadToggleBeforeReload(t *testing.T) {
 	m, entered, release := readPendingModel(t)
+	m = withSettleBackground(m)
 	msg := m.messages[0]
 	cmd := m.setMessageReadCmd(msg, true, false)
 	done := readRemoteResults(cmd)

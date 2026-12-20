@@ -20,6 +20,10 @@ type readerMouseSelection struct {
 	view                     *readerSelectionViewCache
 }
 
+// readerSelectionTickInterval is the autoscroll repeat interval while the
+// pointer is dragged outside the content pane.
+const readerSelectionTickInterval = 40 * time.Millisecond
+
 type readerSelectionTick uint64
 
 func (m *Model) clearReaderMouseSelection() {
@@ -78,7 +82,9 @@ func (m *Model) readerMouseScrollCmd() tea.Cmd {
 	}
 	s.pending = true
 	generation := s.generation
-	return tea.Tick(40*time.Millisecond, func(time.Time) tea.Msg { return readerSelectionTick(generation) })
+	return m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(readerSelectionTickInterval, func(time.Time) tea.Msg { return readerSelectionTick(generation) })
+	})
 }
 
 func (m Model) handleReaderSelectionTick(t readerSelectionTick) (tea.Model, tea.Cmd) {

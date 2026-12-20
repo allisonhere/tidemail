@@ -50,7 +50,7 @@ func conversationReadModel(t *testing.T, reads []bool) (Model, chan struct{}, ch
 	m.cfg.Display.UnreadFirst = true
 	m.applyFilter()
 	m.setViewportForCurrentRow()
-	return m, entered, release, ids
+	return withSettleBackground(m), entered, release, ids
 }
 
 func receiveReadResult(t *testing.T, done <-chan tea.Msg) tea.Msg {
@@ -259,6 +259,7 @@ func TestConversationReadSingleMessageAdvancementUnchanged(t *testing.T) {
 		for _, read := range []bool{false, true} {
 			t.Run(fmt.Sprintf("threaded=%t/read=%t", threaded, read), func(t *testing.T) {
 				m, entered, release := readPendingModel(t)
+				m = withSettleBackground(m)
 				ids := messageIDs(m.messages)
 				m.cfg.Display.ThreadedConversations = threaded
 				m.cfg.Display.UnreadFirst = true

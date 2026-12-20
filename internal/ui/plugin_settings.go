@@ -305,7 +305,7 @@ func (m Model) handlePluginSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if !keyringInUse() {
 				return m, save
 			}
-			return m, afterKeyringUnlock(save)
+			return m, m.afterKeyringUnlock(save)
 		default:
 			var cmd tea.Cmd
 			st.input, cmd = st.input.Update(msg)

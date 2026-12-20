@@ -248,7 +248,7 @@ func (m *Model) ensureReadAnimation() tea.Cmd {
 	}
 	m.readAnimationRunning = true
 	m.readAnimationGeneration++
-	return readAnimationTick(m.readAnimationGeneration)
+	return m.backgroundBuilder(func() tea.Cmd { return readAnimationTick(m.readAnimationGeneration) })
 }
 
 // Reload through the normal view-specific SQL ordering and ID-based selection.

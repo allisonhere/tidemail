@@ -204,7 +204,7 @@ func (m *Model) startSystemWatchIfNeeded() tea.Cmd {
 	if !isMatchSystem(m.cfg.Theme) {
 		return nil
 	}
-	return openSystemWatchCmd(m.systemWatchGeneration)
+	return m.backgroundCommand(openSystemWatchCmd(m.systemWatchGeneration))
 }
 
 func (m Model) handleSystemWatcherOpened(msg systemWatcherOpenedMsg) (tea.Model, tea.Cmd) {
@@ -217,7 +217,7 @@ func (m Model) handleSystemWatcherOpened(msg systemWatcherOpenedMsg) (tea.Model,
 	}
 	m.stopSystemWatch()
 	m.systemWatcher = msg.watcher
-	listen := listenSystemSchemeCmd(msg.generation, msg.watcher)
+	listen := m.backgroundCommand(listenSystemSchemeCmd(msg.generation, msg.watcher))
 	if setSystemScheme(msg.watcher.Initial()) {
 		return m, tea.Batch(listen, m.reapplySystemTheme())
 	}
@@ -235,7 +235,7 @@ func (m Model) handleSystemSchemeChanged(msg systemSchemeChangedMsg) (tea.Model,
 		m.systemWatcher = nil
 		return m, nil
 	}
-	listen := listenSystemSchemeCmd(msg.generation, m.systemWatcher)
+	listen := m.backgroundCommand(listenSystemSchemeCmd(msg.generation, m.systemWatcher))
 	if setSystemScheme(msg.scheme) {
 		return m, tea.Batch(listen, m.reapplySystemTheme())
 	}

@@ -416,7 +416,7 @@ func TestRightFromMessageListMarksUnreadMessageRead(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.Accounts = []config.AccountConfig{{ID: "cfg-acct", Name: "Acct"}}
-	m := NewModel(database, cfg, "dev", false)
+	m := withSettleBackground(NewModel(database, cfg, "dev", false))
 	m.focused = paneMessages
 	m.accounts = []db.Account{{ID: accountID, ConfigID: "cfg-acct", Name: "Acct"}}
 	m.messages = msgs

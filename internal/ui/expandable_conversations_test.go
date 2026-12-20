@@ -297,7 +297,7 @@ func TestExpandableParentActionScope(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/child=%t", action, child), func(t *testing.T) {
 				t.Setenv("XDG_DATA_HOME", t.TempDir())
 				f := newUndoTestFixture(t, 3)
-				m := f.model
+				m := withSettleBackground(f.model)
 				m.cfg.Display.ThreadedConversations = true
 				m.cfg.Display.MarkReadOnFocus = false
 				m.cfg.Display.MarkReadOnOpen = false

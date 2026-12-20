@@ -382,6 +382,10 @@ type Model struct {
 	readAnimationRunning    bool
 	readAnimationGeneration uint64
 	readSession             readSessionFunc // optional session seam for deterministic read-operation tests
+	// backgroundPolicy wraps long-lived commands (ticks, watchers, listeners)
+	// so the test settle helper can skip them instead of waiting on them.
+	// Nil in production, where commands are returned unchanged.
+	backgroundPolicy func(tea.Cmd) tea.Cmd
 
 	// bodyCache memoises rendered message bodies and viewportCache the
 	// finished reading-pane content. Held by pointer so writes survive
@@ -554,6 +558,33 @@ func (m Model) RestartExecPath() string { return m.restartExecPath }
 // restarts also use tea.Quit, but should hand off without showing quit status.
 func (m Model) QuitActivated() bool { return m.quitActivated }
 
+// applyBackgroundPolicy marks a long-lived command for the test settle helper.
+// A nil policy is production: the command is returned unchanged.
+func applyBackgroundPolicy(policy func(tea.Cmd) tea.Cmd, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil || policy == nil {
+		return cmd
+	}
+	return policy(cmd)
+}
+
+// backgroundCommand wraps cmd with the model's background policy.
+func (m Model) backgroundCommand(cmd tea.Cmd) tea.Cmd {
+	return applyBackgroundPolicy(m.backgroundPolicy, cmd)
+}
+
+// backgroundBuilder runs build in production and skips it under the test
+// background policy. Timers are created inside build so a skipped command
+// never starts a timer or ticker; a nil backgroundPolicy is production.
+func (m Model) backgroundBuilder(build func() tea.Cmd) tea.Cmd {
+	if build == nil {
+		return nil
+	}
+	if m.backgroundPolicy == nil {
+		return build()
+	}
+	return m.backgroundPolicy(nil)
+}
+
 func NewModel(database *db.DB, cfg config.Config, currentVersion string, previewManualUpdate bool) Model {
 	// Every account must carry its stable ID by the time the model joins config
 	// blocks to database rows. Load and Save both stamp them, but a Config
@@ -675,36 +706,42 @@ func (m Model) Init() tea.Cmd {
 	// The spinner tick loop is started lazily by ensureSpinner when a loading
 	// state begins — not here. Kicking it at startup would re-render the idle TUI
 	// ~10×/sec forever (the spinner self-reschedules on every tick).
-	cmds := []tea.Cmd{m.loadAccountsCmd(), resumeTickCmd(), retentionTickCmd(retentionFirstTick)}
+	cmds := []tea.Cmd{
+		m.loadAccountsCmd(),
+		m.backgroundBuilder(resumeTickCmd),
+		m.backgroundBuilder(func() tea.Cmd { return retentionTickCmd(retentionFirstTick) }),
+	}
 	if cmd := m.ensureSpinner(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
 	if isMatchOmarchy(m.cfg.Theme) {
-		cmds = append(cmds, omarchyWatchCmd(m.omarchyWatchGeneration))
+		cmds = append(cmds, m.backgroundBuilder(func() tea.Cmd { return omarchyWatchCmd(m.omarchyWatchGeneration) }))
 	}
 	if isMatchSystem(m.cfg.Theme) {
 		if cmd := openSystemWatchCmd(m.systemWatchGeneration); cmd != nil {
-			cmds = append(cmds, cmd)
+			cmds = append(cmds, m.backgroundCommand(cmd))
 		}
 	}
 	if !m.previewManualUpdateUI {
 		if cmd := m.maybeCheckForUpdatesCmd(false); cmd != nil {
-			cmds = append(cmds, cmd)
+			cmds = append(cmds, m.backgroundCommand(cmd))
 		}
 	}
 	if m.updateInProgress() {
-		cmds = append(cmds, tickUpdateProgress())
+		cmds = append(cmds, m.backgroundBuilder(tickUpdateProgress))
 	}
 	if cmd := m.pluginEventListenCmd(); cmd != nil {
-		cmds = append(cmds, cmd)
+		cmds = append(cmds, m.backgroundCommand(cmd))
 	}
 	if cmd := m.openNotifierCmd(); cmd != nil {
-		cmds = append(cmds, cmd)
+		cmds = append(cmds, m.backgroundCommand(cmd))
 	}
 	if cmd := loadNeedsYouCountCmd(m.db); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
-	if cmd := supportNudgeCmd(m.db, m.cfg.Display.SupportReminder, time.Now()); cmd != nil {
+	if cmd := m.backgroundBuilder(func() tea.Cmd {
+		return supportNudgeCmd(m.db, m.cfg.Display.SupportReminder, time.Now())
+	}); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
 	// Overdue snoozes (TideMail was closed past their time) end now.
@@ -941,7 +978,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		id := msg.ID
-		watchdog := tea.Tick(destructiveCommitTimeout, func(time.Time) tea.Msg { return DestructiveCommitTimeoutMsg{ID: id} })
+		watchdog := m.backgroundBuilder(func() tea.Cmd {
+			return tea.Tick(destructiveCommitTimeout, func(time.Time) tea.Msg {
+				return DestructiveCommitTimeoutMsg{ID: id}
+			})
+		})
 		return m, tea.Batch(commit, watchdog)
 
 	case DestructiveCommitTimeoutMsg:
@@ -1035,7 +1076,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.updateProgress = min(100, m.updateProgress+updateProgressStep)
 		if m.updateProgress < 100 {
-			return m, tickUpdateProgress()
+			return m, m.backgroundBuilder(tickUpdateProgress)
 		}
 		if m.updateInstallReady {
 			return m.finalizeUpdateInstall()
@@ -1446,7 +1487,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.KeyringTried = true
 			m.accountManager.busy = true
 			m.accountManager.busyMsg = "SAVING..."
-			return m, afterKeyringUnlock(func() tea.Msg { return msg })
+			return m, m.afterKeyringUnlock(func() tea.Msg { return msg })
 		}
 		previousCfg := m.cfg
 		nextCfg := m.cfg
@@ -1564,7 +1605,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The sync is the ordinary incremental one, so reconciliation, filters,
 		// and notifications all behave exactly as on a polling tick.
 		return m, tea.Batch(
-			waitIdleCmd(msg.Watcher, msg.AccountID, msg.MailboxID),
+			m.backgroundCommand(waitIdleCmd(msg.Watcher, msg.AccountID, msg.MailboxID)),
 			m.syncMailboxCmd(msg.MailboxID, false),
 		)
 
@@ -1819,7 +1860,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, expired
 		}
 		m.readAnimationFrame = (m.readAnimationFrame + 1) % len(readAnimationFrames)
-		return m, tea.Batch(expired, readAnimationTick(m.readAnimationGeneration))
+		return m, tea.Batch(expired, m.backgroundBuilder(func() tea.Cmd { return readAnimationTick(m.readAnimationGeneration) }))
 	case readRemoteCompletedMsg:
 		cmd := m.finishReadChanges(msg)
 		return m, cmd
@@ -3085,6 +3126,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case keyMatches(msg, m.keys.Settings):
 		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
+		m.settings.backgroundPolicy = m.backgroundPolicy
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.loadSettingsFilters()
 		m.overlay = overlaySettings
@@ -4944,8 +4986,10 @@ func (m Model) showAvailableUpdatePrompt() bool {
 
 func (m *Model) clearStatusCmd() tea.Cmd {
 	gen := m.statusGeneration
-	return tea.Tick(4*time.Second, func(time.Time) tea.Msg {
-		return StatusClearMsg{Generation: gen}
+	return m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(4*time.Second, func(time.Time) tea.Msg {
+			return StatusClearMsg{Generation: gen}
+		})
 	})
 }
 
@@ -4973,7 +5017,7 @@ func (m *Model) ensureSpinner() tea.Cmd {
 		return nil
 	}
 	m.spinnerRunning = true
-	return m.spinner.Tick
+	return m.backgroundBuilder(func() tea.Cmd { return m.spinner.Tick })
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -5081,6 +5125,7 @@ func (m *Model) clampSidebarOffset() {
 
 func (m Model) newAccountManager() AccountManager {
 	am := NewAccountManager(m.db)
+	am.backgroundPolicy = m.backgroundPolicy
 	am.mode = amList
 	am.setData(m.accounts, m.mailboxes, m.cfg.Accounts, m.cfg.OAuth, m.cfg.ExplicitDefaultAccountID())
 	am.oauthBrowser = m.cfg.Display.Browser
@@ -5432,7 +5477,9 @@ func (m *Model) startPillFade(from alertPill) tea.Cmd {
 	m.pillFadeStart = time.Now()
 	m.pillFadeGeneration++
 	gen := m.pillFadeGeneration
-	return tea.Tick(pillFadeInterval, func(time.Time) tea.Msg { return pillFadeTickMsg{Generation: gen} })
+	return m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(pillFadeInterval, func(time.Time) tea.Msg { return pillFadeTickMsg{Generation: gen} })
+	})
 }
 
 // pillFadeTick re-arms the fade until it is done; the tick itself only exists
@@ -5446,7 +5493,9 @@ func (m *Model) pillFadeTick(msg pillFadeTickMsg) tea.Cmd {
 		return nil
 	}
 	gen := msg.Generation
-	return tea.Tick(pillFadeInterval, func(time.Time) tea.Msg { return pillFadeTickMsg{Generation: gen} })
+	return m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(pillFadeInterval, func(time.Time) tea.Msg { return pillFadeTickMsg{Generation: gen} })
+	})
 }
 
 // fadedPill returns p blended from the fade's starting pill by how far the

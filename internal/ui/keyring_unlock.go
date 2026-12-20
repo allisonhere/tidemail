@@ -31,13 +31,15 @@ type keyringReadyMsg struct{}
 
 // afterKeyringUnlock waits off the UI loop for the user to unlock the keychain,
 // then delivers next. A notice appears if that takes a moment.
-func afterKeyringUnlock(next func() tea.Msg) tea.Cmd {
+func (m Model) afterKeyringUnlock(next func() tea.Msg) tea.Cmd {
 	return tea.Batch(
 		func() tea.Msg {
 			unlockKeyring()
 			return next()
 		},
-		tea.Tick(keyringNoticeDelay, func(time.Time) tea.Msg { return keyringNoticeMsg{} }),
+		m.backgroundBuilder(func() tea.Cmd {
+			return tea.Tick(keyringNoticeDelay, func(time.Time) tea.Msg { return keyringNoticeMsg{} })
+		}),
 	)
 }
 
@@ -63,7 +65,7 @@ func (m *Model) saveSettingsSecrets(before config.AIConfig) tea.Cmd {
 		return nil
 	}
 	m.settingsSavePending = true
-	return afterKeyringUnlock(func() tea.Msg { return keyringReadyMsg{} })
+	return m.afterKeyringUnlock(func() tea.Msg { return keyringReadyMsg{} })
 }
 
 func (m *Model) finishSettingsSave() tea.Cmd {

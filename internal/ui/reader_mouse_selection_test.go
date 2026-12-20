@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -61,6 +62,12 @@ func TestReaderMouseSelection(t *testing.T) {
 		if m.focused != paneContent {
 			t.Fatal("drag escaped reader")
 		}
+	}
+}
+
+func TestReaderSelectionTickInterval(t *testing.T) {
+	if readerSelectionTickInterval != 40*time.Millisecond {
+		t.Fatalf("readerSelectionTickInterval = %v, want 40ms", readerSelectionTickInterval)
 	}
 }
 

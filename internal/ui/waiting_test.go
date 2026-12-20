@@ -247,7 +247,7 @@ func newWaitingModel(t *testing.T) (Model, *waitingFixture) {
 	m.accounts, _ = database.ListAccounts()
 	m.mailboxes, _ = database.ListMailboxes(acc)
 	m.rebuildSidebar()
-	return m, f
+	return withSettleBackground(m), f
 }
 
 // add stores a message hoursAgo old and returns its row ID.

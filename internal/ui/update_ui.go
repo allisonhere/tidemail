@@ -83,7 +83,7 @@ func (m *Model) beginUpdateInstall() tea.Cmd {
 	m.updateInstallErr = nil
 	m.updateInstall = update.InstallResult{}
 	m.syncSettingsUpdateState()
-	return tea.Batch(m.downloadUpdateCmd(m.updateInfo), tickUpdateProgress())
+	return tea.Batch(m.downloadUpdateCmd(m.updateInfo), m.backgroundBuilder(tickUpdateProgress))
 }
 
 func (m Model) updateInProgress() bool {
@@ -230,6 +230,7 @@ func (m *Model) applyManualUpdatePreview() {
 	}
 	m.cfg.Updates.LastCheckedUnix = now.Unix()
 	m.settings = newSettings(m.cfg, m.settingsUpdateState())
+	m.settings.backgroundPolicy = m.backgroundPolicy
 	m.settings.pluginsAvailable = m.pluginsVisible()
 	m.loadSettingsFilters()
 	m.settings.setFocusedPane(settingsPaneDetail)

@@ -45,11 +45,11 @@ func (m Model) handleResumeTick(msg resumeTickMsg) (tea.Model, tea.Cmd) {
 	prev := m.lastResumeTick
 	m.lastResumeTick = msg.at
 	if !resumedAfterGap(prev, msg.at) {
-		return m, resumeTickCmd()
+		return m, m.backgroundBuilder(resumeTickCmd)
 	}
 	logIdle("resume\twall clock advanced %v since last check; restarting watchers and sync timers", msg.at.Sub(prev).Round(time.Second))
 	// Drop the possibly dead IDLE connections and start fresh ones, then re-arm
 	// every poll timer (invalidating late ones) and sync right away.
 	m.stopIdleWatchers()
-	return m, tea.Batch(m.startIdleWatchers(), m.startSyncTimers(false), resumeTickCmd())
+	return m, tea.Batch(m.startIdleWatchers(), m.startSyncTimers(false), m.backgroundBuilder(resumeTickCmd))
 }

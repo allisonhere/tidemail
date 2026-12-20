@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 	"time"
+
+	"github.com/allisonhere/tidemail/internal/config"
 )
 
 func TestResumedAfterGap(t *testing.T) {
@@ -34,5 +36,21 @@ func TestResumeTickRearms(t *testing.T) {
 	}
 	if !got.(Model).lastResumeTick.Equal(now) {
 		t.Fatal("tick time not recorded")
+	}
+}
+
+func TestResumeTickAfterGapRearmsEverything(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+	m.lastResumeTick = now.Add(-time.Hour)
+	got, cmd := m.handleResumeTick(resumeTickMsg{at: now})
+	if cmd == nil || !got.(Model).lastResumeTick.Equal(now) {
+		t.Fatal("a suspended gap must re-arm watchers, timers and the resume tick")
+	}
+	if *calls != 1 {
+		t.Fatalf("resume tick background wraps = %d, want 1", *calls)
+	}
+	if markers := backgroundStartCount(t, cmd); markers != 1 {
+		t.Fatalf("resume tick background markers = %d, want 1", markers)
 	}
 }

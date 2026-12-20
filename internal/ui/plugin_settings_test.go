@@ -223,6 +223,31 @@ func TestPluginSecretSetMaskedAndCleared(t *testing.T) {
 	}
 }
 
+func TestPluginSecretSaveWaitsForKeyring(t *testing.T) {
+	useMemorySecrets(t)
+	unlocks := fakeKeychain(t, true)
+	root := t.TempDir()
+	installSettingsPlugin(t, root, "smart")
+	m, _, _ := newEventModel(t, root, 1)
+	m = openSettingsForm(t, m, "smart")
+	m.plugins.settings.cursor = rowIndex(t, m, "API key")
+	m, _ = press(t, m, "enter")
+	m.plugins.settings.input.SetValue(testSecret)
+	m, cmd := press(t, m, "enter")
+	if cmd == nil {
+		t.Fatal("saving a secret while the keyring is in use should wait for unlock")
+	}
+	if *unlocks != 0 {
+		t.Fatal("secret saved before keyring unlock")
+	}
+	if msg := runUnlock(t, cmd); msg == nil {
+		t.Fatal("keyring unlock delivered nothing")
+	}
+	if *unlocks != 1 {
+		t.Fatalf("unlocks = %d, want 1", *unlocks)
+	}
+}
+
 func TestPluginTestRunsAsyncAndMasksSecret(t *testing.T) {
 	mem := useMemorySecrets(t)
 	_ = mem.Set("smart", "api_key", testSecret)

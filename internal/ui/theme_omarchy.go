@@ -167,7 +167,7 @@ func (m *Model) startOmarchyWatchIfNeeded() tea.Cmd {
 		return nil
 	}
 	m.omarchySig = omarchySignature()
-	return omarchyWatchCmd(m.omarchyWatchGeneration)
+	return m.backgroundBuilder(func() tea.Cmd { return omarchyWatchCmd(m.omarchyWatchGeneration) })
 }
 
 // handleOmarchyThemeTick is the live-follow poll. While the active theme is
@@ -180,7 +180,7 @@ func (m Model) handleOmarchyThemeTick(msg omarchyThemeTickMsg) (tea.Model, tea.C
 	}
 	sig := omarchySignature()
 	if sig == m.omarchySig {
-		return m, omarchyWatchCmd(msg.Generation)
+		return m, m.backgroundBuilder(func() tea.Cmd { return omarchyWatchCmd(msg.Generation) })
 	}
 	m.omarchySig = sig
 	merged, _ := MergedThemeFromConfig(m.cfg)
@@ -188,5 +188,5 @@ func (m Model) handleOmarchyThemeTick(msg omarchyThemeTickMsg) (tea.Model, tea.C
 	if m.activeMessageRowCount() > 0 {
 		m.setViewportForCurrentRow()
 	}
-	return m, tea.Batch(omarchyWatchCmd(msg.Generation), m.termColorsCmd(merged.Fg, merged.Bg))
+	return m, tea.Batch(m.backgroundBuilder(func() tea.Cmd { return omarchyWatchCmd(msg.Generation) }), m.termColorsCmd(merged.Fg, merged.Bg))
 }
