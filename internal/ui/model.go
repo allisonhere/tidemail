@@ -4356,7 +4356,13 @@ func (m Model) commandMessage() *db.Message {
 
 // ── View ─────────────────────────────────────────────────────────────────────
 
+// View renders the frame and records where its text caret is, so the
+// terminal cursor (and an input method's popup) can follow it.
 func (m Model) View() string {
+	return extractCaret(m.render())
+}
+
+func (m Model) render() string {
 	if m.width == 0 {
 		return ""
 	}

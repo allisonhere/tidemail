@@ -253,8 +253,8 @@ func (e editorArea) View() string {
 	// Cursor (which overwrites the cell) would hide it, as a thin bar did, and
 	// only covers the empty document and the end of a line. The vim mode
 	// indicator, not the cursor shape, tells Insert from Normal.
-	opts.Cursor = e.CursorStyle.Render(" ")
-	opts.CursorRune = func(s string) string { return e.CursorStyle.Render(s) }
+	opts.Cursor = markCaret(e.CursorStyle.Render(" "))
+	opts.CursorRune = func(s string) string { return markCaret(e.CursorStyle.Render(s)) }
 	return e.ed.View(opts)
 }
 

@@ -24,7 +24,18 @@ var termMu sync.Mutex
 // it still has Fd, which Bubble Tea needs to detect a terminal and its size.
 type serializedFile struct{ *os.File }
 
-func (f serializedFile) Write(p []byte) (int, error) { return writeLocked(f.File, p) }
+// Write also parks the hidden cursor at the caret after each frame (see
+// caretSuffix), in the same locked write so nothing lands in between.
+func (f serializedFile) Write(p []byte) (int, error) {
+	suffix := caretSuffix(p)
+	if suffix == nil {
+		return writeLocked(f.File, p)
+	}
+	if _, err := writeLocked(f.File, append(p[:len(p):len(p)], suffix...)); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
 
 // writeLocked writes p to w while holding termMu.
 func writeLocked(w io.Writer, p []byte) (int, error) {

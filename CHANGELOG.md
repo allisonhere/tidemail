@@ -28,6 +28,10 @@ All notable changes to TideMail are documented in this file.
   Seznam's. TideMail now looks for new mail by message number on those
   servers.
 
+- Input methods such as Mozc, fcitx and ibus now show uncommitted text and
+  their candidate list at the cursor in text fields, including compose's
+  Subject and message body, instead of in the bottom-left corner.
+
 ## v1.13.0
 
 ### Changed

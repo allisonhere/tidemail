@@ -91,9 +91,17 @@ func inputViewWithCursor(input textinput.Model, focused bool) string {
 	input.Cursor.TextStyle = block
 	input.Cursor.Blink = true // render the block via TextStyle instead of reverse-video
 	if input.Value() == "" {
-		return block.Render(" ") + input.View()
+		return markCaret(block.Render(" ")) + input.View()
 	}
-	return input.View()
+	view := input.View()
+	// The cursor is the only run drawn in the block style; mark where its
+	// styling opens. An unstyled block has nothing to find.
+	if open, _, ok := strings.Cut(block.Render("x"), "x"); ok && open != "" {
+		if i := strings.Index(view, open); i >= 0 {
+			return view[:i] + caretMarker + view[i:]
+		}
+	}
+	return view
 }
 
 // textInputWidth is the bubbles Width for input drawn by renderTextInput in a
