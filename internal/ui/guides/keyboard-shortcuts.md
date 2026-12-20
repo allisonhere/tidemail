@@ -43,6 +43,7 @@
 | `/` | Search messages |
 | `Shift+Left` / `Shift+Right` | Resize the accounts pane |
 | `Shift+Up` / `Shift+Down` | Resize the messages/content split |
+| `Alt+M` | Read the open message full screen; `Alt+M` again or `Esc` brings the panes back |
 | `u` | Toggle unread-only view |
 | `t` | Toggle starred-first sort (starred messages float to the top) |
 | `X` | In Needs You: dismiss the message; in Waiting on Them: stop waiting (mail and tags untouched) |

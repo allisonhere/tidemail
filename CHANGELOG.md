@@ -24,6 +24,11 @@ All notable changes to TideMail are documented in this file.
   (`:`), then pick a folder. Existing files are never overwritten. From scripts,
   use `tidemail messages export cache:ID --out DIR`. Suggested by @deutschem1.
   ([#297](https://github.com/allisonhere/tidemail/issues/297))
+- `Alt+M` reads the open message full screen, as it maximizes compose. The
+  folder and message panes step aside and the text rewraps to the full width;
+  every reading key still works. `Alt+M` again or `Esc` brings the panes back
+  with the same message selected. Suggested by @dhullazaran.
+  ([#298](https://github.com/allisonhere/tidemail/issues/298))
 
 ### Changed
 

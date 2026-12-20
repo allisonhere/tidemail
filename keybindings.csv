@@ -88,6 +88,7 @@ ToggleQuote,z,z,toggle quoted text,content
 ToggleHeaders,ctrl+e,ctrl+e,toggle full headers,content
 OpenInBrowser,ctrl+b,ctrl+b,view message in browser,message list+content
 ViewSource,ctrl+o,ctrl+o,"view message source (c copies, s saves as .eml)",message list+content
+MaximizeReader,alt+m,alt+m,read the open message full screen; alt+m or esc restores (session only),message list+content
 ToggleImages,i,i,load remote images (unsupported in foot/WezTerm),content
 TrustImages,I,I,always load remote images from this sender; press again to stop,content
 SaveAttach,ctrl+d,ctrl+d,save attachments,content
