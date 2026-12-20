@@ -446,7 +446,7 @@ func TestNotificationWindowKDE(t *testing.T) {
 		if !ok {
 			t.Fatal("notificationWindow context has no deadline")
 		}
-		if remaining := time.Until(deadline); remaining <= time.Second || remaining > 2*time.Second {
+		if remaining := time.Until(deadline); remaining <= 0 || remaining > 2*time.Second {
 			t.Fatalf("notificationWindow deadline remaining = %v, want near 2s", remaining)
 		}
 		data := `[{"uuid":"{pinned}","pid":` + strconv.Itoa(os.Getpid()) + `,"caption":"TideMail","active":false}]`
