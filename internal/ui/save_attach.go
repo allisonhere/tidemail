@@ -16,14 +16,41 @@ import (
 
 // saveAttachPickerKind says what the shared folder-browser picker is for,
 // since the same overlay (m.saveAttachPicker) is reused to save different
-// things — attachments, or the in-app log — by branching Confirm on it rather
-// than duplicating the browser.
+// things — attachments, the in-app log, or a whole message — by branching
+// Confirm on it rather than duplicating the browser.
 type saveAttachPickerKind int
 
 const (
 	saveAttachKindAttachments saveAttachPickerKind = iota
 	saveAttachKindLogs
+	saveAttachKindMessage
 )
+
+// closeSaveAttachPicker closes the picker, returning to the source view when
+// a message save started there.
+func (m *Model) closeSaveAttachPicker() {
+	m.saveAttachPicker.active = false
+	m.overlay = overlayNone
+	if m.saveAttachPickerKind == saveAttachKindMessage && m.saveMessage.fromSource && m.source.raw != "" {
+		m.overlay = overlaySource
+	}
+	m.saveMessage = saveMessageState{}
+}
+
+// saveToPickerFolder closes the picker and saves what it was opened for into
+// its current folder.
+func (m Model) saveToPickerFolder() (tea.Model, tea.Cmd) {
+	message := m.saveMessage
+	m.closeSaveAttachPicker()
+	dir := m.saveAttachPicker.currentDir
+	switch m.saveAttachPickerKind {
+	case saveAttachKindLogs:
+		return m, saveLogsCmdTo(logBufferPlainText(m.logBuffer), dir)
+	case saveAttachKindMessage:
+		return m, saveMessageCmdTo(message, dir)
+	}
+	return m, saveAttachmentsCmdTo(m.db, m.contentAttachments, dir)
+}
 
 func (m *Model) openSaveAttachPicker(dir string) error {
 	fe, err := listDirEntries(dir, m.saveAttachPicker.showHidden)
@@ -73,8 +100,7 @@ func (m *Model) saveAttachPickerEnterDir() {
 func (m *Model) saveAttachPickerUpDir() {
 	parent := filepath.Dir(m.saveAttachPicker.currentDir)
 	if parent == m.saveAttachPicker.currentDir {
-		m.saveAttachPicker.active = false
-		m.overlay = overlayNone
+		m.closeSaveAttachPicker()
 		return
 	}
 	m.openSaveAttachPicker(parent) //nolint:errcheck // retain the current directory on failure
@@ -83,8 +109,7 @@ func (m *Model) saveAttachPickerUpDir() {
 func (m Model) handleSaveAttachPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case keyMatches(msg, m.keys.Cancel):
-		m.saveAttachPicker.active = false
-		m.overlay = overlayNone
+		m.closeSaveAttachPicker()
 		return m, nil
 
 	case keyMatches(msg, m.keys.Up):
@@ -97,8 +122,7 @@ func (m Model) handleSaveAttachPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case keyMatches(msg, m.keys.Confirm):
 		if m.saveAttachPicker.cursor < 0 || m.saveAttachPicker.cursor >= len(m.saveAttachPicker.entries) {
-			m.saveAttachPicker.active = false
-			m.overlay = overlayNone
+			m.closeSaveAttachPicker()
 			return m, nil
 		}
 		entry := m.saveAttachPicker.entries[m.saveAttachPicker.cursor]
@@ -107,12 +131,7 @@ func (m Model) handleSaveAttachPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// "select this folder" entry or a file — choose current directory
-		m.saveAttachPicker.active = false
-		m.overlay = overlayNone
-		if m.saveAttachPickerKind == saveAttachKindLogs {
-			return m, saveLogsCmdTo(logBufferPlainText(m.logBuffer), m.saveAttachPicker.currentDir)
-		}
-		return m, saveAttachmentsCmdTo(m.db, m.contentAttachments, m.saveAttachPicker.currentDir)
+		return m.saveToPickerFolder()
 
 	case keyMatches(msg, m.keys.Left), keyMatches(msg, m.keys.Back):
 		m.saveAttachPickerUpDir()
@@ -260,30 +279,9 @@ func saveAttachmentsCmd(database *db.DB, atts []db.Attachment, downloads string)
 	}
 }
 
-// Reserve the destination atomically so existing files and symlinks are never
-// overwritten, including when two saves run concurrently.
+// saveAttachmentFile writes one attachment under its cleaned name, never
+// overwriting anything (see writeNewFile).
 func saveAttachmentFile(dir string, a db.Attachment) error {
-	name := filename.Safe(a.Filename)
-	ext := filepath.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
-	for n := 0; ; n++ {
-		candidate := name
-		if n > 0 {
-			candidate = fmt.Sprintf("%s (%d)%s", stem, n, ext)
-		}
-		path := filepath.Join(dir, candidate)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if errors.Is(err, os.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		_, writeErr := f.Write(a.Data)
-		closeErr := f.Close()
-		if writeErr != nil {
-			return writeErr
-		}
-		return closeErr
-	}
+	_, err := writeNewFile(dir, filename.Safe(a.Filename), a.Data, 0o644)
+	return err
 }

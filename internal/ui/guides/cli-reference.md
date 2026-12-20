@@ -265,6 +265,30 @@ are preserved; collisions receive numeric suffixes before the extension
 (`report-1.pdf`), which can make a name slightly longer. Files are created with mode 0600. A fetch failure writes no files; an output error can leave
 earlier files saved. Repeating an export creates additional files.
 
+## Save a message as .eml
+
+```bash
+tidemail messages export cache:123 --out ./archive --json
+```
+
+Saves one cached message as an `.eml` file: its complete source exactly as the
+server stores it, attachments included, as `Ctrl+O` then `s` does in the TUI.
+The cache keeps no original copy, so the message is always fetched from IMAP,
+without marking it read. This needs the original account and known, matching
+mailbox UIDVALIDITY; sync in the TUI first if identity is unknown or stale.
+`--out DIR` is required; missing directories are created with private permissions.
+
+The file is named after the message's date and subject, cleaned like attachment
+names (`2026-12-20-your-order-1234.eml`; `message.eml` when there is neither).
+Existing files and symlinks are preserved; a collision gets a numeric suffix
+(`2026-12-20-your-order-1234-1.eml`). The file is created with mode 0600. A
+fetch failure writes nothing. JSON uses the standard envelope with `data.id` and
+one entry in `data.items`: `name`, absolute `path`, byte `size` and `type`
+(`message/rfc822`). Plain output prints the saved path.
+
+The file contains the body and every attachment, so agent mode requires both
+`messages.read` and `attachments.read`.
+
 ## Threads and read metadata
 
 `messages read cache:ID` also returns `reply_to`, `in_reply_to`, `references`,
@@ -391,6 +415,7 @@ agent_permissions = [
 ```
 
 `attachments.read` grants attachment export through `messages attachments`.
+`messages export` needs both `messages.read` and `attachments.read`.
 `messages.read` grants full cached body retrieval. `mail.send` grants the ability
 to send in agent mode, but the command still needs invocation approval through
 `--yes` or approved interactive preview. Agent queue processing and retry require

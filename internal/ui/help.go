@@ -166,7 +166,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"v/V", "visual select line range / whole message"},
 				{"y/ctrl+c", "copy selected message text; ctrl+c copies focus line (full URL on a LINKS row) without selection"},
 				{keys.ToggleHeaders.Help().Key, "toggle full email headers"},
-				{keys.ViewSource.Help().Key, "view the message source; c copies it (also from the message list)"},
+				{keys.ViewSource.Help().Key, "view the message source; c copies it, s saves it as an .eml file (also from the message list)"},
 				{keys.OpenInBrowser.Help().Key, "view the whole message in your browser, remote content blocked; press again to load images (also from the message list)"},
 				{keys.EditTags.Help().Key, "correct this message's classification and manage its tags"},
 				{keys.SaveAttach.Help().Key, "save all attachments to folder"},

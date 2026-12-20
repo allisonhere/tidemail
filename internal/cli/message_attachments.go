@@ -135,6 +135,17 @@ func runMessageAttachments(args []string, out, errOut io.Writer, jsonMode bool) 
 }
 
 func fetchMessageAttachments(database *db.DB, cfg config.Config, m db.Message) ([]db.Attachment, error) {
+	raw, err := fetchMessageRaw(database, cfg, m)
+	if err != nil {
+		return nil, err
+	}
+	return imap.DecodeBody(raw).AttachmentData, nil
+}
+
+// fetchMessageRaw fetches a cached message's exact RFC 822 bytes from its
+// server without marking it read, refusing when the cached identity cannot be
+// confirmed.
+func fetchMessageRaw(database *db.DB, cfg config.Config, m db.Message) ([]byte, error) {
 	mb, err := database.GetMailbox(m.MailboxID)
 	if err != nil {
 		return nil, err
@@ -171,7 +182,7 @@ func fetchMessageAttachments(database *db.DB, cfg config.Config, m db.Message) (
 		if m.MessageID != "" && conversation.NormalizeMessageID(header.Header.Get("Message-ID")) != conversation.NormalizeMessageID(m.MessageID) {
 			return nil, fmt.Errorf("message identity changed")
 		}
-		return imap.DecodeBody(raw).AttachmentData, nil
+		return raw, nil
 	}
 	return nil, fmt.Errorf("configured account not found")
 }

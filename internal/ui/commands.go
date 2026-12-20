@@ -122,6 +122,7 @@ func (m Model) mainCommandItems() []commandItem {
 	items = append(items, m.waitingCommandItems()...)
 	items = append(items, m.snoozeCommandItems()...)
 	items = append(items, commandItem{id: "view-source", label: "View message source", enabled: hasMessage || hasContent})
+	items = append(items, commandItem{id: "save-eml", label: "Save message as .eml file…", enabled: hasMessage || hasContent})
 	items = append(items, commandItem{id: "open-attachment", label: "Open attachment…", enabled: hasContent && len(m.contentAttachments) > 0})
 	items = append(items, commandItem{id: "plugin-catalog", label: "Browse available plugins…", enabled: true})
 	if _, ok := m.pgpPlugin(); ok {
@@ -163,7 +164,7 @@ func (m Model) summaryCommandItems() []commandItem {
 }
 
 func (m Model) saveAttachCommandItems() []commandItem {
-	canSave := len(m.contentAttachments) > 0 && m.saveAttachPicker.currentDir != ""
+	canSave := m.saveAttachPicker.currentDir != "" && (m.saveAttachPickerKind != saveAttachKindAttachments || len(m.contentAttachments) > 0)
 	canUp := m.saveAttachPicker.currentDir != "" && filepath.Dir(m.saveAttachPicker.currentDir) != m.saveAttachPicker.currentDir
 	return []commandItem{
 		{id: "save-attach-save", label: "Save to current folder", enabled: canSave},
@@ -333,6 +334,11 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 			return m.openSource(*cur)
 		}
 		return m, nil
+	case "save-eml":
+		if cur := m.commandMessage(); cur != nil {
+			return m.startSaveMessage(*cur)
+		}
+		return m, nil
 	case "pgp-decode":
 		if cur := m.commandMessage(); cur != nil {
 			return m.startPGPDecode(*cur)
@@ -376,15 +382,12 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "summary-close":
 		return m.handleSummaryKey(tea.KeyMsg{Type: tea.KeyEsc})
 	case "save-attach-save":
-		m.saveAttachPicker.active = false
-		m.overlay = overlayNone
-		return m, saveAttachmentsCmdTo(m.db, m.contentAttachments, m.saveAttachPicker.currentDir)
+		return m.saveToPickerFolder()
 	case "save-attach-up":
 		m.saveAttachPickerUpDir()
 		return m, nil
 	case "save-attach-cancel":
-		m.saveAttachPicker.active = false
-		m.overlay = overlayNone
+		m.closeSaveAttachPicker()
 		return m, nil
 	}
 	return m, nil

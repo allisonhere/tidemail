@@ -92,7 +92,13 @@ In the content pane, `Ctrl+E` shows the full headers and authentication results.
 complete source exactly as the server stores it, fetched fresh and without
 marking the message read; press `c` there to copy all of it to the clipboard.
 It also works from the message list and the command palette ("View message
-source"). `Ctrl+U` opens the mailing list's
+source"). Press `s` there to save the message as an `.eml` file, which other
+mail apps open and which keeps everything, attachments included. Choose a
+folder in the same browser attachments use; the file is named after the date
+and subject (`2026-12-20-your-order.eml`), is readable only by you, and never
+replaces an existing file. **Save message as .eml file…** in the command
+palette does the same without opening the source. Saving needs a connection,
+because TideMail fetches the original from the server. `Ctrl+U` opens the mailing list's
 unsubscribe option when the message provides one.
 
 ## Expandable conversations

@@ -136,7 +136,11 @@ func TestMessageAttachmentsArgumentsAndEmpty(t *testing.T) {
 	}
 }
 
-func TestMessageAttachmentsIMAPFallback(t *testing.T) {
+// imapMessageFixture serves raw from an in-memory IMAP INBOX and points the
+// cached fixture message at it. It returns the cached ID, the server port, a
+// logged-in client for checking flags, and the appended UID and UIDVALIDITY.
+func imapMessageFixture(t *testing.T, raw, messageID string) (int64, int, *imapclient.Client, *imap.AppendData) {
+	t.Helper()
 	id := mailReadFixture(t)
 	mem := imapmemserver.New()
 	user := imapmemserver.NewUser("testuser", "testpass")
@@ -151,19 +155,17 @@ func TestMessageAttachmentsIMAPFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go server.Serve(ln)
-	defer server.Close()
-	defer ln.Close()
+	go server.Serve(ln) //nolint:errcheck // stops when the test closes it
+	t.Cleanup(func() { server.Close(); ln.Close() })
 	conn, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := imapclient.New(conn, nil)
-	defer client.Close()
+	t.Cleanup(func() { client.Close() })
 	if err := client.Login("testuser", "testpass").Wait(); err != nil {
 		t.Fatal(err)
 	}
-	raw := "Message-ID: <attachment-test@example.com>\r\nSubject: Private body\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=abc\r\n\r\n--abc\r\nContent-Type: text/plain\r\n\r\nprivate body\r\n--abc\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=remote.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC/w==\r\n--abc--\r\n"
 	cmd := client.Append("INBOX", int64(len(raw)), nil)
 	if _, err := cmd.Write([]byte(raw)); err != nil {
 		t.Fatal(err)
@@ -184,14 +186,53 @@ func TestMessageAttachmentsIMAPFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec("UPDATE messages SET uid=?, message_id=?, has_attachment=1 WHERE id=?", uint32(appended.UID), "<attachment-test@example.com>", id); err != nil {
+	if _, err := database.Exec("UPDATE messages SET uid=?, message_id=?, has_attachment=1 WHERE id=?", uint32(appended.UID), messageID, id); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.SetMailboxUIDValidity(m.MailboxID, appended.UIDValidity); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{Accounts: []config.AccountConfig{{ID: "account-stable", User: "testuser", Password: "testpass", IMAPHost: "127.0.0.1", IMAPPort: ln.Addr().(*net.TCPAddr).Port}}}
-	m, err = database.GetMessage(id)
+	return id, ln.Addr().(*net.TCPAddr).Port, client, appended
+}
+
+// imapAccountConfig writes a config with one account on the fixture server.
+func imapAccountConfig(t *testing.T, permissions string, port int) {
+	t.Helper()
+	attachmentPermissions(t, permissions)
+	configPath := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "tidemail", "config.toml")
+	configText := fmt.Sprintf("agent_permissions = [%s]\n[[account]]\nid = 'account-stable'\nname = 'Personal'\nuser = 'testuser'\npassword = 'testpass'\nimap_host = '127.0.0.1'\nimap_port = %d\nimap_tls = false\nauth_method = 'password'\n", permissions, port)
+	if err := os.WriteFile(configPath, []byte(configText), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// assertUnread checks the fixture message on the server is still unseen.
+func assertUnread(t *testing.T, client *imapclient.Client, uid imap.UID) {
+	t.Helper()
+	if _, err := client.Select("INBOX", nil).Wait(); err != nil {
+		t.Fatal(err)
+	}
+	msgs, err := client.Fetch(imap.UIDSetNum(uid), &imap.FetchOptions{Flags: true}).Collect()
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("%v %v", msgs, err)
+	}
+	for _, flag := range msgs[0].Flags {
+		if flag == imap.FlagSeen {
+			t.Fatal("fetch marked message read")
+		}
+	}
+}
+
+func TestMessageAttachmentsIMAPFallback(t *testing.T) {
+	raw := "Message-ID: <attachment-test@example.com>\r\nSubject: Private body\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=abc\r\n\r\n--abc\r\nContent-Type: text/plain\r\n\r\nprivate body\r\n--abc\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=remote.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC/w==\r\n--abc--\r\n"
+	id, port, client, appended := imapMessageFixture(t, raw, "<attachment-test@example.com>")
+	database, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	cfg := config.Config{Accounts: []config.AccountConfig{{ID: "account-stable", User: "testuser", Password: "testpass", IMAPHost: "127.0.0.1", IMAPPort: port}}}
+	m, err := database.GetMessage(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,12 +242,7 @@ func TestMessageAttachmentsIMAPFallback(t *testing.T) {
 	}
 
 	// Exercise the command with both absent metadata and missing cached bytes.
-	attachmentPermissions(t, `'attachments.read'`)
-	configPath := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "tidemail", "config.toml")
-	configText := fmt.Sprintf("agent_permissions = ['attachments.read']\n[[account]]\nid = 'account-stable'\nname = 'Personal'\nuser = 'testuser'\npassword = 'testpass'\nimap_host = '127.0.0.1'\nimap_port = %d\nimap_tls = false\nauth_method = 'password'\n", ln.Addr().(*net.TCPAddr).Port)
-	if err := os.WriteFile(configPath, []byte(configText), 0600); err != nil {
-		t.Fatal(err)
-	}
+	imapAccountConfig(t, `'attachments.read'`, port)
 	for _, withMetadata := range []bool{false, true} {
 		if withMetadata {
 			if _, err := database.Exec("INSERT INTO attachments(message_id,filename,content_type,data,size) VALUES(?,?,?,X'',4)", id, "remote.bin", "application/octet-stream"); err != nil {
@@ -225,18 +261,7 @@ func TestMessageAttachmentsIMAPFallback(t *testing.T) {
 		}
 	}
 	// The fetch leaves the original message unread.
-	if _, err := client.Select("INBOX", nil).Wait(); err != nil {
-		t.Fatal(err)
-	}
-	msgs, err := client.Fetch(imap.UIDSetNum(appended.UID), &imap.FetchOptions{Flags: true}).Collect()
-	if err != nil || len(msgs) != 1 {
-		t.Fatalf("%v %v", msgs, err)
-	}
-	for _, flag := range msgs[0].Flags {
-		if flag == imap.FlagSeen {
-			t.Fatal("fetch marked message read")
-		}
-	}
+	assertUnread(t, client, appended.UID)
 	if err := database.SetMailboxUIDValidity(m.MailboxID, appended.UIDValidity+1); err != nil {
 		t.Fatal(err)
 	}

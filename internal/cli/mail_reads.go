@@ -40,6 +40,9 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 	if command == "messages" && action == "attachments" {
 		return runMessageAttachments(args, out, errOut, jsonMode)
 	}
+	if command == "messages" && action == "export" {
+		return runMessageExport(args, out, errOut, jsonMode)
+	}
 	fs := flag.NewFlagSet(command+" "+action, flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.BoolVar(&jsonMode, "json", jsonMode, "Print a versioned JSON envelope")
@@ -132,7 +135,7 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 		return fail("invalid_arguments", "--limit must be 1–1000 and --offset must be nonnegative.", 2)
 	}
 	if ((command == "accounts" || command == "mailboxes") && action != "list") || (command == "messages" && action != "list" && action != "search" && action != "read" && action != "thread") || (command == "outbox" && action != "list" && action != "status") {
-		hint := map[string]string{"mailboxes": "list", "accounts": "list", "messages": "list, search, read, thread, or attachments", "outbox": "list or status"}[command]
+		hint := map[string]string{"mailboxes": "list", "accounts": "list", "messages": "list, search, read, thread, attachments, or export", "outbox": "list or status"}[command]
 		message := fmt.Sprintf("Unknown subcommand %q; %s supports %s.", action, command, hint)
 		if command == "messages" {
 			message += ` Search with: tidemail messages search "query".`

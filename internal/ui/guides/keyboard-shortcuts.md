@@ -61,7 +61,7 @@
 | `Alt+P` | Select the previous LINKS entry and scroll it into view |
 | `Alt+P` on the account form's Password row | Enter the password in a native dialog (`zenity` or `kdialog`) |
 | `Ctrl+E` | Toggle email headers on/off |
-| `Ctrl+O` | View the message source; `c` copies it, `Esc` closes |
+| `Ctrl+O` | View the message source; `c` copies it, `s` saves it as an `.eml` file, `Esc` closes |
 | `Ctrl+B` | View the whole message in your browser (remote content blocked) |
 | `Ctrl+F` | Find in message; Find/Replace when composing in the body |
 | `v` / `V` | Visual select line range / whole message |

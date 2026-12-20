@@ -207,8 +207,11 @@ func (m Model) renderOverlay(base string) string {
 		inner := m.renderSaveAttachPicker(winW, winH, chrome)
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
 		title := "save attachments"
-		if m.saveAttachPickerKind == saveAttachKindLogs {
+		switch m.saveAttachPickerKind {
+		case saveAttachKindLogs:
 			title = "save logs"
+		case saveAttachKindMessage:
+			title = "save message · " + m.saveMessage.name
 		}
 		box = renderSoftPanelBox(inner, winW, "tidemail", title, chrome)
 
