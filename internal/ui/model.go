@@ -567,22 +567,35 @@ func applyBackgroundPolicy(policy func(tea.Cmd) tea.Cmd, cmd tea.Cmd) tea.Cmd {
 	return policy(cmd)
 }
 
+// applyBackgroundBuilder runs build in production and skips it under the test
+// background policy. Timers are created inside build so a skipped command
+// never starts a timer or ticker; a nil policy is production.
+func applyBackgroundBuilder(policy func(tea.Cmd) tea.Cmd, build func() tea.Cmd) tea.Cmd {
+	if build == nil {
+		return nil
+	}
+	if policy == nil {
+		return build()
+	}
+	return policy(nil)
+}
+
 // backgroundCommand wraps cmd with the model's background policy.
 func (m Model) backgroundCommand(cmd tea.Cmd) tea.Cmd {
 	return applyBackgroundPolicy(m.backgroundPolicy, cmd)
 }
 
-// backgroundBuilder runs build in production and skips it under the test
-// background policy. Timers are created inside build so a skipped command
-// never starts a timer or ticker; a nil backgroundPolicy is production.
+// backgroundBuilder runs build under the model's background policy.
 func (m Model) backgroundBuilder(build func() tea.Cmd) tea.Cmd {
-	if build == nil {
-		return nil
-	}
-	if m.backgroundPolicy == nil {
-		return build()
-	}
-	return m.backgroundPolicy(nil)
+	return applyBackgroundBuilder(m.backgroundPolicy, build)
+}
+
+// newSettingsPanel builds the settings overlay state for the current config
+// and carries the model's background policy so every entry point gets it.
+func (m Model) newSettingsPanel() Settings {
+	s := newSettings(m.cfg, m.settingsUpdateState())
+	s.backgroundPolicy = m.backgroundPolicy
+	return s
 }
 
 func NewModel(database *db.DB, cfg config.Config, currentVersion string, previewManualUpdate bool) Model {
@@ -3125,8 +3138,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case keyMatches(msg, m.keys.Settings):
 		cmd := m.rescanCustomThemes()
-		m.settings = newSettings(m.cfg, m.settingsUpdateState())
-		m.settings.backgroundPolicy = m.backgroundPolicy
+		m.settings = m.newSettingsPanel()
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.loadSettingsFilters()
 		m.overlay = overlaySettings
