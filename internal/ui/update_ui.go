@@ -229,8 +229,7 @@ func (m *Model) applyManualUpdatePreview() {
 		Foreign: true,
 	}
 	m.cfg.Updates.LastCheckedUnix = now.Unix()
-	m.settings = newSettings(m.cfg, m.settingsUpdateState())
-	m.settings.backgroundPolicy = m.backgroundPolicy
+	m.settings = m.newSettingsPanel()
 	m.settings.pluginsAvailable = m.pluginsVisible()
 	m.loadSettingsFilters()
 	m.settings.setFocusedPane(settingsPaneDetail)

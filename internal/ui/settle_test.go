@@ -180,6 +180,72 @@ func TestApplyBackgroundPolicy(t *testing.T) {
 	}
 }
 
+func TestApplyBackgroundBuilder(t *testing.T) {
+	if got := applyBackgroundBuilder(nil, nil); got != nil {
+		t.Fatal("shared builder invented a command for nil build")
+	}
+	mark := func(tea.Cmd) tea.Cmd {
+		return func() tea.Msg { return backgroundStartMsg{} }
+	}
+	if got := applyBackgroundBuilder(mark, nil); got != nil {
+		t.Fatal("shared builder invented a command for nil build with policy")
+	}
+	built := false
+	raw := applyBackgroundBuilder(nil, func() tea.Cmd {
+		built = true
+		return func() tea.Msg { return StatusClearMsg{} }
+	})
+	if !built || raw == nil {
+		t.Fatal("production shared builder did not run build")
+	}
+	if _, ok := raw().(StatusClearMsg); !ok {
+		t.Fatalf("production shared builder returned %T, want StatusClearMsg", raw())
+	}
+	built = false
+	skipped := applyBackgroundBuilder(mark, func() tea.Cmd {
+		built = true
+		return func() tea.Msg { return nil }
+	})
+	if built {
+		t.Fatal("marked shared builder ran build")
+	}
+	assertBackgroundStart(t, "shared builder", skipped)
+}
+
+func TestModelSettingsPanelCarriesBackgroundPolicy(t *testing.T) {
+	marked := withSettleBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
+	markedSettings := marked.newSettingsPanel()
+	if markedSettings.backgroundPolicy == nil {
+		t.Fatal("newSettingsPanel dropped the model background policy")
+	}
+	built := false
+	cmd := markedSettings.backgroundBuilder(func() tea.Cmd {
+		built = true
+		return func() tea.Msg { return nil }
+	})
+	if built {
+		t.Fatal("marked settings panel ran background build")
+	}
+	assertBackgroundStart(t, "settings panel builder", cmd)
+
+	plain := NewModel(nil, config.DefaultConfig(), "dev", true)
+	plainSettings := plain.newSettingsPanel()
+	if plainSettings.backgroundPolicy != nil {
+		t.Fatal("production newSettingsPanel invented a background policy")
+	}
+	built = false
+	cmd = plainSettings.backgroundBuilder(func() tea.Cmd {
+		built = true
+		return func() tea.Msg { return StatusClearMsg{} }
+	})
+	if !built || cmd == nil {
+		t.Fatal("production settings panel did not run background build")
+	}
+	if _, ok := cmd().(StatusClearMsg); !ok {
+		t.Fatalf("production settings panel builder returned %T, want StatusClearMsg", cmd())
+	}
+}
+
 func TestBackgroundBuilderNilAndSettingsBranches(t *testing.T) {
 	marked := withSettleBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
 	plain := NewModel(nil, config.DefaultConfig(), "dev", true)
