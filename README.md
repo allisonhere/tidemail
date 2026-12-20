@@ -151,6 +151,10 @@ The full reference is in [docs/cli.md](docs/cli.md).
 - [Plugins](docs/plugins.md): installing and writing plugins
 - [Changelog](CHANGELOG.md)
 
+Found a bug? [Report it](https://github.com/allisonhere/tidemail/issues/new/choose).
+Feature ideas go to
+[Discussions → Ideas](https://github.com/allisonhere/tidemail/discussions/categories/ideas).
+
 An Android app is in beta:
 [apply to join](https://mylivelab.com/tide/tidemail-android/beta/login.php#apply).
 

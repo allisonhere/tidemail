@@ -2,6 +2,12 @@
 
 Thanks for helping out! A few quick notes:
 
+- **Reporting**: file bugs and rough edges with the
+  [bug report form](https://github.com/allisonhere/tidemail/issues/new/choose).
+  Feature ideas go to
+  [Discussions → Ideas](https://github.com/allisonhere/tidemail/discussions/categories/ideas),
+  where others can vote on them. New features are paused for now while
+  existing ones get polished.
 - **Architecture**: see [`docs/architecture.md`](docs/architecture.md) for the package map and key flows.
 - **Before pushing**, run the same checks CI does:
   ```bash

@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in TideMail does not work, looks wrong, or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Rough edges count too: confusing wording, things that look off, slow screens.
+        New feature ideas go to [Discussions → Ideas](https://github.com/allisonhere/tidemail/discussions/new?category=ideas).
+  - type: input
+    id: version
+    attributes:
+      label: TideMail version
+      description: Run `tidemail --version`.
+      placeholder: v1.13.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and terminal
+      placeholder: Arch Linux, Hyprland, Kitty 0.39
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Mail provider or server
+      description: Only if the problem involves an account, sync or sending. For example Gmail, Outlook, Fastmail, Dovecot.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press `c` to compose
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Screenshots help a lot for anything visual.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        For sync or connection problems, the end of `~/.config/tidemail/fetch.log`.
+        Remove addresses or anything else private first.
+      render: text

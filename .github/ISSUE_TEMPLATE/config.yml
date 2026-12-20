@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Feature idea
+    url: https://github.com/allisonhere/tidemail/discussions/new?category=ideas
+    about: New features are paused while existing ones get polished. Ideas are welcome in Discussions, where others can vote on them.
+  - name: Question
+    url: https://github.com/allisonhere/tidemail/discussions/new?category=q-a
+    about: Ask how to do something in TideMail.
+  - name: Online help
+    url: https://mylivelab.com/tide/tidemail/help/
+    about: Guides for setup, accounts, writing and reading mail, settings and plugins.
