@@ -24,6 +24,12 @@ Thanks for helping out! A few quick notes:
   than dropping them; mark deliberate ignores with `//nolint:errcheck`.
 - **Tests**: prefer table-driven tests; the UI package sandboxes config/data dirs via
   `testmain_test.go`.
+- **Long-lived UI commands**: in `internal/ui`, wrap every tick, timer, watcher or
+  listener command in `m.backgroundBuilder(func() tea.Cmd { … })` (build the timer
+  inside) or `m.backgroundCommand(cmd)`. The app runs them unchanged; tests that
+  drive the model with `settle` skip them. A missed one makes those tests hang
+  until the test timeout instead of failing quickly. A new `Settings` or
+  `AccountManager` must copy the model's `backgroundPolicy`.
 - **UI race-test shards**: CI runs the `internal/ui` race tests in four
   time-balanced shards through `scripts/shard-ui-tests`. Slow test durations
   live in `scripts/ui-test-timings.json`; tests not listed there get a default
