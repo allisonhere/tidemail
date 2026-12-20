@@ -28,8 +28,9 @@ Thanks for helping out! A few quick notes:
   listener command in `m.backgroundBuilder(func() tea.Cmd { … })` (build the timer
   inside) or `m.backgroundCommand(cmd)`. The app runs them unchanged; tests that
   drive the model with `settle` skip them. A missed one makes those tests hang
-  until the test timeout instead of failing quickly. A new `Settings` or
-  `AccountManager` must copy the model's `backgroundPolicy`.
+  until the test timeout instead of failing quickly. Build the settings panel
+  with `m.newSettingsPanel()` and the account manager with
+  `m.newAccountManager()`; both carry the model's `backgroundPolicy`.
 - **UI race-test shards**: CI runs the `internal/ui` race tests in four
   time-balanced shards through `scripts/shard-ui-tests`. Slow test durations
   live in `scripts/ui-test-timings.json`; tests not listed there get a default
