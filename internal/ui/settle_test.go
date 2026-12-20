@@ -241,6 +241,23 @@ func TestInitMarksOptionalBackgroundCommands(t *testing.T) {
 	}
 }
 
+func TestInitIncludesSupportNudgeBackgroundCommand(t *testing.T) {
+	database, err := db.OpenPath(t.TempDir() + "/mail.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	m := NewModel(database, config.DefaultConfig(), "dev", true)
+	m.initialLoading = false
+	m.cfg.Display.Notifications = false
+	m.cfg.Display.SupportReminder = true
+	m = withSettleBackground(m)
+	cmd := m.Init()
+	if got := backgroundStartCount(t, cmd); got != 3 {
+		t.Fatalf("Init background markers = %d, want 3 (resume, retention, support nudge)", got)
+	}
+}
+
 func TestResumeGapAndThemeWatchersAreMarked(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	m, calls := withCountingBackground(NewModel(nil, config.DefaultConfig(), "dev", true))
