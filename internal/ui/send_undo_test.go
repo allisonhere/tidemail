@@ -200,6 +200,31 @@ func TestUndoLeavesScheduledAndRetryingSendsAlone(t *testing.T) {
 	}
 }
 
+func TestScheduledOutboxRearmMarksTimer(t *testing.T) {
+	m := withSettleBackground(newSendTestModel(t, 5))
+	account := config.AccountConfig{ID: "acct-scheduled", Name: "Personal", User: "me@example.com"}
+	m.cfg.Accounts = []config.AccountConfig{account}
+	c := NewCompose(account, nil, nil)
+	c.toInput.SetValue("bob@example.com")
+	m.compose, m.overlay = c, overlayCompose
+	next, _ := m.Update(SendQueuedMsg{
+		Account:     account,
+		Msg:         smtp.OutgoingMessage{To: []string{"bob@example.com"}, Subject: "later"},
+		ScheduledAt: time.Now().Add(2 * time.Hour),
+	})
+	m = next.(Model)
+	if len(m.pendingSends) != 1 {
+		t.Fatalf("pending sends = %d, want 1", len(m.pendingSends))
+	}
+	id := m.pendingSends[0].ID
+	m.pendingSends = nil
+	cmd := m.scheduleOutbox(int64(id))
+	if cmd == nil {
+		t.Fatal("scheduled outbox rearm returned nil")
+	}
+	assertBackgroundStart(t, "scheduled outbox", cmd)
+}
+
 func TestScheduleSendRejectsPastTime(t *testing.T) {
 	m := newSendTestModel(t, 5)
 	m.compose = NewCompose(config.AccountConfig{}, nil, nil)

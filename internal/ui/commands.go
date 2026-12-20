@@ -309,6 +309,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "settings":
 		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
+		m.settings.backgroundPolicy = m.backgroundPolicy
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.loadSettingsFilters()
 		m.overlay = overlaySettings
@@ -316,6 +317,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "support":
 		cmd := m.rescanCustomThemes()
 		m.settings = newSettings(m.cfg, m.settingsUpdateState())
+		m.settings.backgroundPolicy = m.backgroundPolicy
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.loadSettingsFilters()
 		m.settings.setActiveSection(ssSupport)

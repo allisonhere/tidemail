@@ -472,8 +472,10 @@ func (m *Model) scheduleNextSync(accountID int64) tea.Cmd {
 		}
 		m.syncTimerGeneration[accountID]++
 		generation := m.syncTimerGeneration[accountID]
-		return tea.Every(interval, func(t time.Time) tea.Msg {
-			return AutoSyncMsg{AccountID: accountID, Generation: generation}
+		return m.backgroundBuilder(func() tea.Cmd {
+			return tea.Every(interval, func(t time.Time) tea.Msg {
+				return AutoSyncMsg{AccountID: accountID, Generation: generation}
+			})
 		})
 	}
 	return nil
@@ -832,7 +834,7 @@ func (m *Model) scheduleFolderSettle() tea.Cmd {
 	id := selected.ID
 	ctx, cancel := context.WithCancel(context.Background())
 	m.folderSettleCancel = cancel
-	return func() tea.Msg {
+	return m.backgroundCommand(func() tea.Msg {
 		timer := time.NewTimer(folderSettleDelay)
 		defer timer.Stop()
 		select {
@@ -841,7 +843,7 @@ func (m *Model) scheduleFolderSettle() tea.Cmd {
 		case <-ctx.Done():
 			return nil
 		}
-	}
+	})
 }
 
 func (m *Model) cancelFolderSettle() {

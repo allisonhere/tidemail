@@ -74,7 +74,7 @@ func (m Model) handleNotifierOpened(msg notifierOpenedMsg) (tea.Model, tea.Cmd) 
 	}
 	m.notifier = msg.conn
 	m.notificationWindow = msg.window
-	return m, m.listenNotifyEventsCmd()
+	return m, m.backgroundCommand(m.listenNotifyEventsCmd())
 }
 
 func (m Model) listenNotifyEventsCmd() tea.Cmd {
@@ -121,7 +121,7 @@ func (m Model) handleNotifyActionEvent(msg notifyActionEventMsg) (tea.Model, tea
 	}
 	var cmds []tea.Cmd
 	if msg.rearm {
-		cmds = append(cmds, m.listenNotifyEventsCmd())
+		cmds = append(cmds, m.backgroundCommand(m.listenNotifyEventsCmd()))
 	}
 	event := msg.event
 	if event.ID == 0 {

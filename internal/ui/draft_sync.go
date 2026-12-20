@@ -27,7 +27,9 @@ func (m *Model) scheduleDraftPush(draftID int64, immediate bool) tea.Cmd {
 	if immediate {
 		return func() tea.Msg { return due }
 	}
-	return tea.Tick(draftPushDelay, func(time.Time) tea.Msg { return due })
+	return m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(draftPushDelay, func(time.Time) tea.Msg { return due })
+	})
 }
 
 // pushDraftCmd uploads one draft to its account's Drafts folder.

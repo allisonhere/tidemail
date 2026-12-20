@@ -18,7 +18,7 @@ func flashTick(t flash.Tick) tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if t, ok := msg.(flash.Tick); ok {
 		if m.flash.Next(t) {
-			return m, flashTick(t)
+			return m, m.backgroundBuilder(func() tea.Cmd { return flashTick(t) })
 		}
 		return m, nil
 	}
@@ -29,7 +29,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return next, cmd
 	}
 	if tick, ok := nm.flash.Moved(was, nm.focusName()); ok {
-		return nm, tea.Batch(cmd, flashTick(tick))
+		return nm, tea.Batch(cmd, nm.backgroundBuilder(func() tea.Cmd { return flashTick(tick) }))
 	}
 	return next, cmd
 }

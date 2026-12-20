@@ -343,7 +343,7 @@ func (m Model) handleSnoozeMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, it := range msg.Items {
 			m.snooze.byMessageID[it.Message.ID] = it.Snooze
 		}
-		cmds := []tea.Cmd{m.scheduleSnoozeTimer(msg.Next, msg.HasNext)}
+		cmds := []tea.Cmd{m.backgroundCommand(m.scheduleSnoozeTimer(msg.Next, msg.HasNext))}
 		if msg.Expired > 0 {
 			// Expired items return only if they still qualify.
 			cmds = append(cmds, m.needsYouRefreshCmd(), m.requestWaitingRefresh())

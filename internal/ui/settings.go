@@ -347,6 +347,10 @@ func geminiModelIndex(s string) int {
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 type Settings struct {
+	// backgroundPolicy wraps Settings' periodic animation ticks for the test
+	// settle helper; nil in production.
+	backgroundPolicy func(tea.Cmd) tea.Cmd
+
 	// Plugin administration is rendered by Model inside the detail pane.
 	pluginsAvailable bool
 	pluginPaneLoaded bool
@@ -1058,11 +1062,21 @@ func settingsAboutPulseCmd() tea.Cmd {
 	})
 }
 
+func (s Settings) backgroundBuilder(build func() tea.Cmd) tea.Cmd {
+	if build == nil {
+		return nil
+	}
+	if s.backgroundPolicy == nil {
+		return build()
+	}
+	return s.backgroundPolicy(nil)
+}
+
 func (s Settings) aboutPulseCmd() tea.Cmd {
 	if s.activeSection != ssAbout {
 		return nil
 	}
-	return settingsAboutPulseCmd()
+	return s.backgroundBuilder(settingsAboutPulseCmd)
 }
 
 func settingsSupportPulseCmd(period time.Duration) tea.Cmd {
@@ -1075,7 +1089,7 @@ func (s Settings) supportPulseCmd() tea.Cmd {
 	if s.activeSection != ssSupport {
 		return nil
 	}
-	return settingsSupportPulseCmd(s.supportPulsePeriod())
+	return s.backgroundBuilder(func() tea.Cmd { return settingsSupportPulseCmd(s.supportPulsePeriod()) })
 }
 
 func (s Settings) decorativePulseCmd() tea.Cmd {
@@ -1089,7 +1103,7 @@ func (s Settings) aboutWavePulseCmd() tea.Cmd {
 	if s.activeSection != ssAbout {
 		return nil
 	}
-	return settingsAboutWaveCmd()
+	return s.backgroundBuilder(settingsAboutWaveCmd)
 }
 
 func (s Settings) nextField() settingsField {
@@ -1416,7 +1430,7 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 			return s, nil, false
 		}
 		s.supportPulseFrame++
-		return s, settingsSupportPulseCmd(s.supportPulsePeriod()), false
+		return s, s.backgroundBuilder(func() tea.Cmd { return settingsSupportPulseCmd(s.supportPulsePeriod()) }), false
 	}
 	if _, ok := msg.(settingsAboutPulseMsg); ok {
 		if s.activeSection != ssAbout {
@@ -1434,7 +1448,7 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 				s.aboutRevealActive = false
 			}
 		}
-		return s, settingsAboutPulseCmd(), false
+		return s, s.backgroundBuilder(settingsAboutPulseCmd), false
 	}
 	if _, ok := msg.(settingsAboutWaveMsg); ok {
 		if s.activeSection != ssAbout {
@@ -1448,7 +1462,7 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 			// decorativePulseCmd.
 			return s, nil, false
 		}
-		return s, settingsAboutWaveCmd(), false
+		return s, s.backgroundBuilder(settingsAboutWaveCmd), false
 	}
 
 	if res, ok := msg.(AIValidateDoneMsg); ok {

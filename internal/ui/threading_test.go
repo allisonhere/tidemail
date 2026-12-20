@@ -163,7 +163,7 @@ func TestThreadedMarkReadMarksWholeCurrentThreadRead(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.Display.ThreadedConversations = true
-	m := NewModel(database, cfg, "dev", false)
+	m := withSettleBackground(NewModel(database, cfg, "dev", false))
 	m.focused = paneMessages
 	m.filteredMessages = []db.Message{
 		{ID: 2, MessageID: "<reply@example.com>", InReplyTo: "<root@example.com>", Date: time.Unix(200, 0)},

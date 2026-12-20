@@ -14,31 +14,44 @@ import (
 
 // settle runs cmd and feeds every resulting message back through Update, the
 // way the Bubble Tea runtime would, following batches and follow-up commands.
-// Commands that do not finish within 200ms (status timers, listeners) are
-// abandoned.
+// Long-lived background commands (marked by withSettleBackground) are skipped;
+// essential commands run inline with no artificial deadline.
 func settle(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
 	// Update can start IDLE watchers and session workers while following a
 	// command chain. Model copies share these resources, so closing the model
 	// at test end also closes workers started by later Update calls.
 	t.Cleanup(m.CloseSessions)
+	next, err := settleModel(m, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
+}
+
+// settleStepLimit bounds a single settle chain so a self-rescheduling command
+// cannot spin forever. Hitting it is an error, never a silent stop.
+const settleStepLimit = 200
+
+func settleModel(m Model, cmd tea.Cmd) (Model, error) {
+	if m.backgroundPolicy == nil {
+		return m, fmt.Errorf("settle requires a model marked with withSettleBackground")
+	}
 	queue := []tea.Cmd{cmd}
-	for steps := 0; len(queue) > 0 && steps < 200; steps++ {
+	for steps := 0; len(queue) > 0; steps++ {
+		if steps >= settleStepLimit {
+			return m, fmt.Errorf("settle exceeded %d steps with %d command(s) still queued", settleStepLimit, len(queue))
+		}
 		c := queue[0]
 		queue = queue[1:]
 		if c == nil {
 			continue
 		}
-		done := make(chan tea.Msg, 1)
-		go func() { done <- c() }()
-		var msg tea.Msg
-		select {
-		case msg = <-done:
-		case <-time.After(200 * time.Millisecond):
-			continue
-		}
+		msg := c()
 		switch msg := msg.(type) {
 		case nil:
+		case backgroundStartMsg:
+			// Marked long-lived commands are deliberately not started.
 		case tea.BatchMsg:
 			queue = append(queue, msg...)
 		default:
@@ -52,7 +65,7 @@ func settle(t *testing.T, m Model, cmd tea.Cmd) Model {
 			}
 		}
 	}
-	return m
+	return m, nil
 }
 
 type needsYouFixture struct {
@@ -88,7 +101,7 @@ func newNeedsYouModel(t *testing.T) (Model, *needsYouFixture) {
 	m.accounts, _ = database.ListAccounts()
 	m.mailboxes, _ = database.ListMailboxes(acc)
 	m.rebuildSidebar()
-	return m, f
+	return withSettleBackground(m), f
 }
 
 // add stores a message minutesAgo old with plugin:key=value annotations.

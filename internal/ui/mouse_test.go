@@ -373,7 +373,7 @@ func TestSettingsSaveDisablesMouseAtRuntime(t *testing.T) {
 }
 
 func TestSettingsSaveReloadsActiveSearch(t *testing.T) {
-	m := settingsSaveTestModel(t, false)
+	m := withSettleBackground(settingsSaveTestModel(t, false))
 	accountID, err := m.db.AddAccount("", "Personal", "")
 	if err != nil {
 		t.Fatal(err)

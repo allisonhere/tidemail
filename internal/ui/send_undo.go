@@ -76,10 +76,10 @@ func (m Model) handleSendQueued(msg SendQueuedMsg) (Model, tea.Cmd) {
 	}
 	if !msg.ScheduledAt.IsZero() {
 		m.setStatus("scheduled for "+dueAt.Local().Format("Jan 2 3:04 PM")+" · O opens Outbox", false)
-		return m, outboxTick(uint64(id), delay)
+		return m, m.backgroundBuilder(func() tea.Cmd { return outboxTick(uint64(id), delay) })
 	}
 	m.setStatus(fmt.Sprintf("sending in %s · ctrl+z to undo · O opens Outbox", delay.Round(time.Second)), false)
-	return m, outboxTick(uint64(id), delay)
+	return m, m.backgroundBuilder(func() tea.Cmd { return outboxTick(uint64(id), delay) })
 }
 
 func outboxTick(id uint64, delay time.Duration) tea.Cmd {

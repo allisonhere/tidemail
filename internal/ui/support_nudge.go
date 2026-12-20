@@ -55,7 +55,9 @@ func (m Model) handleSupportNudge() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.overlay != overlayNone {
-		return m, tea.Tick(supportNudgeDelay, func(time.Time) tea.Msg { return SupportNudgeMsg{} })
+		return m, m.backgroundBuilder(func() tea.Cmd {
+			return tea.Tick(supportNudgeDelay, func(time.Time) tea.Msg { return SupportNudgeMsg{} })
+		})
 	}
 	m.setStatus("Enjoying TideMail? You can support it in Settings ("+m.keyHint(m.keys.Settings)+") → Support. This note won't show again.", false)
 	if m.db != nil {

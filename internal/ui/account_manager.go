@@ -323,6 +323,9 @@ var accountColorList = []struct {
 
 type AccountManager struct {
 	db *db.DB
+	// backgroundPolicy wraps long-running commands (device-code polling) for
+	// the test settle helper; nil in production.
+	backgroundPolicy func(tea.Cmd) tea.Cmd
 
 	accounts  []db.Account
 	mailboxes []db.Mailbox
@@ -1608,13 +1611,13 @@ func (am AccountManager) pollDeviceTokenCmd(da *oauth2.DeviceAuthResponse) tea.C
 	ctx := am.oauthCtx
 	attempt := ctx
 	clientID, _ := am.oauthClientID()
-	return func() tea.Msg {
+	return applyBackgroundPolicy(am.backgroundPolicy, func() tea.Msg {
 		tok, err := auth.PollMSDeviceToken(ctx, clientID, da)
 		if err != nil {
 			return OAuth2DoneMsg{attempt: attempt, Err: err}
 		}
 		return OAuth2DoneMsg{attempt: attempt, RefreshToken: tok.RefreshToken}
-	}
+	})
 }
 
 // startAuthCodeFlow is the paste-back path: build the consent URL (copied to the

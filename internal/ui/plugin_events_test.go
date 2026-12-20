@@ -22,7 +22,19 @@ func newEventModel(t *testing.T, root string, n int) (Model, *db.DB, []db.Messag
 	t.Helper()
 	m, database, msgs := newAnnotationDBModel(t, root, n)
 	t.Cleanup(m.closePlugins)
-	return m, database, msgs
+	return withSettleBackground(m), database, msgs
+}
+
+func TestInitWrapsPluginEventListener(t *testing.T) {
+	root := t.TempDir()
+	installDataPlugin(t, root, "smart", twoAnnotations, eventPerms)
+	m, _, _ := newEventModel(t, root, 1)
+	if m.pluginEventListenCmd() == nil {
+		t.Fatal("event listener was not started")
+	}
+	if cmd := m.Init(); cmd == nil {
+		t.Fatal("Init returned nil with an event listener")
+	}
 }
 
 // nextEvent waits for the event manager's next finished run and feeds it

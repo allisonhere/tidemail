@@ -36,3 +36,12 @@ func TestResumeTickRearms(t *testing.T) {
 		t.Fatal("tick time not recorded")
 	}
 }
+
+func TestResumeTickAfterGapRearmsEverything(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	m := Model{lastResumeTick: now.Add(-time.Hour)}
+	got, cmd := m.handleResumeTick(resumeTickMsg{at: now})
+	if cmd == nil || !got.(Model).lastResumeTick.Equal(now) {
+		t.Fatal("a suspended gap must re-arm watchers, timers and the resume tick")
+	}
+}

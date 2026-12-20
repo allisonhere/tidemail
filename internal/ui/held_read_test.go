@@ -41,6 +41,7 @@ func TestHeldReadKeepsUnreadFirstPositionUntilReaderLosesFocus(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			m, entered, release := readPendingModel(t)
+			m = withSettleBackground(m)
 			m.cfg.Display.UnreadFirst = true
 			m.cfg.Display.ThreadedConversations = threaded
 			// One read message sorts below the unread block.
@@ -74,6 +75,7 @@ func TestHeldReadKeepsUnreadFirstPositionUntilReaderLosesFocus(t *testing.T) {
 
 func TestHeldReadStaysListedInUnreadOnly(t *testing.T) {
 	m, entered, release := readPendingModel(t)
+	m = withSettleBackground(m)
 	m.showUnreadOnly = true
 	m.applyFilter()
 	top, second := m.rowMessage(0).ID, m.rowMessage(1).ID
@@ -92,6 +94,7 @@ func TestHeldReadStaysListedInUnreadOnly(t *testing.T) {
 
 func TestHeldReadReleasedWhenAnotherMessageOpens(t *testing.T) {
 	m, entered, release := readPendingModel(t)
+	m = withSettleBackground(m)
 	m.cfg.Display.UnreadFirst = true
 	top := m.rowMessage(0).ID
 	m = openTopAndRead(t, m, entered, release)

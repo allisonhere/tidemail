@@ -91,7 +91,7 @@ func (m *Model) startIdleWatchers() tea.Cmd {
 		}
 		want.watcher = imapClient.NewWatcher(want.cfg, want.mailboxName, logIdle)
 		m.idleWatchers[id] = want
-		cmds = append(cmds, waitIdleCmd(want.watcher, id, want.mailboxID))
+		cmds = append(cmds, m.backgroundCommand(waitIdleCmd(want.watcher, id, want.mailboxID)))
 	}
 	if len(cmds) == 0 {
 		return nil

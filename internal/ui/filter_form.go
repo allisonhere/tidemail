@@ -528,7 +528,9 @@ func (m *Model) scheduleFormCount() tea.Cmd {
 	f.countSeq++
 	f.count = ""
 	seq := f.countSeq
-	return tea.Tick(formCountDelay, func(time.Time) tea.Msg { return filterFormTickMsg{seq: seq} })
+	return m.backgroundBuilder(func() tea.Cmd {
+		return tea.Tick(formCountDelay, func(time.Time) tea.Msg { return filterFormTickMsg{seq: seq} })
+	})
 }
 
 func (m Model) handleFilterFormTick(msg filterFormTickMsg) (tea.Model, tea.Cmd) {

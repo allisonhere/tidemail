@@ -136,7 +136,7 @@ func (m *Model) scheduleOutbox(id int64) tea.Cmd {
 	if delay <= 0 {
 		return m.commitPendingSend(uint64(id))
 	}
-	return outboxTick(uint64(id), delay)
+	return m.backgroundBuilder(func() tea.Cmd { return outboxTick(uint64(id), delay) })
 }
 
 func (m *Model) resumeOutbox() tea.Cmd {

@@ -689,6 +689,7 @@ func TestRemovingSelectedFolderLoadsNewSidebarSelection(t *testing.T) {
 	for _, action := range []string{"delete", "hide", "hide-hidden"} {
 		t.Run(action, func(t *testing.T) {
 			m, database, accountID := folderManageModel(t)
+			m = withSettleBackground(m)
 			zedID, err := database.UpsertMailbox(db.Mailbox{AccountID: accountID, Name: "Zed", Delimiter: "/"})
 			if err != nil {
 				t.Fatal(err)

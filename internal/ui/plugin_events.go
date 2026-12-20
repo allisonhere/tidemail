@@ -102,7 +102,7 @@ func (m *Model) enqueuePluginEvents(msg MailboxSyncedMsg) {
 func (m Model) handlePluginEvent(msg pluginEventMsg) (tea.Model, tea.Cmd) {
 	u := msg.Update
 	m.refreshPluginEventStatus()
-	cmds := []tea.Cmd{m.pluginEventListenCmd()}
+	cmds := []tea.Cmd{m.backgroundCommand(m.pluginEventListenCmd())}
 	if u.Paused {
 		m.setStatus(fmt.Sprintf("plugin %s paused after %d failures: %s", u.PluginID, plugin.EventFailureLimit, sanitizePluginLine(m.plugins.eventStatus[u.PluginID].LastError)), true)
 		cmds = append(cmds, m.clearStatusCmd())

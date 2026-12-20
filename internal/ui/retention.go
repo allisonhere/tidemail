@@ -921,7 +921,7 @@ func (m Model) retentionLogLines(width int, chrome managerChrome) []string {
 // handleRetentionTick runs at most one due policy, then looks again later. A
 // policy runs on its own only after the user previewed and confirmed it.
 func (m Model) handleRetentionTick() (tea.Model, tea.Cmd) {
-	next := retentionTickCmd(retentionTickEvery)
+	next := m.backgroundBuilder(func() tea.Cmd { return retentionTickCmd(retentionTickEvery) })
 	if m.db == nil || !m.cfg.Display.RetentionEnabled || m.retentionBusy {
 		return m, next
 	}
