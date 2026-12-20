@@ -1063,13 +1063,7 @@ func settingsAboutPulseCmd() tea.Cmd {
 }
 
 func (s Settings) backgroundBuilder(build func() tea.Cmd) tea.Cmd {
-	if build == nil {
-		return nil
-	}
-	if s.backgroundPolicy == nil {
-		return build()
-	}
-	return s.backgroundPolicy(nil)
+	return applyBackgroundBuilder(s.backgroundPolicy, build)
 }
 
 func (s Settings) aboutPulseCmd() tea.Cmd {
