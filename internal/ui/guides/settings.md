@@ -111,11 +111,12 @@ selection while it's enabled.
   - `multiple windows for terminal process <pid>`: the terminal process owns
     more than one window (for example Konsole in single-process mode or kitty
     `--single-instance`). Run one window per terminal process (disable
-    Konsole single-process mode or drop `--single-instance`), or accept that
-    TideMail cannot choose between them.
+    Konsole single-process mode or drop `--single-instance`) and restart
+    TideMail, or accept that TideMail cannot choose between them.
   - `no TideMail terminal window found`: KWin reported no window for
     TideMail's terminal process. Start TideMail from the graphical terminal
-    window that should be raised.
+    window that should be raised; the window is pinned at startup, so changing
+    terminals later needs a restart.
   - `TideMail window is no longer available`: the window pinned at startup was
     closed or replaced. Restart TideMail in the terminal window that should be
     raised.
@@ -126,9 +127,6 @@ selection while it's enabled.
   - `unexpected focus result ...`: KWin returned an unknown state, which
     usually means its scripting API changed after a KWin/Plasma update and
     TideMail needs an update.
-  - `TideMail window was not identified at startup`: no pinned window is
-    available; check **Settings → Advanced → View Logs** for the startup
-    `window error=` detail.
   - Other `kwin:` errors: KWin scripting or the session D-Bus was unavailable
     or returned an error. Check that the Plasma session is running and retry.
 
