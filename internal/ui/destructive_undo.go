@@ -212,8 +212,53 @@ func (m *Model) scheduleMove(msgs []db.Message, target db.Mailbox) tea.Cmd {
 	return m.scheduleDestructive(destructiveMove, entries)
 }
 
+// scheduleDelete moves msgs to Trash. An account with no Trash folder would lose
+// its messages for good, so then it asks first with the delete-forever prompt,
+// naming the account; confirming deletes as asked (Trash where there is one).
 func (m *Model) scheduleDelete(msgs []db.Message) tea.Cmd {
+	if names := m.accountsWithoutTrash(msgs); len(names) > 0 {
+		m.pendingPermanentDelete = append([]db.Message(nil), msgs...)
+		m.pendingNoTrashAccounts = names
+		m.overlay = overlayPermanentDeleteConfirm
+		return nil
+	}
 	return m.scheduleDeleteEntries(msgs, false)
+}
+
+// accountsWithoutTrash names the accounts of msgs that have no Trash folder, one
+// lookup per account. Mail already in Trash doesn't count: deleting it there is
+// meant to be permanent.
+func (m *Model) accountsWithoutTrash(msgs []db.Message) []string {
+	if m.db == nil {
+		return nil
+	}
+	checked := map[int64]bool{}
+	var names []string
+	for _, msg := range msgs {
+		if _, err := m.accountCfgForMailbox(msg.MailboxID); err != nil {
+			return nil // scheduleDeleteEntries refuses the whole batch and says why
+		}
+		source := m.mailboxByID(msg.MailboxID)
+		if source == nil || checked[source.AccountID] {
+			continue
+		}
+		checked[source.AccountID] = true
+		if _, err := m.db.FindTrashMailbox(source.AccountID); err != nil {
+			names = append(names, m.accountName(source.AccountID))
+		}
+	}
+	return names
+}
+
+// noTrashExplanation is why a plain delete opened the delete-forever prompt, and
+// how to get undoable deletes back.
+func noTrashExplanation(names []string) string {
+	verb := "has"
+	if len(names) > 1 {
+		verb = "have"
+	}
+	return strings.Join(names, ", ") + " " + verb + " no Trash folder, so this mail can't go there. " +
+		"Add a folder named Trash (n in the sidebar) to make deletes recoverable."
 }
 
 // scheduleDeleteForever deletes messages without leaving them in Trash.
@@ -262,7 +307,12 @@ func (m *Model) scheduleDestructive(kind destructiveActionKind, entries []pendin
 	m.nextDestructiveActionID++
 	id := m.nextDestructiveActionID
 	m.pendingDestructiveActions = append(m.pendingDestructiveActions, pendingDestructiveAction{ID: id, Kind: kind, Entries: entries, Deadline: time.Now().Add(destructiveUndoWindow)})
-	m.clearSelection()
+	// Drop only what is acted on: acting on the email in the reader leaves a
+	// selection made in the list alone.
+	for _, entry := range entries {
+		delete(m.selectedMessages, entry.Message.ID)
+	}
+	m.invalidateComposePanes()
 	// Focus only moves when the focused message is one being acted on; acting on
 	// other messages (a selection made elsewhere) leaves the cursor where it is.
 	focusedID, focusedAffected := int64(0), false

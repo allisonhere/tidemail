@@ -301,6 +301,11 @@ func (m Model) clickHelp(id string) (tea.Model, tea.Cmd, bool) {
 		m.helpSearchInput.Blur()
 		m.helpSearchActive = false
 	}
+	if strings.HasPrefix(id, "guidelink:") && m.helpOnGuidesRow() {
+		// A link in the Guide home preview: open the reader there.
+		m.openHelpGuides(true)
+		return m, nil, true
+	}
 	if d, ok := strings.CutPrefix(id, "guidelink:"); ok && m.helpGuides != nil {
 		i, err := strconv.Atoi(d)
 		if err == nil && i >= 0 && i < len(m.helpGuides.links) {
@@ -310,6 +315,10 @@ func (m Model) clickHelp(id string) (tea.Model, tea.Cmd, bool) {
 		return m, nil, true
 	}
 	if id == "helppane" {
+		if m.helpOnGuidesRow() {
+			m.openHelpGuides(true)
+			return m, nil, true
+		}
 		m.helpRight = true
 		return m, nil, true
 	}
@@ -377,6 +386,11 @@ const (
 // picker cycles forward on each further click, and an action or the back
 // link runs on a second click, so nothing irreversible starts by accident.
 func (m Model) clickSettings(id string) (tea.Model, tea.Cmd, bool) {
+	// While "Discard unsaved changes?" shows, only its hints (handled earlier)
+	// answer it; a click on a section or field must not slip past the question.
+	if m.settings.discardConfirm {
+		return m, nil, true
+	}
 	if d, ok := strings.CutPrefix(id, settingsHitSection); ok {
 		i, err := strconv.Atoi(d)
 		if err != nil {

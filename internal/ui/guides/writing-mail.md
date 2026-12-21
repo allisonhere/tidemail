@@ -68,7 +68,9 @@ From and the header. TideMail
 saves your work as you type, including Bcc, the selected From alias, and the PGP
 settings, and keeps a copy in the sending account's Drafts folder on the server
 (see Draft sync below). Open Drafts
-and press `Enter` or `c` to continue writing, or `d` to delete a draft. Moving to the
+and press `Enter` or `c` to continue writing, or `d` to delete a draft. Deleting a
+draft can't be undone, so `d` asks first and names the draft: `y` or `Enter`
+deletes it, `Esc` keeps it. Moving to the
 preview pane with `→`, `l` or `Tab` only lets you read the draft and scroll it; it does
 not open the editor. `c` opens the draft under the cursor when you are in Drafts, so use
 it from another folder or from the sidebar to start a new message. The preview pane
@@ -275,7 +277,11 @@ Vim `:s` and `:%s` substitution commands are not supported.
 
 Enable Vim keys under Settings → Editor if you prefer modes, motions, counts,
 operators such as `dw`, `cw`, and `dd`, and a command line. `:w` sends the
-message, while `:q` cancels it.
+message, while `:q` cancels it. In the body, `Ctrl+D` and `Ctrl+R` belong to the
+editor in Vim mode (`Ctrl+R` is redo), so they don't send the message or remove
+an attachment there. Send with `Ctrl+S` or `:w`; remove an attachment with
+`Ctrl+R` from a header field, or with **Remove last attachment** in the command
+palette.
 
 Replies and forwards quote the readable text of an HTML message, not its markup,
 and a forward keeps the original's attachments.

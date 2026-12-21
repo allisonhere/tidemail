@@ -63,6 +63,9 @@ type filterManager struct {
 	origin overlayMode
 	// deleteArmed is the rule the first press of delete is waiting to confirm.
 	deleteArmed int64
+	// runAllArmed says the first press of "a" is waiting for a second press
+	// before every enabled rule runs on all cached mail.
+	runAllArmed bool
 }
 
 func (m *Model) newFilterManager() filterManager {
@@ -118,6 +121,15 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.filterManager.deleteArmed = 0
 	if armed != 0 && !keyMatches(key, m.keys.Delete) {
 		m.filterManager.status = ""
+	}
+	// Run all also needs a second press; any other key withdraws it.
+	runAllArmed := m.filterManager.runAllArmed
+	m.filterManager.runAllArmed = false
+	if runAllArmed && key.String() != "a" {
+		m.filterManager.status = ""
+		if keyMatches(key, m.keys.Cancel) {
+			return m, nil // Esc only withdraws the question
+		}
 	}
 	switch {
 	case keyMatches(key, m.keys.Cancel):
@@ -213,6 +225,25 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.String() == "r":
 		return m.runSelectedRule(false)
 	case key.String() == "a":
+		enabled := 0
+		for _, r := range m.filterManager.rules {
+			if r.Enabled {
+				enabled++
+			}
+		}
+		if enabled == 0 {
+			m.filterManager.status = "no enabled rules to run"
+			return m, nil
+		}
+		if !runAllArmed {
+			m.filterManager.runAllArmed = true
+			noun := "rules"
+			if enabled == 1 {
+				noun = "rule"
+			}
+			m.filterManager.status = fmt.Sprintf("press a again to run %d enabled %s on all cached mail in every folder; any other key cancels", enabled, noun)
+			return m, nil
+		}
 		m.filterManager.status = "running all rules on all mail…"
 		return m, m.applyRulesCmd(m.allMailboxIDs(), false, 0)
 	}
@@ -763,9 +794,16 @@ func (m Model) renderFilterManager(width, height int, chrome managerChrome) stri
 			renderSoftHints(width, chrome, "^s/enter", "save", "r", "run", "esc", "discard"),
 			more)
 	default:
+		if m.filterManager.runAllArmed {
+			actions = lipgloss.JoinVertical(lipgloss.Left,
+				renderSoftHints(width, chrome, "a", "run all rules now", "esc", "cancel"),
+				renderSoftHints(width, chrome, "any other key", "cancel"))
+			break
+		}
+		// renderSoftHints lowercases keys, so the shifted keys are spelled out.
 		actions = lipgloss.JoinVertical(lipgloss.Left,
 			renderSoftHints(width, chrome, "n", "new", "e", "edit", "space", "on/off", "t", "test", "esc", "close"),
-			renderSoftHints(width, chrome, "r", "run", "a", "run all", "J/K", "reorder", "d d", "delete", "E", "reword", "tab", "retention"))
+			renderSoftHints(width, chrome, "r", "run", "a a", "run all", "shift+j/k", "reorder", "d d", "delete", "shift+e", "reword", "tab", "retention"))
 	}
 
 	// Reserve exactly one status line (blank when empty) so the modal never

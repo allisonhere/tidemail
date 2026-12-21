@@ -94,6 +94,53 @@ func (m Model) handleDraftSaved(msg DraftSavedMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// requestDraftDelete is d in the Drafts list. Deleting a draft removes it here
+// and from the server's Drafts folder with no undo, so it asks first.
+func (m Model) requestDraftDelete() (tea.Model, tea.Cmd) {
+	if len(m.drafts) == 0 {
+		return m, nil
+	}
+	m.pendingDraftDelete = m.drafts[clamp(m.messageCursor, 0, len(m.drafts)-1)]
+	m.overlay = overlayDraftDeleteConfirm
+	return m, nil
+}
+
+func (m Model) handleDraftDeleteConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case keyMatches(msg, m.keys.Yes), keyMatches(msg, m.keys.Confirm):
+		id := m.pendingDraftDelete.ID
+		m.pendingDraftDelete = db.Draft{}
+		m.overlay = overlayNone
+		for i, d := range m.drafts {
+			if d.ID == id {
+				m.drafts = append(m.drafts[:i], m.drafts[i+1:]...)
+				break
+			}
+		}
+		m.messageCursor = clamp(m.messageCursor, 0, max(0, len(m.drafts)-1))
+		m.setStatus("draft deleted", false)
+		return m, tea.Batch(m.deleteDraftCmd(id), m.clearStatusCmd())
+	case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
+		m.pendingDraftDelete = db.Draft{}
+		m.overlay = overlayNone
+	}
+	return m, nil
+}
+
+// draftDeleteConfirmText names the draft the prompt is about to delete.
+func (m Model) draftDeleteConfirmText(width int) string {
+	subject := strings.TrimSpace(m.pendingDraftDelete.Subject)
+	if subject == "" {
+		subject = "(no subject)"
+	}
+	subject = truncate(sanitizePluginLine(subject), max(8, width-12))
+	where := "It can't be undone."
+	if m.pendingDraftDelete.RemoteUID != 0 && m.pendingDraftDelete.MailboxID != 0 {
+		where = "It is removed here and from the server's Drafts folder, and can't be undone."
+	}
+	return fmt.Sprintf("Delete the draft %q?\n\n%s", subject, where)
+}
+
 func (m *Model) deleteDraftCmd(id int64) tea.Cmd {
 	database := m.db
 	if id == 0 || database == nil {

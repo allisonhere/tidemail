@@ -238,7 +238,7 @@ type what you want to do in your own words, such as `send an email`:
 
 ![The help window searching for "send an email" and listing the matching keys](images/start-help.png)
 
-Press `g` in Help to switch to the [offline guides](keyboard-shortcuts.md#search-help-and-read-guides).
+Press `g` in Help to switch to the [guides](keyboard-shortcuts.md#search-help-and-read-guides).
 
 **Press `:` to see a menu of actions.** Type a word, such as `sync`, pick an
 action with `↓`, and press `Enter`. This is called the command palette.

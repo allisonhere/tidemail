@@ -30,7 +30,7 @@ func TestMovePickerSlashFiltersAllFoldersByFuzzyPath(t *testing.T) {
 		db.Mailbox{ID: 5, AccountID: 10, Name: "Projects/Acme/Invoices", Delimiter: "/"},
 		db.Mailbox{ID: 6, AccountID: 20, Name: "Other/Invoices", Delimiter: "/"},
 	)
-	m.openMovePicker(m.movePickerMessages())
+	m.openMovePicker(m.lineMessages())
 	m = ffTypeText(t, m, "/")
 	if !m.movePicker.filtering {
 		t.Fatal("/ did not start the filter")

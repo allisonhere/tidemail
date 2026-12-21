@@ -16,6 +16,11 @@ type helpSection struct {
 	name    string
 	entries []helpEntry
 	guide   *guidePage
+	// gapBefore puts an empty row above this section in the category list.
+	gapBefore bool
+	// opensGuides makes the row a doorway to the guides: it previews Guide
+	// home, and choosing it opens the guide reader. Its entries stay for search.
+	opensGuides bool
 }
 
 // helpSections is the whole help text as data: the two-pane overlay shows one
@@ -32,7 +37,7 @@ func helpSections(keys KeyMap) []helpSection {
 			entries: []helpEntry{
 				{"Pane headers on", "shows M accounts · C contacts · S settings · / search · ? help"},
 				{"Pane headers off", "shows the focused pane title and shortcuts; Accounts also keeps the global shortcuts"},
-				{"g in Help", "browse offline guides or switch back to shortcuts"},
+				{"g in Help", "browse guides or switch back to shortcuts"},
 			},
 		},
 		{
@@ -48,19 +53,6 @@ func helpSections(keys KeyMap) []helpSection {
 				bind(keys.Quit),
 				bind(keys.UpdateInstall),
 				bind(keys.UpdateIgnore),
-			},
-		},
-		{
-			name: "Offline guides",
-			entries: []helpEntry{
-				{"g in Help", "switch between shortcuts and offline guides"},
-				{"/", "search guide titles and text; Enter keeps the results, Esc clears"},
-				{"↑↓ · → · ←", "choose a guide, read it, return to the list"},
-				{"PgUp/PgDn", "scroll a page; Home and End jump to the top and bottom"},
-				{"n / N", "next or previous match in the selected guide"},
-				{"Tab / Shift+Tab", "select the next or previous link while reading"},
-				{"Enter", "follow the selected link; Backspace returns to the previous guide"},
-				{"o", "open this guide online with screenshots and diagrams"},
 			},
 		},
 		{
@@ -102,7 +94,7 @@ func helpSections(keys KeyMap) []helpSection {
 				bind(keys.SyncAll),
 				{"pause", "rest on a stale folder to refresh it silently; scrolling past does not queue work"},
 				{"auto", "folder list refreshes on background sync (≈hourly): webmail-added labels appear, deleted ones are pruned"},
-				{keys.MarkAllRead.Help().Key, "mark selected mailbox or account as read; retry if message operations are pending"},
+				{keys.MarkAllRead.Help().Key, "mark selected folder, or every folder of the selected account, read; asks first with the unread count; retry if message operations are pending"},
 				bind(keys.AccountManager),
 			},
 		},
@@ -120,17 +112,17 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.SelectAll.Help().Key, "select all messages in current view"},
 				{keys.PageUp.Help().Key + "/" + keys.PageDown.Help().Key, "move up or down a screenful (at the last row, pages in older mail like down)"},
 				{keys.MarkRead.Help().Key, "collapsed: toggle all members; expanded/single: toggle this email; marking read advances; marking unread stays; explicit selections toggle individually without advancing"},
-				{keys.ToggleStar.Help().Key, "toggle star on selected message(s)"},
-				{keys.Archive.Help().Key, "archive selected message(s)"},
-				{keys.Move.Help().Key, "move selected message(s) to folder/label; / in the picker filters every folder by fuzzy match"},
+				{keys.ToggleStar.Help().Key, "toggle star on selected message(s); a collapsed conversation stars all its emails if any is unstarred, else unstars them"},
+				{keys.Archive.Help().Key, "archive selected message(s); in the reader, the email on screen"},
+				{keys.Move.Help().Key, "move selected message(s) to folder/label, a collapsed conversation whole; in the reader, the email on screen; / in the picker filters every folder by fuzzy match"},
 				{keys.GoFolder.Help().Key, "go to folder or view (Unified Inbox, Needs You, Waiting on Them, Snoozed): type part of a name (fuzzy match on the full path), enter jumps there"},
-				{keys.Delete.Help().Key, "delete selected message(s): hidden at once, 6s undo window (ctrl+z), then server confirmation; on failure the message returns with the cursor on it; in Drafts, delete draft"},
-				{keys.DeleteForever.Help().Key, "delete selected message(s) forever without moving them to Trash: asks first (only y confirms), then the same 6s undo window; on Gmail the message is also erased from All Mail and every label"},
-				{"Drafts", "enter or c edits the draft under the cursor; → l tab only preview it; d deletes (also from the server); selection, archive, move and read/star actions are unavailable"},
+				{keys.Delete.Help().Key, "delete selected message(s): hidden at once, 6s undo window (ctrl+z), then server confirmation; with no Trash folder it asks first; in Drafts it asks too"},
+				{keys.DeleteForever.Help().Key, "delete selected message(s) forever without moving them to Trash, a collapsed conversation whole: asks first (only y confirms), then the same 6s undo window; on Gmail the message is also erased from All Mail and every label"},
+				{"Drafts", "enter or c edits the draft under the cursor; → l tab only preview it; d deletes after asking (also from the server); selection, archive, move and read/star actions are unavailable"},
 				{"Draft sync", "drafts upload to the account's server Drafts folder once you stop typing, and at once when you close compose; PGP sign/encrypt drafts stay local; Settings → Editor → Sync drafts to the server turns it off"},
-				{"R / ctrl+x (sidebar)", "mark all read on the server, including uncached mail; update badges after confirmation"},
+				{"R / ctrl+x", "mark the sidebar folder (or every folder of the sidebar account) read on the server, including uncached mail; asks first, naming the folder and the unread count; works from the message list too"},
 				{keys.NeedsYouDismiss.Help().Key, "in Needs You: dismiss; in Waiting on Them: stop waiting (mail and annotations are untouched)"},
-				{keys.Snooze.Help().Key, "snooze message(s) or a waiting conversation from Needs You / Waiting on Them; in Snoozed: unsnooze"},
+				{keys.Snooze.Help().Key, "snooze message(s), a collapsed conversation whole, or a waiting conversation in Waiting on Them; in Snoozed: unsnooze"},
 				{keys.RunPlugin.Help().Key, "run a plugin on the current message or selection (when plugins are installed)"},
 				{"b (plugin list)", "browse the official plugins: i installs, u updates, x removes; also in the palette as Browse available plugins"},
 				{"enter / o (plugin list)", "enter runs the plugin's default: a report, a screen, or a terminal program; o chooses another when it offers more than one"},
@@ -188,12 +180,12 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Tab.Help().Key + "/shift+tab", "next/previous field; From opens the sender picker"},
 				{"up/down", "previous/next header row (suggestions first); body moves the cursor"},
 				{keys.Enter.Help().Key, "open sender picker or advance header fields"},
-				{"ctrl+s/ctrl+d", "send message"},
+				{"ctrl+s/ctrl+d", "send message (in the Vim body only ctrl+s or :w; ctrl+d belongs to the editor)"},
 				{"⁂", "signature position: move the symbol, or delete it to send unsigned"},
 				{"ctrl+p → Schedule send", "choose a future local date and time"},
 				{keys.AttachFile.Help().Key, "attach file"},
 				{keys.MaximizeCompose.Help().Key, "maximize/restore compose (session only)"},
-				{keys.RemoveAttach.Help().Key, "remove last attachment"},
+				{keys.RemoveAttach.Help().Key, "remove last attachment (not in the Vim body, where it is redo; palette: Remove last attachment)"},
 				{keys.CycleSender.Help().Key, "cycle account or From address; From opens the full picker"},
 				{keys.PasteText.Help().Key, "paste clipboard into focused field"},
 				{keys.GrammarCheck.Help().Key, "AI grammar & spell check (preview scrolls with arrows/pgup/pgdn; y accepts, n cancels)"},
@@ -338,7 +330,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Delete.Help().Key, "delete selected rule (press twice; any other key cancels)"},
 				{"t", "test selected rule on its accounts' inboxes without changing mail"},
 				{"r", "run selected rule on its accounts' inboxes"},
-				{"a", "run all rules on all mail"},
+				{"a a", "run every enabled rule on all cached mail (a second a confirms; any other key cancels)"},
 				{"move", "new destination folders are created when the rule is saved"},
 				{"Add tag", "tags matching mail on the server; type a new name after # (or in the form's Tag row) and choose + create tag; rules after it still run on the same mail"},
 				{"J/K", "move selected rule down/up in priority"},
@@ -368,7 +360,8 @@ func helpSections(keys KeyMap) []helpSection {
 				{"shift+tab", "previous field"},
 				{keys.Space.Help().Key + "/" + keys.Enter.Help().Key, "toggle or activate focused setting"},
 				{keys.Left.Help().Key + "/" + keys.Right.Help().Key, "change picker fields"},
-				{keys.Save.Help().Key, "save settings"},
+				{keys.Save.Help().Key + "/f2", "save settings and close"},
+				{"esc/q", "close from the section list; with unsaved changes it asks first: y/enter discard, ctrl+s save, esc/n keep editing"},
 				{"General", "browser command, downloads folder (where saving attachments and logs starts), quit confirmation, notifications, mouse"},
 				{"Editor", "set compose keys and the ctrl+z send delay"},
 				{"CLI", "tidemail cli: quit after send, skip review, default signature (interactive use only)"},
@@ -422,6 +415,21 @@ func helpSections(keys KeyMap) []helpSection {
 				{"secrets", "passwords, API keys, and OAuth tokens are redacted from errors/status"},
 				{"Settings", "display, AI, updates, the changelog, optional support, and desktop notifications live in settings"},
 				{"Notifications", "Linux: Read or click opens the first unread message; dismiss to ignore; closes once read, deleted, archived, or moved. Hyprland raises TideMail; dialogs wait"},
+			},
+		},
+		{
+			name:        "Guides",
+			gapBefore:   true,
+			opensGuides: true,
+			entries: []helpEntry{
+				{"g in Help", "switch between shortcuts and guides"},
+				{"/", "search guide titles and text; Enter keeps the results, Esc clears"},
+				{"↑↓ · → · ←", "choose a guide, read it, return to the list; ← in the list goes back to the shortcuts"},
+				{"PgUp/PgDn", "scroll a page; Home and End jump to the top and bottom"},
+				{"n / N", "next or previous match in the selected guide"},
+				{"Tab / Shift+Tab", "select the next or previous link while reading"},
+				{"Enter", "follow the selected link; Backspace returns to the previous guide"},
+				{"o", "open this guide online with screenshots and diagrams"},
 			},
 		},
 	}
@@ -526,30 +534,40 @@ func helpLayout(termW, termH int) (winW, leftW, rightW, paneH int) {
 	return
 }
 
-// renderHelpCategories draws the left pane: one row per section, the selected
-// one marked, scrolled so it stays visible.
+// renderHelpCategories draws the left pane: one row per section (plus an empty
+// row above any section marked gapBefore), the selected one marked, scrolled
+// so it stays visible.
 func renderHelpCategories(sections []helpSection, cat int, focused bool, width, height int, chrome managerChrome) string {
 	base := lipgloss.NewStyle().Background(chrome.baseBg)
-	start := 0
-	if cat >= height {
-		start = cat - height + 1
-	}
-	rows := make([]string, 0, height)
-	for i := start; i < len(sections) && len(rows) < height; i++ {
-		label := truncate(sections[i].name, max(1, width-4))
-		n := len(rows)
+	blank := padStyled(base.Render(""), width, chrome.baseBg)
+	rows := make([]string, 0, len(sections)+1)
+	selRow := 0
+	for i, s := range sections {
+		if s.gapBefore && i > 0 {
+			rows = append(rows, blank)
+		}
+		label := truncate(s.name, max(1, width-4))
+		var row string
 		switch {
 		case i == cat && focused:
-			rows = append(rows, padStyled(base.Foreground(chrome.accent).Bold(true).Render(" ▸ "+label), width, chrome.baseBg))
+			row = padStyled(base.Foreground(chrome.accent).Bold(true).Render(" ▸ "+label), width, chrome.baseBg)
 		case i == cat:
-			rows = append(rows, padStyled(base.Foreground(chrome.text).Bold(true).Render(" ▸ "+label), width, chrome.baseBg))
+			row = padStyled(base.Foreground(chrome.text).Bold(true).Render(" ▸ "+label), width, chrome.baseBg)
 		default:
-			rows = append(rows, padStyled(base.Foreground(chrome.muted).Render("   "+label), width, chrome.baseBg))
+			row = padStyled(base.Foreground(chrome.muted).Render("   "+label), width, chrome.baseBg)
 		}
-		rows[n] = markHit("helpcat:"+strconv.Itoa(i), rows[n])
+		if i == cat {
+			selRow = len(rows)
+		}
+		rows = append(rows, markHit("helpcat:"+strconv.Itoa(i), row))
 	}
+	start := 0
+	if selRow >= height {
+		start = selRow - height + 1
+	}
+	rows = rows[start:min(len(rows), start+height)]
 	for len(rows) < height {
-		rows = append(rows, padStyled(base.Render(""), width, chrome.baseBg))
+		rows = append(rows, blank)
 	}
 	return strings.Join(rows, "\n")
 }

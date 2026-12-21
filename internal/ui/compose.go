@@ -770,6 +770,26 @@ func (c *ComposeModel) pickerUpDir() {
 	c.openPicker(parent)
 }
 
+// vimBodyKeys reports whether vim mode is on with the body focused — where
+// ctrl+d and ctrl+r are editor keys rather than compose shortcuts.
+func (c ComposeModel) vimBodyKeys() bool {
+	return c.focusedField == composeFieldBody && c.bodyInput.vimMode()
+}
+
+// vimBodyOwnsKey reports whether km is a compose shortcut the vim body editor
+// claims instead.
+func (c ComposeModel) vimBodyOwnsKey(km tea.KeyMsg) bool {
+	s := km.String()
+	return (s == "ctrl+d" || s == "ctrl+r") && c.vimBodyKeys()
+}
+
+// isSendKey reports whether km sends the message: ctrl+s always, ctrl+d
+// except in the vim body.
+func (c ComposeModel) isSendKey(km tea.KeyMsg) bool {
+	s := km.String()
+	return s == "ctrl+s" || (s == "ctrl+d" && !c.vimBodyKeys())
+}
+
 func (c ComposeModel) Update(msg tea.Msg, keys KeyMap) (ComposeModel, tea.Cmd, bool) {
 	if c.busy {
 		return c, nil, false
@@ -820,7 +840,16 @@ func (c ComposeModel) Update(msg tea.Msg, keys KeyMap) (ComposeModel, tea.Cmd, b
 
 	// While the editor's search bar owns input, Esc and Tab belong to it rather
 	// than the compose form. Explicit send shortcuts remain available.
-	if c.focusedField == composeFieldBody && c.bodyInput.ed.SearchActive() && km.String() != "ctrl+s" && km.String() != "ctrl+d" {
+	if c.focusedField == composeFieldBody && c.bodyInput.ed.SearchActive() && !c.isSendKey(km) {
+		var cmd tea.Cmd
+		c.bodyInput, cmd = c.bodyInput.Update(msg)
+		return c, cmd, false
+	}
+
+	// Vim users press ctrl+d and ctrl+r out of habit (scroll, redo), so in the
+	// vim body they belong to the editor rather than sending or removing an
+	// attachment. ctrl+s still sends; the palette still removes attachments.
+	if c.vimBodyOwnsKey(km) {
 		var cmd tea.Cmd
 		c.bodyInput, cmd = c.bodyInput.Update(msg)
 		return c, cmd, false
@@ -845,7 +874,7 @@ func (c ComposeModel) Update(msg tea.Msg, keys KeyMap) (ComposeModel, tea.Cmd, b
 		}
 		return c, nil, true
 
-	case km.String() == "ctrl+s" || km.String() == "ctrl+d":
+	case c.isSendKey(km):
 		return c.send()
 
 	case keyMatches(km, keys.SpellCheck):

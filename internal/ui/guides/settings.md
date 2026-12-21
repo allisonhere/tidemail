@@ -12,6 +12,11 @@ Move with `↑`/`↓` or `j`/`k`, and `Tab` for the next row. A text row, such a
 old value back. Moving to another row (`↑`/`↓`, `Tab`) or `Ctrl+S` also keeps
 it. Clicking a text row opens it straight away.
 
+Press `Ctrl+S` or `F2` to save and close. `Esc` in a section goes back to the
+section list, and `Esc` or `q` there closes Settings. If you changed anything,
+Settings first asks **Discard unsaved changes?**: `y` or `Enter` discards and
+closes, `Ctrl+S` saves and closes, and `Esc` or `n` goes back to editing.
+
 Under **Display**, **Pane header bars** controls the title-and-shortcut row above
 each pane. When disabled, those rows disappear to make more room for content;
 the focused pane's title and shortcuts appear in the bottom status line instead.

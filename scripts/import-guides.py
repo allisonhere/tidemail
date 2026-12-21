@@ -21,7 +21,7 @@ HOME = '''# TideMail help
 New to TideMail? [Get started](getting-started.md) takes you from installing the
 terminal app to sending your first message. Allow about ten minutes.
 
-In TideMail, press `?` for keyboard shortcuts, then `g` for offline guides.
+In TideMail, press `?` for keyboard shortcuts, then `g` for guides.
 Press `/` to search or `o` to open the current guide online with pictures.
 
 ## Set up an account
@@ -61,8 +61,9 @@ The [screenshot tour](screenshots.md) uses fictional mail.*
 HELP_KEYS = '''## Search Help and read guides
 
 Press `?` to open Help. Press `g` to switch between keyboard shortcuts and
-the offline guides. In either view, press `/` to search, `Enter` to apply the
-search or `Esc` to clear it.
+the guides, or choose **Guides** at the bottom of the shortcuts list. In
+either view, press `/` to search, `Enter` to apply the search or `Esc` to
+clear it.
 
 | In the guides | Key |
 | --- | --- |
@@ -75,6 +76,7 @@ search or `Esc` to clear it.
 | Follow the selected link | `Enter` |
 | Return to the previous guide | `Backspace` |
 | Return to the list | `←` |
+| Go back to the shortcuts from the list | `←` or `g` |
 | Open the current guide online with pictures | `o` |
 | Close Help | `q` |'''
 
@@ -145,7 +147,7 @@ def article(path, diagrams):
         text = text.replace('## PGP encryption and signing', HELP_KEYS + '\n\n## PGP encryption and signing')
     if name == 'getting-started':
         text = text.replace('**Press `:` to see a menu of actions.**',
-                            'Press `g` in Help to switch to the [offline guides](Keyboard-shortcuts#search-help-and-read-guides).\n\n'
+                            'Press `g` in Help to switch to the [guides](Keyboard-shortcuts#search-help-and-read-guides).\n\n'
                             '**Press `:` to see a menu of actions.**')
     if name == 'cli-reference':
         text = text.replace('## How agent checks apply\n', '''## How agent checks apply

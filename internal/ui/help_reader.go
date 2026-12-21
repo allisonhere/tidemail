@@ -322,8 +322,10 @@ func (m Model) guideHints(width int, c managerChrome) string {
 		if len(g.matches) > 1 {
 			hints = append(hints, "n", "next")
 		}
-	} else {
+	} else if m.helpRight {
 		hints = append(hints, "g", "shortcuts", "/", "search")
+	} else {
+		hints = append(hints, "/", "search")
 	}
 	if len(g.history) > 0 {
 		hints = append(hints, "bksp", "back")
@@ -334,7 +336,7 @@ func (m Model) guideHints(width int, c managerChrome) string {
 			hints = append(hints, "tab", "links")
 		}
 	} else {
-		hints = append(hints, "↑↓", "choose", "→", "read")
+		hints = append(hints, "↑↓", "choose", "→", "read", "←", "shortcuts")
 	}
 	if len(g.sections) != 0 {
 		hints = append(hints, "o", "online")

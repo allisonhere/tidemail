@@ -997,7 +997,45 @@ func (m *Model) resetHelpVP() {
 		return
 	}
 	chrome := newManagerChrome(rightW, m.styles.Theme, m.styles.PlainUI)
+	if m.helpOnGuidesRow() {
+		// Show Guide home itself, styled in full so the preview scrolls.
+		g := &guideReader{sections: guideLibrary()}
+		preview := viewport.New(rightW, paneH)
+		g.layout(&preview, 0)
+		preview.Height = max(1, len(g.rows))
+		m.helpVP.SetContent(g.view(preview, chrome))
+		return
+	}
 	m.helpVP.SetContent(helpPaneContent(sections, m.helpCat, m.helpSearchInput.Value(), rightW, chrome))
+}
+
+// helpOnGuidesRow reports whether the shortcuts list has the Guides row
+// selected with no search applied.
+func (m Model) helpOnGuidesRow() bool {
+	if m.helpGuides != nil || m.helpSearchInput.Value() != "" {
+		return false
+	}
+	sections := m.helpSectionsFiltered()
+	return m.helpCat >= 0 && m.helpCat < len(sections) && sections[m.helpCat].opensGuides
+}
+
+// closeHelpGuides returns Help to the shortcuts with the Guides row selected,
+// where the guides live in that list.
+func (m *Model) closeHelpGuides() {
+	m.helpGuides = nil
+	m.helpSearchInput.SetValue("")
+	m.helpRight = false
+	m.helpCat = max(0, slices.IndexFunc(m.helpSectionsFiltered(), func(s helpSection) bool { return s.opensGuides }))
+	m.resetHelpVP()
+}
+
+// openHelpGuides switches Help to the guide reader on Guide home; read moves
+// focus straight into the guide text.
+func (m *Model) openHelpGuides(read bool) {
+	m.helpGuides = &guideReader{sections: guideLibrary()}
+	m.helpSearchInput.SetValue("")
+	m.helpCat, m.helpRight = 0, read
+	m.resetHelpVP()
 }
 
 func renderChromeOverlayBox(inner string, width int, chrome managerChrome, border lipgloss.Color) string {

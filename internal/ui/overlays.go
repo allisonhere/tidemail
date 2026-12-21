@@ -58,6 +58,34 @@ func (m Model) renderOverlay(base string) string {
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
 		box = renderSoftPanelBox(inner, winW, "tidemail", "sync all?", chrome)
 
+	case overlayMarkAllReadConfirm:
+		winW := 56
+		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
+		body := lipgloss.NewStyle().
+			Background(chrome.baseBg).
+			Foreground(chrome.text).
+			Width(winW).
+			Padding(1, 2).
+			Render(m.markAllReadConfirmText())
+		hints := renderSoftHints(winW, chrome, "y/enter", "mark read", "esc", "cancel")
+		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
+		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
+		box = renderSoftPanelBox(inner, winW, "tidemail", "mark all read?", chrome)
+
+	case overlayDraftDeleteConfirm:
+		winW := 56
+		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
+		body := lipgloss.NewStyle().
+			Background(chrome.baseBg).
+			Foreground(chrome.text).
+			Width(winW).
+			Padding(1, 2).
+			Render(m.draftDeleteConfirmText(winW - 4))
+		hints := renderSoftHints(winW, chrome, "y/enter", "delete", "esc", "cancel")
+		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
+		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
+		box = renderSoftPanelBox(inner, winW, "tidemail", "delete draft?", chrome)
+
 	case overlayFolderDeleteConfirm:
 		winW := 56
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
@@ -147,12 +175,16 @@ func (m Model) renderOverlay(base string) string {
 		if n := len(m.pendingPermanentDelete); n > 1 {
 			subject = fmt.Sprintf("%d messages", n)
 		}
+		why := "It skips Trash."
+		if len(m.pendingNoTrashAccounts) > 0 {
+			why = noTrashExplanation(m.pendingNoTrashAccounts)
+		}
 		body := lipgloss.NewStyle().
 			Background(chrome.baseBg).
 			Foreground(chrome.text).
 			Width(winW).
 			Padding(1, 2).
-			Render(fmt.Sprintf("Delete this %s forever?\n\nIt skips Trash. After the %d second undo window it cannot be recovered.", subject, int(destructiveUndoWindow.Seconds())))
+			Render(fmt.Sprintf("Delete this %s forever?\n\n%s After the %d second undo window it cannot be recovered.", subject, why, int(destructiveUndoWindow.Seconds())))
 		hints := renderSoftHints(winW, chrome, "y", "delete forever", "esc", "cancel")
 		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
@@ -332,7 +364,7 @@ func (m Model) renderOverlay(base string) string {
 		title := "help"
 		var right, status string
 		if m.helpGuides != nil {
-			title = "offline guides"
+			title = "guides"
 			right = m.helpGuides.view(m.helpVP, chrome)
 			status = m.guideStatus(winW, chrome)
 		} else {

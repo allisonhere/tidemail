@@ -246,9 +246,13 @@ message keeps its unread marker even if it has been answered.
 In the message list, press `Space` to select several messages. You can then
 archive them with `a`, delete them with `d`, move them with `m`, or mark them as
 read. Press `A` to select every message in the current view.
-In the sidebar, `R` or `Ctrl+X` marks all messages in the selected mailbox or
-account read on the server, including messages not yet cached. Local state and
-unread badges update after confirmation. Failed mailboxes retain their local state.
+`R` or `Ctrl+X` marks all messages in the folder selected in the sidebar, or in
+every folder of the selected account, read on the server, including messages not
+yet cached. It asks first, naming the folder and how many messages are unread:
+`y` or `Enter` marks them read, `Esc` cancels. It works the same from the message
+list. In Unified Inbox and the other views it asks you to pick a folder first.
+Local state and unread badges update after confirmation, and the status line
+says when it is done. Failed mailboxes retain their local state.
 
 Press `/` to search, `u` to show unread mail, and `t` to place starred messages
 first. As you type, TideMail searches the subjects, senders, recipients, and
@@ -371,9 +375,21 @@ expand the conversation first, or press `d` while reading that email. In Unread 
 mode, read messages that are hidden stay. Removing a parent of an expanded
 conversation promotes the next-oldest surviving email.
 
-Move, delete forever, star, tags, and `Space` selection affect only the selected
-email, including a parent. Explicit multi-selection acts on the selected emails;
-`d` and `a` take in the whole conversation for each selected collapsed line.
+If an account has no Trash folder, `d` can't move its mail there, so it asks
+first with the delete-forever question and names the account. `y` deletes the
+mail for good after the usual undo window; `Esc` cancels. Add a folder named
+Trash to that account to make deletes recoverable again.
+
+On a collapsed conversation, `m` (move), `Alt+D` (delete forever), `*` (star)
+and `Z` (snooze) also take in the whole conversation. `*` stars every email when
+any is unstarred, and unstars them all otherwise. Tags and `Space` selection
+affect only the selected email, including a parent. Explicit multi-selection
+acts on the selected emails, and these keys take in the whole conversation for
+each selected collapsed line.
+
+While you read a message, `a`, `d`, `m`, `Z` and `Alt+D` act on the email on
+screen, even when other messages are selected in the list. The selection stays
+for when you go back to the list.
 
 The same email can reach two of your accounts, for example when Gmail collects
 mail from another address you also added to TideMail. In the Unified Inbox and
@@ -564,7 +580,10 @@ In the list, `e` opens the selected rule in the form, and saving replaces it in
 place, keeping its position, account, and on/off state. `E` rewords it instead:
 its description reopens and the AI rebuilds the rule. `d` deletes the selected
 rule, but only on a second press; any other key cancels. Rules run on new mail as
-it arrives and on demand (`t` tests, `r` runs, `a` runs every rule on all mail).
+it arrives and on demand (`t` tests, `r` runs). To run every rule on all mail,
+press `a` twice: the first press says how many enabled rules will run on all
+cached mail, and any other key cancels. The list footer shows the real keys for
+reordering and rewording (`Shift+J`/`Shift+K`, `Shift+E`).
 
 A rule can test a message's tags, the same ones message rows and `#tag` search
 use: `reply`, `urgent`, `important`, a category, or an IMAP tag such as Work or
@@ -1096,7 +1115,9 @@ From and the header. TideMail
 saves your work as you type, including Bcc, the selected From alias, and the PGP
 settings, and keeps a copy in the sending account's Drafts folder on the server
 (see Draft sync below). Open Drafts
-and press `Enter` or `c` to continue writing, or `d` to delete a draft. Moving to the
+and press `Enter` or `c` to continue writing, or `d` to delete a draft. Deleting a
+draft can't be undone, so `d` asks first and names the draft: `y` or `Enter`
+deletes it, `Esc` keeps it. Moving to the
 preview pane with `→`, `l` or `Tab` only lets you read the draft and scroll it; it does
 not open the editor. `c` opens the draft under the cursor when you are in Drafts, so use
 it from another folder or from the sidebar to start a new message. The preview pane
@@ -1297,7 +1318,11 @@ Vim `:s` and `:%s` substitution commands are not supported.
 
 Enable Vim keys under Settings → Editor if you prefer modes, motions, counts,
 operators such as `dw`, `cw`, and `dd`, and a command line. `:w` sends the
-message, while `:q` cancels it.
+message, while `:q` cancels it. In the body, `Ctrl+D` and `Ctrl+R` belong to the
+editor in Vim mode (`Ctrl+R` is redo), so they don't send the message or remove
+an attachment there. Send with `Ctrl+S` or `:w`; remove an attachment with
+`Ctrl+R` from a header field, or with **Remove last attachment** in the command
+palette.
 
 Replies and forwards quote the readable text of an HTML message, not its markup,
 and a forward keeps the original's attachments.
@@ -2001,7 +2026,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `←` / `→` on a folder | Collapse or go to parent / expand |
 | `F` | Sync all mailboxes (asks first when there are more than 10 folders) |
 | `Enter` or `c` in Drafts | Reopen the selected draft in compose (from the list or the preview pane); `→`/`Tab` only preview it |
-| `d` in Drafts | Delete selected draft |
+| `d` in Drafts | Delete selected draft (asks first) |
 | `r` | Reply to the selected or open message |
 | `Ctrl+R` | Reply all to the selected or open message |
 | `e` | Correct classification and manage tags for the current message |
@@ -2010,11 +2035,11 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle star (IMAP `\Flagged`) on selected message(s); syncs to the server |
 | `a` | Archive selected message |
-| `d` | Delete selected message (moves it to Trash when the account has one) |
+| `d` | Delete selected message (moves it to Trash; with no Trash folder it asks first, because the delete is permanent) |
 | `Alt+D` | Delete selected message(s) forever, skipping Trash (asks first; only `y` confirms) |
 | `Space` | Multi-select messages; auto-advances and keeps the cursor visible (then `d`/`a`/`m`/`x` for bulk actions) |
 | `A` | Select all messages in current view |
-| `R` | Mark selected mailbox/account read |
+| `R` / `Ctrl+X` | Mark the sidebar folder, or every folder of the sidebar account, read on the server (asks first, naming the folder and the unread count) |
 | `/` | Search messages |
 | `Shift+Left` / `Shift+Right` | Resize the accounts pane |
 | `Shift+Up` / `Shift+Down` | Resize the messages/content split |
@@ -2026,7 +2051,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Ctrl+Z` | Cancel a send still in its delay; in Needs You or Waiting on Them, undo the latest dismiss or stop; otherwise undo the latest pending delete, archive, or move |
 | `Ctrl+G` in message search | Search the mail servers for the current query |
 | `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list. In a filter description, a new `#name` offers **+ create tag** |
-| `n`, `e`, `E`, `d` `d` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels) |
+| `n`, `e`, `E`, `d` `d`, `a` `a` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels); run every enabled rule on all cached mail (a second `a` confirms, any other key cancels) |
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
 | `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |
 | `O` | Open the Outbox |
@@ -2046,7 +2071,8 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `S` | Settings |
 | `T` | Theme picker |
 | `Alt+F` in compose | Attach a file (opens the file picker) |
-| `Ctrl+R` in compose | Remove the last attachment |
+| `Ctrl+S` / `Ctrl+D` in compose | Send the message (in the Vim body only `Ctrl+S`; `Ctrl+D` belongs to the editor there) |
+| `Ctrl+R` in compose | Remove the last attachment (not in the Vim body, where it is redo) |
 | `Ctrl+D` | Save attachments to folder |
 | `Alt+O` | Open one attachment with the default application (risky types ask first; encrypted mail is refused) |
 | `Ctrl+G` | AI grammar & spell check (compose). The preview fits the screen and scrolls with `↑`/`↓`, `PgUp`/`PgDn`, and `Home`/`End`; `y` accepts, `n` or `Esc` cancels |
@@ -2058,14 +2084,17 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | Standard compose editor | Selection, system clipboard, undo/redo, word movement, and Home/End |
 | Spell check in compose | Off by default. Turn on **Settings → Editor → Spell check in compose (F7)** to underline misspelled words in the body as you type (the word you are still typing is left alone until you move on). Press `F7` to step through them: `Enter` replaces with the highlighted suggestion (or press `1`–`5`), `←`/`→` choose another, `s` skips, `i` ignores the word until you restart, `a` adds it to your personal dictionary (kept in TideMail's database), and `Esc` closes. To see, add, or remove those words later, open **Settings → Editor → Personal dictionary** (`a` adds, `d` removes, `Esc` goes back); changes apply right away. The language is **Settings → Editor → Spell check language**: English (US and GB spellings), Español or Français. French accepts elided forms such as `l'ami`, `qu'il` and `jusqu'à` when the word after the apostrophe is right, and corrects a typo in it while keeping the prefix. It works offline and never sends text anywhere. It ignores URLs, email addresses, numbers, ALL-CAPS words and quoted or forwarded text, and it accepts the names, addresses and domains of people in your mail, so correspondents are not flagged. Suggestions put the likeliest fix first: swapped or doubled letters, neighbouring-key slips and sound-alikes are weighed, favouring everyday words. `Ctrl+G` still runs the AI grammar check |
 | Vim keys in compose | Enable in Settings → Editor. `:w`/`:wq` send; `:q` or double `Esc` cancels |
-| `?` | Help. `/` searches shortcuts by meaning: plain words, word order, synonyms and small typing errors are fine. `g` switches to offline guides. |
+| `?` | Help. `/` searches shortcuts by meaning: plain words, word order, synonyms and small typing errors are fine. `g` switches to guides. |
 | `q` | Quit |
 
-### Offline guides
+### Guides
 
 Press `?`, then `g` to browse the guides without an internet connection.
+**Guides** at the bottom of the Help list shows Guide home; press `→` or
+`Enter` there to open the guides too.
 Use `↑`/`↓` to choose a guide and `→` or `Enter` to read it. Scroll with
-`↑`/`↓`, `PgUp`/`PgDn`, `Home` or `End`. Press `←` to return to the list.
+`↑`/`↓`, `PgUp`/`PgDn`, `Home` or `End`. Press `←` to return to the list,
+and `←` again to go back to the shortcuts.
 
 Press `/` to search titles and text across all guides. Press `Enter` to keep
 the results, `n` or `N` to move between matches in the selected guide, and
@@ -2264,6 +2293,11 @@ Move with `↑`/`↓` or `j`/`k`, and `Tab` for the next row. A text row, such a
 `Enter`; then it takes typing. `Enter` keeps what you typed and `Esc` puts the
 old value back. Moving to another row (`↑`/`↓`, `Tab`) or `Ctrl+S` also keeps
 it. Clicking a text row opens it straight away.
+
+Press `Ctrl+S` or `F2` to save and close. `Esc` in a section goes back to the
+section list, and `Esc` or `q` there closes Settings. If you changed anything,
+Settings first asks **Discard unsaved changes?**: `y` or `Enter` discards and
+closes, `Ctrl+S` saves and closes, and `Esc` or `n` goes back to editing.
 
 Under **Display**, **Pane header bars** controls the title-and-shortcut row above
 each pane. When disabled, those rows disappear to make more room for content;

@@ -47,8 +47,8 @@ func TestHelpGuideSearchAndScroll(t *testing.T) {
 	}
 	m = helpPress(m, tea.KeyMsg{Type: tea.KeyEsc})
 	m = guideType(m, "g")
-	if !strings.Contains(ansi.Strip(m.helpVP.View()), "Status bar") {
-		t.Error("switching back to shortcuts left the guides filter active")
+	if m.helpGuides != nil || m.helpSearchInput.Value() != "" || !m.helpOnGuidesRow() {
+		t.Error("switching back should show the shortcuts, unfiltered, on the Guides row")
 	}
 }
 

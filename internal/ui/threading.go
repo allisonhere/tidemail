@@ -317,11 +317,19 @@ func (m Model) selectedActionMessages() []db.Message {
 	return msgs
 }
 
-// removalMessages is what delete and archive act on, so that the line they are
-// pressed on goes away. In the message list a collapsed conversation is one line:
-// all the messages it shows are included, for a selected line too. In the reader,
-// or on an expanded conversation, it is the one email.
-func (m *Model) removalMessages() []db.Message {
+// lineMessages is what archive, delete, delete forever, move, star and snooze act
+// on. In the reader it is the email on screen, even when messages are selected
+// in the list. In the list it is the selection, else the line under the cursor;
+// a collapsed conversation is one line, so all the messages it shows are
+// included, for a selected line too. On an expanded conversation it is the one
+// email.
+func (m *Model) lineMessages() []db.Message {
+	if m.focused == paneContent {
+		if msg := m.currentContentMessage(); msg != nil {
+			return []db.Message{*msg}
+		}
+		return m.currentRowMessages()
+	}
 	if m.focused != paneMessages || !m.threadedMessagesEnabled() {
 		return m.selectedActionMessages()
 	}
@@ -343,7 +351,7 @@ func (m *Model) removalMessages() []db.Message {
 	return msgs
 }
 
-// commandRemovalMessages is removalMessages for the command palette, whose target
+// commandRemovalMessages is lineMessages for the command palette, whose target
 // may be the email in the reader rather than the row under the cursor.
 func (m *Model) commandRemovalMessages(target db.Message) []db.Message {
 	if row := m.currentRowMessage(); m.focused == paneMessages && row != nil && row.ID == target.ID && m.currentConversationCollapsed() {

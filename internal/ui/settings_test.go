@@ -402,7 +402,7 @@ func TestSettingsAISidebarRightEntersDetailOnAPIKey(t *testing.T) {
 	}
 }
 
-func TestSettingsEscMovesToSidebarThenCancelsFromSidebar(t *testing.T) {
+func TestSettingsEscMovesToSidebarThenAsksFromSidebar(t *testing.T) {
 	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
 	s.setFocusedPane(settingsPaneDetail)
 	s.setActiveSection(ssAdvanced)
@@ -423,11 +423,12 @@ func TestSettingsEscMovesToSidebarThenCancelsFromSidebar(t *testing.T) {
 	}
 
 	next, _, done = next.Update(tea.KeyMsg{Type: tea.KeyEsc}, DefaultKeys)
-	if !done {
-		t.Fatal("expected second esc from sidebar to exit")
+	if done || !next.discardConfirm {
+		t.Fatal("expected second esc from sidebar to ask before discarding the edit")
 	}
-	if next.shouldSave {
-		t.Fatal("expected second esc from sidebar to cancel without saving")
+	next, _, done = next.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}}, DefaultKeys)
+	if !done || next.shouldSave {
+		t.Fatal("expected y to close without saving")
 	}
 }
 
@@ -788,7 +789,7 @@ func TestSettingsDetailHintsUseCtrlSSaveAndEscCategories(t *testing.T) {
 	}
 }
 
-func TestSettingsSidebarHintsUseCtrlSSaveAndEscCancel(t *testing.T) {
+func TestSettingsSidebarHintsUseCtrlSSaveAndEscClose(t *testing.T) {
 	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
 	s.setFocusedPane(settingsPaneSidebar)
 	s.setFocusedField(sfIcons)
@@ -799,8 +800,8 @@ func TestSettingsSidebarHintsUseCtrlSSaveAndEscCancel(t *testing.T) {
 	if !strings.Contains(text, "^s save") {
 		t.Fatalf("expected settings sidebar hints to reference ^s save, got %q", view)
 	}
-	if !strings.Contains(text, "esc") || !strings.Contains(text, "cancel") {
-		t.Fatalf("expected settings sidebar hints to reference esc cancel, got %q", view)
+	if !strings.Contains(text, "esc/q close") {
+		t.Fatalf("expected settings sidebar hints to reference esc/q close, got %q", view)
 	}
 	if strings.Contains(text, "esc save") || strings.Contains(text, "save & close") {
 		t.Fatalf("expected settings sidebar hints not to describe esc as save, got %q", view)

@@ -289,8 +289,9 @@ func TestExpandableRendering(t *testing.T) {
 	}
 }
 
-// Actions on a conversation address the one email under the cursor, except that
-// delete and archive on a collapsed conversation take everything its line shows.
+// Actions on an expanded conversation address the one email under the cursor;
+// on a collapsed conversation, delete, archive, move and star take everything
+// its line shows.
 func TestExpandableParentActionScope(t *testing.T) {
 	for _, action := range []string{"delete", "archive", "move", "space", "plugin", "dismiss", "star"} {
 		for _, child := range []bool{false, true} {
@@ -338,8 +339,12 @@ func TestExpandableParentActionScope(t *testing.T) {
 					}
 				case "move":
 					m = conversationKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-					if len(m.movePicker.messages) != 1 || m.movePicker.messages[0].ID != id {
-						t.Fatal("move picker targeted hidden members")
+					want := 3 // the whole collapsed line
+					if child {
+						want = 1
+					}
+					if len(m.movePicker.messages) != want || m.movePicker.messages[0].ID != id {
+						t.Fatalf("move picker took %d emails, want %d", len(m.movePicker.messages), want)
 					}
 				case "space":
 					m = conversationKey(m, tea.KeyMsg{Type: tea.KeySpace})
@@ -362,8 +367,8 @@ func TestExpandableParentActionScope(t *testing.T) {
 					m = settle(t, next.(Model), cmd)
 					for _, msg := range f.messages {
 						stored, err := m.db.GetMessage(msg.ID)
-						if err != nil || stored.Starred != (msg.ID == id) {
-							t.Fatalf("star affected sibling: %+v, %v", stored, err)
+						if err != nil || stored.Starred != (!child || msg.ID == id) {
+							t.Fatalf("star scope wrong (child=%t): %+v, %v", child, stored, err)
 						}
 					}
 				}
