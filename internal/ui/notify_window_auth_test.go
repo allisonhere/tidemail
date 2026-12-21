@@ -16,11 +16,12 @@ import (
 // authTestTransport implements kwinTransport with a configurable owner for
 // org.kde.KWin. Owner may change between callback invocations.
 type authTestTransport struct {
-	mu       sync.Mutex
-	owner    dbus.Sender
-	ownerErr error
-	onRun    func(ctx context.Context, script, plugin string, listener any) error
-	listener any
+	mu        sync.Mutex
+	owner     dbus.Sender
+	ownerErr  error
+	ownerFunc func(ctx context.Context, name string) (dbus.Sender, error)
+	onRun     func(ctx context.Context, script, plugin string, listener any) error
+	listener  any
 }
 
 func (f *authTestTransport) Export(v any, path dbus.ObjectPath, iface string) (string, func(), error) {
@@ -43,6 +44,9 @@ func (f *authTestTransport) StartScript(ctx context.Context, script, plugin stri
 }
 
 func (f *authTestTransport) Owner(ctx context.Context, name string) (dbus.Sender, error) {
+	if f.ownerFunc != nil {
+		return f.ownerFunc(ctx, name)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.owner, f.ownerErr
@@ -243,6 +247,31 @@ func TestKDEListenerConcurrentSenderChecks(t *testing.T) {
 		t.Fatalf("captureKDEWindow() = (%q, %v), want ({good}, nil)", got, err)
 	}
 }
+
+func TestKDEListenerOwnerLookupTimeout(t *testing.T) {
+	blocked := &authTestTransport{ownerFunc: func(ctx context.Context, _ string) (dbus.Sender, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}}
+	t.Run("parent deadline", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
+		defer cancel()
+		started := time.Now()
+		assertAccessDenied(t, authorizeKDESender(ctx, blocked, ":1.42"))
+		if elapsed := time.Since(started); elapsed > time.Second {
+			t.Fatalf("authorizeKDESender took %v, want parent deadline", elapsed)
+		}
+	})
+	t.Run("bounded default lookup", func(t *testing.T) {
+		started := time.Now()
+		assertAccessDenied(t, authorizeKDESender(context.Background(), blocked, ":1.42"))
+		elapsed := time.Since(started)
+		if elapsed < kdeOwnerLookupTimeout-100*time.Millisecond || elapsed > kdeOwnerLookupTimeout+500*time.Millisecond {
+			t.Fatalf("authorizeKDESender took %v, want about %v", elapsed, kdeOwnerLookupTimeout)
+		}
+	})
+}
+
 func TestCaptureKDEWindowIgnoresForeignCandidates(t *testing.T) {
 	self := os.Getpid()
 	fake := &authTestTransport{owner: ":1.42"}
