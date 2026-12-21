@@ -103,42 +103,24 @@ func TestChooseKDEWindow(t *testing.T) {
 	}{
 		{
 			name:       "single window",
-			candidates: []kdeWindowCandidate{{UUID: "{w1}", PID: 20, Caption: "Terminal"}},
+			candidates: []kdeWindowCandidate{{UUID: "{w1}", PID: 20}},
 			ancestors:  []int{30, 20, 10},
 			want:       "{w1}",
 		},
 		{
 			name: "nearest ancestor wins",
 			candidates: []kdeWindowCandidate{
-				{UUID: "{w1}", PID: 10, Caption: "Outer"},
-				{UUID: "{w2}", PID: 20, Caption: "Terminal"},
+				{UUID: "{w1}", PID: 10},
+				{UUID: "{w2}", PID: 20},
 			},
 			ancestors: []int{30, 20, 10},
 			want:      "{w2}",
 		},
 		{
-			name: "multiple windows picks unique TideMail title",
+			name: "multiple windows with one titled window still rejected",
 			candidates: []kdeWindowCandidate{
-				{UUID: "{w1}", PID: 20, Caption: "bash"},
-				{UUID: "{w2}", PID: 20, Caption: "TideMail"},
-			},
-			ancestors: []int{30, 20},
-			want:      "{w2}",
-		},
-		{
-			name: "multiple windows without TideMail title rejected",
-			candidates: []kdeWindowCandidate{
-				{UUID: "{w1}", PID: 20, Caption: "bash", Active: true},
-				{UUID: "{w2}", PID: 20, Caption: "btop"},
-			},
-			ancestors: []int{30, 20},
-			wantErr:   "multiple windows",
-		},
-		{
-			name: "multiple TideMail titles still ambiguous",
-			candidates: []kdeWindowCandidate{
-				{UUID: "{w1}", PID: 20, Caption: "TideMail"},
-				{UUID: "{w2}", PID: 20, Caption: "tidemail"},
+				{UUID: "{w1}", PID: 20},
+				{UUID: "{w2}", PID: 20},
 			},
 			ancestors: []int{30, 20},
 			wantErr:   "multiple windows",
@@ -178,9 +160,7 @@ const candidates = workspace.windowList()
     .filter(w => pids.indexOf(w.pid) >= 0)
     .map(w => ({
         uuid: String(w.internalId),
-        pid: w.pid,
-        caption: String(w.caption || ""),
-        active: Boolean(w.active)
+        pid: w.pid
     }));
 callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Candidates", JSON.stringify(candidates));
 `
@@ -194,13 +174,14 @@ func TestKWinFocusScript(t *testing.T) {
 	want := `const targetID = "{107a3628-4de7-4bc8-9e2e-c285e6958f9c}";
 const target = workspace.windowList()
     .find(w => String(w.internalId) === targetID);
-let focused = false;
+let state = "gone";
 if (target) {
     target.minimized = false;
     workspace.activeWindow = target;
-    focused = true;
+    state = (!!workspace.activeWindow &&
+        String(workspace.activeWindow.internalId) === targetID) ? "focused" : "not-front";
 }
-callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Result", focused);
+callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Result", state);
 `
 	if got != want {
 		t.Fatalf("focus script mismatch:\ngot:\n%s\nwant:\n%s", got, want)
@@ -244,7 +225,7 @@ func TestCaptureKDEWindow(t *testing.T) {
 				t.Fatalf("script missing pids:\n%s", script)
 			}
 			probe := listener.(*kdeProbeListener)
-			if derr := probe.Candidates(`[{"uuid":"{w1}","pid":12205,"caption":"TideMail","active":false}]`); derr != nil {
+			if derr := probe.Candidates(`[{"uuid":"{w1}","pid":12205}]`); derr != nil {
 				return derr
 			}
 			return nil
@@ -295,7 +276,7 @@ func TestCaptureKDEWindow(t *testing.T) {
 		fake := &fakeKWinTransport{}
 		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
 			probe := listener.(*kdeProbeListener)
-			if derr := probe.Candidates(`[{"uuid":"{a}","pid":20,"caption":"bash"},{"uuid":"{b}","pid":20,"caption":"htop"}]`); derr != nil {
+			if derr := probe.Candidates(`[{"uuid":"{a}","pid":20},{"uuid":"{b}","pid":20}]`); derr != nil {
 				return derr
 			}
 			return nil
@@ -323,14 +304,16 @@ func TestFocusKDEWindow(t *testing.T) {
 		windowID  string
 		exportErr error
 		runErr    error
-		result    *bool
+		result    string
 		cancel    bool
 		wantErr   string
 		wantClean bool
 		expectRun bool
 	}{
-		{name: "focused", windowID: "{w1}", result: boolPtr(true), wantClean: true, expectRun: true},
-		{name: "window gone", windowID: "{w1}", result: boolPtr(false), wantErr: "no longer available", wantClean: true, expectRun: true},
+		{name: "focused", windowID: "{w1}", result: "focused", wantClean: true, expectRun: true},
+		{name: "not front", windowID: "{w1}", result: "not-front", wantErr: "did not come to the front", wantClean: true, expectRun: true},
+		{name: "window gone", windowID: "{w1}", result: "gone", wantErr: "no longer available", wantClean: true, expectRun: true},
+		{name: "unknown state", windowID: "{w1}", result: "other", wantErr: "no longer available", wantClean: true, expectRun: true},
 		{name: "no window identified", wantErr: "not identified"},
 		{name: "export error", windowID: "{w1}", exportErr: errors.New("bus down"), wantErr: "bus down"},
 		{name: "run error", windowID: "{w1}", runErr: errors.New("kwin failed"), wantErr: "kwin failed", wantClean: true, expectRun: true},
@@ -346,8 +329,8 @@ func TestFocusKDEWindow(t *testing.T) {
 				if !strings.HasPrefix(plugin, "tidemail-focus-") {
 					t.Fatalf("plugin = %q", plugin)
 				}
-				if !strings.Contains(script, "targetID") {
-					t.Fatalf("script missing targetID:\n%s", script)
+				if !strings.Contains(script, "targetID") || !strings.Contains(script, "workspace.activeWindow.internalId") {
+					t.Fatalf("script missing active-window verification:\n%s", script)
 				}
 				if tc.cancel {
 					cancel()
@@ -356,8 +339,8 @@ func TestFocusKDEWindow(t *testing.T) {
 				if tc.runErr != nil {
 					return tc.runErr
 				}
-				if tc.result != nil {
-					_ = listener.(*kdeFocusListener).Result(*tc.result)
+				if tc.result != "" {
+					_ = listener.(*kdeFocusListener).Result(tc.result)
 				}
 				return nil
 			}
@@ -379,8 +362,6 @@ func TestFocusKDEWindow(t *testing.T) {
 	}
 }
 
-func boolPtr(b bool) *bool { return &b }
-
 func withFakeKWinBackend(t *testing.T, fake kwinTransport) {
 	t.Helper()
 	old := kwinBackend
@@ -392,7 +373,7 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
 		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
-			_ = listener.(*kdeFocusListener).Result(true)
+			_ = listener.(*kdeFocusListener).Result("focused")
 			return nil
 		}
 		withFakeKWinBackend(t, fake)
@@ -403,17 +384,17 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 		}
 	})
 
-	t.Run("window gone", func(t *testing.T) {
+	t.Run("window not front", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
 		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
-			_ = listener.(*kdeFocusListener).Result(false)
+			_ = listener.(*kdeFocusListener).Result("not-front")
 			return nil
 		}
 		withFakeKWinBackend(t, fake)
 		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, windowID: "{w1}"})()
 		focus, ok := msg.(notificationFocusMsg)
-		if !ok || focus.err == nil {
-			t.Fatalf("raiseNotificationWindowCmd() = %#v, want error", msg)
+		if !ok || focus.err == nil || !strings.Contains(focus.err.Error(), "did not come to the front") {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want not-front error", msg)
 		}
 	})
 
@@ -449,7 +430,7 @@ func TestNotificationWindowKDE(t *testing.T) {
 		if remaining := time.Until(deadline); remaining <= 0 || remaining > 2*time.Second {
 			t.Fatalf("notificationWindow deadline remaining = %v, want near 2s", remaining)
 		}
-		data := `[{"uuid":"{pinned}","pid":` + strconv.Itoa(os.Getpid()) + `,"caption":"TideMail","active":false}]`
+		data := `[{"uuid":"{pinned}","pid":` + strconv.Itoa(os.Getpid()) + `}]`
 		if derr := listener.(*kdeProbeListener).Candidates(data); derr != nil {
 			return derr
 		}

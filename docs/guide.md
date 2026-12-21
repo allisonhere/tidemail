@@ -2341,11 +2341,16 @@ selection while it's enabled.
   clears search and unread-only filters, and follows **Mark read on open**. On
   Hyprland and KDE Plasma 6, TideMail also brings its terminal window forward,
   including from another workspace. Window activation requires a local terminal
-  window that TideMail can identify at startup; other desktops still load the
-  message but may require you to switch to TideMail yourself. If a composer or
-  dialog is open, it stays intact and the message opens after you close it. If
-  the message has moved, TideMail opens its current folder; if it is gone,
-  TideMail reports that it is no longer available.
+  window that TideMail can identify at startup. On KDE Plasma 6 the terminal
+  process must own exactly one window: if several windows share that process
+  (for example several Konsole windows in its single-process mode), TideMail
+  leaves focus unchanged and reports that it could not identify the window.
+  TideMail also reports an error unless the window actually becomes active.
+  Other desktops still load the message but may require you to switch to
+  TideMail yourself. If a composer or dialog is open, it stays intact and the
+  message opens after you close it. If the message has moved, TideMail opens
+  its current folder; if it is gone, TideMail reports that it is no longer
+  available.
 
   The notification closes by itself once you've dealt with its mail: read it,
   delete it, archive it, or move it to another folder, in TideMail or in another

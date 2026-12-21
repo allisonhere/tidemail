@@ -421,7 +421,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"config", "~/.config/tidemail/config.toml (no plain-text secrets after save)"},
 				{"secrets", "passwords, API keys, and OAuth tokens are redacted from errors/status"},
 				{"Settings", "display, AI, updates, the changelog, optional support, and desktop notifications live in settings"},
-				{"Notifications", "Linux: Read or click opens the first unread message; dismiss to ignore; closes once read, deleted, archived, or moved. Hyprland and KDE Plasma 6 raise TideMail; dialogs wait"},
+				{"Notifications", "Linux: Read or click opens the first unread message; dismiss to ignore; closes once read, deleted, archived, or moved. Hyprland and KDE Plasma 6 raise TideMail when the terminal window is unambiguous and becomes active; dialogs wait"},
 			},
 		},
 	}

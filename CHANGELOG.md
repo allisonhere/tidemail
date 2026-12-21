@@ -40,7 +40,9 @@ All notable changes to TideMail are documented in this file.
 
 - Clicking **Read** or the notification body now brings TideMail to the front on
   KDE Plasma 6 too, not only on Hyprland, so the notified message opens in a
-  visible window.
+  visible window. KDE activation only raises a terminal process with a single
+  window; ambiguous multi-window terminals report an error, and TideMail
+  reports an error unless the window actually becomes active.
 
 - Sync no longer fails with "uid search: … Bad token (expecting date
   specification)" on mail servers that reject date searches, such as

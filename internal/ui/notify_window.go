@@ -27,10 +27,8 @@ type notificationClient struct {
 }
 
 type kdeWindowCandidate struct {
-	UUID    string `json:"uuid"`
-	PID     int    `json:"pid"`
-	Caption string `json:"caption"`
-	Active  bool   `json:"active"`
+	UUID string `json:"uuid"`
+	PID  int    `json:"pid"`
 }
 
 type notificationWindowKind int
@@ -228,17 +226,8 @@ func chooseKDEWindow(candidates []kdeWindowCandidate, ancestors []int) (string, 
 		if len(matches) == 1 {
 			return matches[0].UUID, nil
 		}
-		// A terminal server can own several windows. Only accept an unambiguous
-		// TideMail title; never guess which background terminal hosts TideMail.
-		var titled []kdeWindowCandidate
-		for _, match := range matches {
-			if strings.Contains(strings.ToLower(match.Caption), "tidemail") {
-				titled = append(titled, match)
-			}
-		}
-		if len(titled) == 1 {
-			return titled[0].UUID, nil
-		}
+		// A terminal server can own several windows with one process id. KWin
+		// exposes no per-window identity for them, so never guess.
 		return "", fmt.Errorf("kwin: multiple windows for terminal process %d", pid)
 	}
 	return "", errors.New("kwin: no TideMail terminal window found")
@@ -280,16 +269,16 @@ func (l *kdeProbeListener) snapshot() ([]kdeWindowCandidate, error) {
 }
 
 type kdeFocusListener struct {
-	result chan bool
+	result chan string
 	once   sync.Once
 }
 
 func newKDEFocusListener() *kdeFocusListener {
-	return &kdeFocusListener{result: make(chan bool, 1)}
+	return &kdeFocusListener{result: make(chan string, 1)}
 }
 
-func (l *kdeFocusListener) Result(ok bool) *dbus.Error {
-	l.once.Do(func() { l.result <- ok })
+func (l *kdeFocusListener) Result(state string) *dbus.Error {
+	l.once.Do(func() { l.result <- state })
 	return nil
 }
 
@@ -347,11 +336,15 @@ func focusKDEWindow(ctx context.Context, windowID string, t kwinTransport) error
 		return err
 	}
 	select {
-	case ok := <-listener.result:
-		if !ok {
+	case state := <-listener.result:
+		switch state {
+		case "focused":
+			return nil
+		case "not-front":
+			return errors.New("kwin: TideMail window did not come to the front")
+		default:
 			return errors.New("kwin: TideMail window is no longer available")
 		}
-		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("kwin focus result: %w", ctx.Err())
 	}
@@ -377,9 +370,7 @@ func kwinProbeScript(ancestors []int, dest string, path dbus.ObjectPath, iface s
 	b.WriteString("    .filter(w => pids.indexOf(w.pid) >= 0)\n")
 	b.WriteString("    .map(w => ({\n")
 	b.WriteString("        uuid: String(w.internalId),\n")
-	b.WriteString("        pid: w.pid,\n")
-	b.WriteString("        caption: String(w.caption || \"\"),\n")
-	b.WriteString("        active: Boolean(w.active)\n")
+	b.WriteString("        pid: w.pid\n")
 	b.WriteString("    }));\n")
 	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Candidates\", JSON.stringify(candidates));\n", dest, string(path), iface)
 	return b.String()
@@ -390,13 +381,14 @@ func kwinFocusScript(windowID, dest string, path dbus.ObjectPath, iface string) 
 	fmt.Fprintf(&b, "const targetID = %q;\n", windowID)
 	b.WriteString("const target = workspace.windowList()\n")
 	b.WriteString("    .find(w => String(w.internalId) === targetID);\n")
-	b.WriteString("let focused = false;\n")
+	b.WriteString("let state = \"gone\";\n")
 	b.WriteString("if (target) {\n")
 	b.WriteString("    target.minimized = false;\n")
 	b.WriteString("    workspace.activeWindow = target;\n")
-	b.WriteString("    focused = true;\n")
+	b.WriteString("    state = (!!workspace.activeWindow &&\n")
+	b.WriteString("        String(workspace.activeWindow.internalId) === targetID) ? \"focused\" : \"not-front\";\n")
 	b.WriteString("}\n")
-	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Result\", focused);\n", dest, string(path), iface)
+	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Result\", state);\n", dest, string(path), iface)
 	return b.String()
 }
 
