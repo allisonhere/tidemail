@@ -2373,13 +2373,39 @@ selection while it's enabled.
 
   The Read button or clicking the notification body opens the first unread notified message in the reader,
   clears search and unread-only filters, and follows **Mark read on open**. On
-  Hyprland, TideMail also brings its terminal window forward, including from
-  another workspace. Window activation requires a local terminal window that
-  TideMail can identify at startup; other desktops still load the message but may
-  require you to switch to TideMail yourself. If a composer or dialog is open, it
-  stays intact and the message opens after you close it. If the message has moved,
-  TideMail opens its current folder; if it is gone, TideMail reports that it is no
+  Hyprland and KDE Plasma 6, TideMail also brings its terminal window forward.
+  On KDE Plasma 6, switching from another workspace follows KWin's activation
+  policy (by default it switches to the window's desktop). Window activation
+  needs a local terminal window that TideMail can identify. On KDE Plasma 6
+  the terminal process must own exactly one window: if several windows share
+  that process (for example Konsole in its single-process mode), TideMail
+  leaves focus alone and says it could not identify the window. If the window
+  TideMail found at startup has closed or been replaced, it looks again when
+  you click. TideMail also reports an error unless the window actually becomes
+  active. Other desktops still load the message but may require you to switch
+  to TideMail yourself. If a composer or dialog is open, it stays intact and
+  the message opens after you close it. If the message has moved, TideMail
+  opens its current folder; if it is gone, TideMail reports that it is no
   longer available.
+
+  If TideMail reports **Could not raise TideMail** on KDE Plasma 6, the
+  `kwin:` detail names the cause:
+
+  - `multiple windows for terminal process <pid>`: the terminal process owns
+    more than one window (for example Konsole in single-process mode, or kitty
+    with `--single-instance`). Run TideMail in a terminal that uses one process
+    per window.
+  - `no TideMail terminal window found`: KWin has no window for TideMail's
+    terminal, for example when TideMail runs inside tmux or over SSH. Run
+    TideMail directly in a graphical terminal window.
+  - `TideMail window did not come to the front`: KWin didn't activate it within
+    one second, for example because of focus-stealing prevention or a window
+    rule. Check the desktop's focus settings and try again.
+  - `unexpected focus result ...`: KWin answered with something TideMail
+    doesn't know, which usually means a Plasma update changed its scripting
+    API and TideMail needs an update.
+  - Other `kwin:` errors: KWin scripting or the session D-Bus was unavailable.
+    Check that the Plasma session is running and try again.
 
   The notification closes by itself once you've dealt with its mail: read it,
   delete it, archive it, or move it to another folder, in TideMail or in another

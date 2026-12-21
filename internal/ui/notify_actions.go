@@ -14,7 +14,7 @@ const maxEarlyNotifyActions = 16
 
 type notifierOpenedMsg struct {
 	conn   notify.Conn
-	window string
+	window notificationWindowTarget
 }
 
 type notifySentMsg struct {
@@ -50,7 +50,11 @@ func (m Model) openNotifierCmd() tea.Cmd {
 			logNotify("notify\terror=%q", err)
 			return notifierOpenedMsg{conn: nil}
 		}
-		return notifierOpenedMsg{conn: conn, window: notificationWindow()}
+		window, focusErr := notificationWindow()
+		if focusErr != nil {
+			logNotify("notify\twindow error=%q", focusErr)
+		}
+		return notifierOpenedMsg{conn: conn, window: window}
 	}
 }
 

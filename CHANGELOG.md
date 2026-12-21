@@ -54,6 +54,13 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Clicking **Read** or the notification body now brings TideMail to the front on
+  KDE Plasma 6 too, not only on Hyprland, so the notified message opens in a
+  visible window. KDE activation only raises a terminal process with a single
+  window; ambiguous multi-window terminals report an error, and TideMail
+  reports an error unless the window actually becomes active. KWin's activation
+  policy still decides whether another virtual desktop switches. Contributed
+  by @sgmakgg. ([#303](https://github.com/allisonhere/tidemail/pull/303))
 - `d` no longer deletes mail for good without warning when the account has no
   Trash folder. It now asks first, names the account, and suggests adding a
   Trash folder.

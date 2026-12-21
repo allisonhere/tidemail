@@ -479,7 +479,7 @@ type Model struct {
 	autoClosedNotifyIDs        map[uint32]struct{}
 	notifyReconcileRunning     bool
 	notifyReconcileDirty       bool
-	notificationWindow         string
+	notificationWindow         notificationWindowTarget
 	pendingNotificationMessage int64
 	earlyNotifyActions         map[uint32]notify.Event
 	// lastResumeTick is the wall-clock time of the previous resume check.
@@ -1953,6 +1953,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleNotifierOpened(msg)
 
 	case notificationFocusMsg:
+		if msg.window != nil {
+			m.notificationWindow = *msg.window
+		}
 		if msg.err != nil {
 			m.setStatus("Could not raise TideMail: "+msg.err.Error(), true)
 			return m, m.clearStatusCmd()
