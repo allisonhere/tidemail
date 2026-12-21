@@ -319,34 +319,69 @@ func captureKDEWindow(ctx context.Context, ancestors []int, t kwinTransport) (st
 	return chooseKDEWindow(candidates, ancestors)
 }
 
+const (
+	kdeFocusPollInterval  = 75 * time.Millisecond
+	kdeFocusSettleTimeout = 1500 * time.Millisecond
+)
+
 func focusKDEWindow(ctx context.Context, windowID string, t kwinTransport) error {
+	return focusKDEWindowWith(ctx, windowID, t, kdeFocusSettleTimeout, kdeFocusPollInterval)
+}
+
+func focusKDEWindowWith(ctx context.Context, windowID string, t kwinTransport, settleTimeout, pollInterval time.Duration) error {
 	if strings.TrimSpace(windowID) == "" {
 		return errors.New("kwin: TideMail window was not identified at startup")
 	}
+	plugin := fmt.Sprintf("tidemail-focus-%d", time.Now().UnixNano())
+	if err := t.RunScript(ctx, kwinActivateScript(windowID), plugin); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(settleTimeout)
+	for {
+		state, err := readKDEActiveState(ctx, windowID, t)
+		if err != nil {
+			return err
+		}
+		switch state {
+		case "focused":
+			return nil
+		case "gone":
+			return errors.New("kwin: TideMail window is no longer available")
+		case "not-front":
+			if !time.Now().Before(deadline) {
+				return errors.New("kwin: TideMail window did not come to the front")
+			}
+			timer := time.NewTimer(pollInterval)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return fmt.Errorf("kwin focus result: %w", ctx.Err())
+			case <-timer.C:
+			}
+		default:
+			return fmt.Errorf("kwin: unexpected focus result %q", state)
+		}
+	}
+}
+
+func readKDEActiveState(ctx context.Context, windowID string, t kwinTransport) (string, error) {
 	listener := newKDEFocusListener()
 	dest, path, cleanup, err := exportKDEListener(t, listener)
 	if err != nil {
-		return fmt.Errorf("kwin focus export: %w", err)
+		return "", fmt.Errorf("kwin focus export: %w", err)
 	}
 	if cleanup != nil {
 		defer cleanup()
 	}
-	plugin := fmt.Sprintf("tidemail-focus-%d", time.Now().UnixNano())
-	if err := t.RunScript(ctx, kwinFocusScript(windowID, dest, path, kdeFocusInterface), plugin); err != nil {
-		return err
+	plugin := fmt.Sprintf("tidemail-focus-state-%d", time.Now().UnixNano())
+	if err := t.RunScript(ctx, kwinFocusStateScript(windowID, dest, path, kdeFocusInterface), plugin); err != nil {
+		return "", err
 	}
 	select {
 	case state := <-listener.result:
-		switch state {
-		case "focused":
-			return nil
-		case "not-front":
-			return errors.New("kwin: TideMail window did not come to the front")
-		default:
-			return errors.New("kwin: TideMail window is no longer available")
-		}
+		return state, nil
 	case <-ctx.Done():
-		return fmt.Errorf("kwin focus result: %w", ctx.Err())
+		return "", fmt.Errorf("kwin focus result: %w", ctx.Err())
 	}
 }
 
@@ -376,18 +411,26 @@ func kwinProbeScript(ancestors []int, dest string, path dbus.ObjectPath, iface s
 	return b.String()
 }
 
-func kwinFocusScript(windowID, dest string, path dbus.ObjectPath, iface string) string {
+func kwinActivateScript(windowID string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "const targetID = %q;\n", windowID)
 	b.WriteString("const target = workspace.windowList()\n")
 	b.WriteString("    .find(w => String(w.internalId) === targetID);\n")
-	b.WriteString("let state = \"gone\";\n")
 	b.WriteString("if (target) {\n")
 	b.WriteString("    target.minimized = false;\n")
 	b.WriteString("    workspace.activeWindow = target;\n")
-	b.WriteString("    state = (!!workspace.activeWindow &&\n")
-	b.WriteString("        String(workspace.activeWindow.internalId) === targetID) ? \"focused\" : \"not-front\";\n")
 	b.WriteString("}\n")
+	return b.String()
+}
+
+func kwinFocusStateScript(windowID, dest string, path dbus.ObjectPath, iface string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "const targetID = %q;\n", windowID)
+	b.WriteString("const target = workspace.windowList()\n")
+	b.WriteString("    .find(w => String(w.internalId) === targetID);\n")
+	b.WriteString("const activeID = workspace.activeWindow ?\n")
+	b.WriteString("    String(workspace.activeWindow.internalId) : \"\";\n")
+	b.WriteString("const state = !target ? \"gone\" : (activeID === targetID ? \"focused\" : \"not-front\");\n")
 	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Result\", state);\n", dest, string(path), iface)
 	return b.String()
 }

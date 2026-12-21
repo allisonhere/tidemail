@@ -42,7 +42,8 @@ All notable changes to TideMail are documented in this file.
   KDE Plasma 6 too, not only on Hyprland, so the notified message opens in a
   visible window. KDE activation only raises a terminal process with a single
   window; ambiguous multi-window terminals report an error, and TideMail
-  reports an error unless the window actually becomes active.
+  reports an error unless the window actually becomes active. KWin's activation
+  policy still decides whether another virtual desktop switches.
 
 - Sync no longer fails with "uid search: … Bad token (expecting date
   specification)" on mail servers that reject date searches, such as

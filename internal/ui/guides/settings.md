@@ -90,9 +90,11 @@ selection while it's enabled.
 
   The Read button or clicking the notification body opens the first unread notified message in the reader,
   clears search and unread-only filters, and follows **Mark read on open**. On
-  Hyprland and KDE Plasma 6, TideMail also brings its terminal window forward,
-  including from another workspace. Window activation requires a local terminal
-  window that TideMail can identify at startup. On KDE Plasma 6 the terminal
+  Hyprland and KDE Plasma 6, TideMail also brings its terminal window forward.
+  On KDE Plasma 6, switching from another workspace follows KWin's activation
+  policy (by default it switches to the window's desktop). Window activation
+  requires a local terminal window that TideMail can identify at startup. On
+  KDE Plasma 6 the terminal
   process must own exactly one window: if several windows share that process
   (for example several Konsole windows in its single-process mode), TideMail
   leaves focus unchanged and reports that it could not identify the window.
