@@ -437,6 +437,15 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 		}
 	})
 
+	t.Run("startup error", func(t *testing.T) {
+		startupErr := errors.New("kwin: multiple windows for terminal process 123")
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, startupErr: startupErr})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err != startupErr {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want startup error %v", msg, startupErr)
+		}
+	})
+
 	t.Run("plasma 5", func(t *testing.T) {
 		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDEUnsupported})()
 		focus, ok := msg.(notificationFocusMsg)
@@ -493,6 +502,32 @@ func TestNotificationWindowKDE(t *testing.T) {
 	target, err = notificationWindow()
 	if err != nil || target.kind != notificationWindowUnsupported {
 		t.Fatalf("GNOME notificationWindow() = (%#v, %v), want unsupported", target, err)
+	}
+}
+
+func TestNotificationWindowKDEStartupError(t *testing.T) {
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
+	t.Setenv("KDE_FULL_SESSION", "true")
+	t.Setenv("KDE_SESSION_VERSION", "6")
+	pid := strconv.Itoa(os.Getpid())
+	fake := &fakeKWinTransport{}
+	fake.onRun = func(_ context.Context, _, _ string, listener any) error {
+		data := `[{"uuid":"{first}","pid":` + pid + `},{"uuid":"{second}","pid":` + pid + `}]`
+		if derr := listener.(*kdeProbeListener).Candidates(data); derr != nil {
+			return derr
+		}
+		return nil
+	}
+	withFakeKWinBackend(t, fake)
+	target, err := notificationWindow()
+	if err == nil || target.startupErr != err || !strings.Contains(err.Error(), "multiple windows for terminal process "+pid) {
+		t.Fatalf("notificationWindow() = (%#v, %v), want startup multiple-windows error", target, err)
+	}
+	msg := raiseNotificationWindowCmd(target)()
+	focus, ok := msg.(notificationFocusMsg)
+	if !ok || focus.err != err {
+		t.Fatalf("raiseNotificationWindowCmd() = %#v, want startup error %v", msg, err)
 	}
 }
 

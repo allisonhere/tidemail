@@ -41,9 +41,10 @@ const (
 )
 
 type notificationWindowTarget struct {
-	kind     notificationWindowKind
-	address  string
-	windowID string
+	kind       notificationWindowKind
+	address    string
+	windowID   string
+	startupErr error
 }
 
 // kwinTransport is the D-Bus/KWin seam used by KDE window discovery and focus.
@@ -75,7 +76,7 @@ func notificationWindow() (notificationWindowTarget, error) {
 		defer cancel()
 		id, err := captureKDEWindow(ctx, ancestors, kwinBackend)
 		if err != nil {
-			return notificationWindowTarget{kind: notificationWindowKDE}, err
+			return notificationWindowTarget{kind: notificationWindowKDE, startupErr: err}, err
 		}
 		return notificationWindowTarget{kind: notificationWindowKDE, windowID: id}, nil
 	}
@@ -180,6 +181,9 @@ func raiseNotificationWindowCmd(target notificationWindowTarget) tea.Cmd {
 			})
 			return notificationFocusMsg{err: err}
 		case notificationWindowKDE:
+			if target.startupErr != nil {
+				return notificationFocusMsg{err: target.startupErr}
+			}
 			return notificationFocusMsg{err: focusKDEWindow(ctx, target.windowID, kwinBackend)}
 		case notificationWindowKDEUnsupported:
 			return notificationFocusMsg{err: errors.New("window activation requires KDE Plasma 6")}
