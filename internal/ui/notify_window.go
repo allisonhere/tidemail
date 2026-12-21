@@ -50,6 +50,7 @@ type notificationWindowTarget struct {
 type kwinTransport interface {
 	Export(v any, path dbus.ObjectPath, iface string) (dest string, cleanup func(), err error)
 	RunScript(ctx context.Context, script, plugin string) error
+	StartScript(ctx context.Context, script, plugin string) (stop func(), err error)
 }
 
 type dbusKWinTransport struct{}
@@ -321,67 +322,45 @@ func captureKDEWindow(ctx context.Context, ancestors []int, t kwinTransport) (st
 
 const (
 	kdeFocusPollInterval  = 75 * time.Millisecond
-	kdeFocusSettleTimeout = 1500 * time.Millisecond
+	kdeFocusSettleTimeout = 1000 * time.Millisecond
 )
 
 func focusKDEWindow(ctx context.Context, windowID string, t kwinTransport) error {
-	return focusKDEWindowWith(ctx, windowID, t, kdeFocusSettleTimeout, kdeFocusPollInterval)
+	return focusKDEWindowWith(ctx, windowID, t, kdeFocusPollInterval, kdeFocusSettleTimeout)
 }
 
-func focusKDEWindowWith(ctx context.Context, windowID string, t kwinTransport, settleTimeout, pollInterval time.Duration) error {
+func focusKDEWindowWith(ctx context.Context, windowID string, t kwinTransport, pollInterval, settleTimeout time.Duration) error {
 	if strings.TrimSpace(windowID) == "" {
 		return errors.New("kwin: TideMail window was not identified at startup")
 	}
-	plugin := fmt.Sprintf("tidemail-focus-%d", time.Now().UnixNano())
-	if err := t.RunScript(ctx, kwinActivateScript(windowID), plugin); err != nil {
-		return err
-	}
-	deadline := time.Now().Add(settleTimeout)
-	for {
-		state, err := readKDEActiveState(ctx, windowID, t)
-		if err != nil {
-			return err
-		}
-		switch state {
-		case "focused":
-			return nil
-		case "gone":
-			return errors.New("kwin: TideMail window is no longer available")
-		case "not-front":
-			if !time.Now().Before(deadline) {
-				return errors.New("kwin: TideMail window did not come to the front")
-			}
-			timer := time.NewTimer(pollInterval)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return fmt.Errorf("kwin focus result: %w", ctx.Err())
-			case <-timer.C:
-			}
-		default:
-			return fmt.Errorf("kwin: unexpected focus result %q", state)
-		}
-	}
-}
-
-func readKDEActiveState(ctx context.Context, windowID string, t kwinTransport) (string, error) {
 	listener := newKDEFocusListener()
 	dest, path, cleanup, err := exportKDEListener(t, listener)
 	if err != nil {
-		return "", fmt.Errorf("kwin focus export: %w", err)
+		return fmt.Errorf("kwin focus export: %w", err)
 	}
 	if cleanup != nil {
 		defer cleanup()
 	}
-	plugin := fmt.Sprintf("tidemail-focus-state-%d", time.Now().UnixNano())
-	if err := t.RunScript(ctx, kwinFocusStateScript(windowID, dest, path, kdeFocusInterface), plugin); err != nil {
-		return "", err
+	plugin := fmt.Sprintf("tidemail-focus-%d", time.Now().UnixNano())
+	stop, err := t.StartScript(ctx, kwinFocusScript(windowID, dest, path, kdeFocusInterface, pollInterval, settleTimeout), plugin)
+	if err != nil {
+		return err
 	}
+	defer stop()
 	select {
 	case state := <-listener.result:
-		return state, nil
+		switch state {
+		case "focused":
+			return nil
+		case "not-front":
+			return errors.New("kwin: TideMail window did not come to the front")
+		case "gone":
+			return errors.New("kwin: TideMail window is no longer available")
+		default:
+			return fmt.Errorf("kwin: unexpected focus result %q", state)
+		}
 	case <-ctx.Done():
-		return "", fmt.Errorf("kwin focus result: %w", ctx.Err())
+		return fmt.Errorf("kwin focus result: %w", ctx.Err())
 	}
 }
 
@@ -411,27 +390,36 @@ func kwinProbeScript(ancestors []int, dest string, path dbus.ObjectPath, iface s
 	return b.String()
 }
 
-func kwinActivateScript(windowID string) string {
+func kwinFocusScript(windowID, dest string, path dbus.ObjectPath, iface string, pollInterval, settleTimeout time.Duration) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "const targetID = %q;\n", windowID)
+	fmt.Fprintf(&b, "const pollMs = %d;\nconst settleMs = %d;\n", pollInterval/time.Millisecond, settleTimeout/time.Millisecond)
+	b.WriteString("const started = Date.now();\n")
+	b.WriteString("let done = false;\n")
+	b.WriteString("let timer = null;\n")
+	fmt.Fprintf(&b, "function finish(state) {\n    if (done) return;\n    done = true;\n    if (timer) timer.stop();\n    callDBus(%q, %q, %q, \"Result\", state);\n}\n", dest, string(path), iface)
 	b.WriteString("const target = workspace.windowList()\n")
 	b.WriteString("    .find(w => String(w.internalId) === targetID);\n")
-	b.WriteString("if (target) {\n")
+	b.WriteString("if (!target) {\n")
+	b.WriteString("    finish(\"gone\");\n")
+	b.WriteString("} else {\n")
 	b.WriteString("    target.minimized = false;\n")
 	b.WriteString("    workspace.activeWindow = target;\n")
+	b.WriteString("    const check = function() {\n")
+	b.WriteString("        const current = workspace.windowList()\n")
+	b.WriteString("            .find(w => String(w.internalId) === targetID);\n")
+	b.WriteString("        if (!current) { finish(\"gone\"); return; }\n")
+	b.WriteString("        const activeID = workspace.activeWindow ? String(workspace.activeWindow.internalId) : \"\";\n")
+	b.WriteString("        if (activeID === targetID) { finish(\"focused\"); return; }\n")
+	b.WriteString("        if (Date.now() - started >= settleMs) finish(\"not-front\");\n")
+	b.WriteString("    };\n")
+	b.WriteString("    check();\n")
+	b.WriteString("    if (!done) {\n")
+	b.WriteString("        timer = new QTimer();\n")
+	b.WriteString("        timer.timeout.connect(function() { check(); });\n")
+	b.WriteString("        timer.start(pollMs);\n")
+	b.WriteString("    }\n")
 	b.WriteString("}\n")
-	return b.String()
-}
-
-func kwinFocusStateScript(windowID, dest string, path dbus.ObjectPath, iface string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "const targetID = %q;\n", windowID)
-	b.WriteString("const target = workspace.windowList()\n")
-	b.WriteString("    .find(w => String(w.internalId) === targetID);\n")
-	b.WriteString("const activeID = workspace.activeWindow ?\n")
-	b.WriteString("    String(workspace.activeWindow.internalId) : \"\";\n")
-	b.WriteString("const state = !target ? \"gone\" : (activeID === targetID ? \"focused\" : \"not-front\");\n")
-	fmt.Fprintf(&b, "callDBus(%q, %q, %q, \"Result\", state);\n", dest, string(path), iface)
 	return b.String()
 }
 
@@ -498,32 +486,60 @@ func (dbusKWinTransport) Export(v any, path dbus.ObjectPath, iface string) (stri
 	return names[0], cleanup, nil
 }
 
-func (dbusKWinTransport) RunScript(ctx context.Context, script, plugin string) error {
-	return runKWinScriptWith(ctx, script, plugin, dbusKWinClient{})
-}
-
-func runKWinScriptWith(ctx context.Context, script, pluginName string, client kwinScriptClient) error {
-	f, err := os.CreateTemp("", "tidemail-kwin-*.js")
-	if err != nil {
-		return fmt.Errorf("kwin script: %w", err)
-	}
-	path := f.Name()
-	defer func() { _ = os.Remove(path) }()
-	if _, err := f.WriteString(script); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("kwin script: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("kwin script: %w", err)
-	}
-	id, err := client.LoadScript(ctx, path, pluginName)
+func (t dbusKWinTransport) RunScript(ctx context.Context, script, plugin string) error {
+	stop, err := t.StartScript(ctx, script, plugin)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		unloadCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = client.UnloadScript(unloadCtx, pluginName)
-	}()
-	return client.RunScript(ctx, id)
+	stop()
+	return nil
+}
+
+func (dbusKWinTransport) StartScript(ctx context.Context, script, plugin string) (func(), error) {
+	return startKWinScriptWith(ctx, script, plugin, dbusKWinClient{})
+}
+
+func startKWinScriptWith(ctx context.Context, script, pluginName string, client kwinScriptClient) (func(), error) {
+	f, err := os.CreateTemp("", "tidemail-kwin-*.js")
+	if err != nil {
+		return nil, fmt.Errorf("kwin script: %w", err)
+	}
+	path := f.Name()
+	if _, err := f.WriteString(script); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return nil, fmt.Errorf("kwin script: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return nil, fmt.Errorf("kwin script: %w", err)
+	}
+	id, err := client.LoadScript(ctx, path, pluginName)
+	if err != nil {
+		_ = os.Remove(path)
+		return nil, err
+	}
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			unloadCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			_ = client.UnloadScript(unloadCtx, pluginName)
+			_ = os.Remove(path)
+		})
+	}
+	if err := client.RunScript(ctx, id); err != nil {
+		stop()
+		return nil, err
+	}
+	return stop, nil
+}
+
+func runKWinScriptWith(ctx context.Context, script, pluginName string, client kwinScriptClient) error {
+	stop, err := startKWinScriptWith(ctx, script, pluginName, client)
+	if err != nil {
+		return err
+	}
+	stop()
+	return nil
 }

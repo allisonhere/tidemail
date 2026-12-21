@@ -169,33 +169,45 @@ callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Candidates"
 	}
 }
 
-func TestKWinActivateScript(t *testing.T) {
-	got := kwinActivateScript("{107a3628-4de7-4bc8-9e2e-c285e6958f9c}")
+func TestKWinFocusScript(t *testing.T) {
+	got := kwinFocusScript("{107a3628-4de7-4bc8-9e2e-c285e6958f9c}", ":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", 75*time.Millisecond, time.Second)
 	want := `const targetID = "{107a3628-4de7-4bc8-9e2e-c285e6958f9c}";
+const pollMs = 75;
+const settleMs = 1000;
+const started = Date.now();
+let done = false;
+let timer = null;
+function finish(state) {
+    if (done) return;
+    done = true;
+    if (timer) timer.stop();
+    callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Result", state);
+}
 const target = workspace.windowList()
     .find(w => String(w.internalId) === targetID);
-if (target) {
+if (!target) {
+    finish("gone");
+} else {
     target.minimized = false;
     workspace.activeWindow = target;
+    const check = function() {
+        const current = workspace.windowList()
+            .find(w => String(w.internalId) === targetID);
+        if (!current) { finish("gone"); return; }
+        const activeID = workspace.activeWindow ? String(workspace.activeWindow.internalId) : "";
+        if (activeID === targetID) { finish("focused"); return; }
+        if (Date.now() - started >= settleMs) finish("not-front");
+    };
+    check();
+    if (!done) {
+        timer = new QTimer();
+        timer.timeout.connect(function() { check(); });
+        timer.start(pollMs);
+    }
 }
 `
 	if got != want {
-		t.Fatalf("activate script mismatch:\ngot:\n%s\nwant:\n%s", got, want)
-	}
-}
-
-func TestKWinFocusStateScript(t *testing.T) {
-	got := kwinFocusStateScript("{107a3628-4de7-4bc8-9e2e-c285e6958f9c}", ":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus")
-	want := `const targetID = "{107a3628-4de7-4bc8-9e2e-c285e6958f9c}";
-const target = workspace.windowList()
-    .find(w => String(w.internalId) === targetID);
-const activeID = workspace.activeWindow ?
-    String(workspace.activeWindow.internalId) : "";
-const state = !target ? "gone" : (activeID === targetID ? "focused" : "not-front");
-callDBus(":1.42", "/org/tidemail/Focus/f1_2", "org.tidemail.Focus", "Result", state);
-`
-	if got != want {
-		t.Fatalf("focus state script mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+		t.Fatalf("focus script mismatch:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -206,6 +218,7 @@ type fakeKWinTransport struct {
 	lastScript    string
 	lastPlugin    string
 	cleanupCalled bool
+	scriptStopped bool
 }
 
 func (f *fakeKWinTransport) Export(v any, path dbus.ObjectPath, iface string) (string, func(), error) {
@@ -216,12 +229,23 @@ func (f *fakeKWinTransport) Export(v any, path dbus.ObjectPath, iface string) (s
 	return ":1.42", func() { f.cleanupCalled = true }, nil
 }
 
-func (f *fakeKWinTransport) RunScript(ctx context.Context, script, plugin string) error {
+func (f *fakeKWinTransport) StartScript(ctx context.Context, script, plugin string) (func(), error) {
 	f.lastScript = script
 	f.lastPlugin = plugin
 	if f.onRun != nil {
-		return f.onRun(ctx, script, plugin, f.listener)
+		if err := f.onRun(ctx, script, plugin, f.listener); err != nil {
+			return nil, err
+		}
 	}
+	return func() { f.scriptStopped = true }, nil
+}
+
+func (f *fakeKWinTransport) RunScript(ctx context.Context, script, plugin string) error {
+	stop, err := f.StartScript(ctx, script, plugin)
+	if err != nil {
+		return err
+	}
+	stop()
 	return nil
 }
 
@@ -311,79 +335,67 @@ func TestCaptureKDEWindow(t *testing.T) {
 
 func TestFocusKDEWindow(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		windowID    string
-		exportErr   error
-		runErr      error
-		stateRunErr error
-		results     []string
-		cancel      bool
-		wantErr     string
-		wantClean   bool
-		expectRun   bool
+		name      string
+		windowID  string
+		exportErr error
+		runErr    error
+		result    string
+		cancel    bool
+		wantErr   string
+		wantClean bool
+		wantRun   bool
+		wantStop  bool
 	}{
-		{name: "focused", windowID: "{w1}", results: []string{"focused"}, wantClean: true, expectRun: true},
-		{name: "eventual focus", windowID: "{w1}", results: []string{"not-front", "focused"}, wantClean: true, expectRun: true},
-		{name: "not front", windowID: "{w1}", results: []string{"not-front"}, wantErr: "did not come to the front", wantClean: true, expectRun: true},
-		{name: "window gone", windowID: "{w1}", results: []string{"gone"}, wantErr: "no longer available", wantClean: true, expectRun: true},
-		{name: "unexpected state", windowID: "{w1}", results: []string{"other"}, wantErr: `unexpected focus result "other"`, wantClean: true, expectRun: true},
+		{name: "focused", windowID: "{w1}", result: "focused", wantClean: true, wantRun: true, wantStop: true},
+		{name: "not front", windowID: "{w1}", result: "not-front", wantErr: "did not come to the front", wantClean: true, wantRun: true, wantStop: true},
+		{name: "window gone", windowID: "{w1}", result: "gone", wantErr: "no longer available", wantClean: true, wantRun: true, wantStop: true},
+		{name: "unexpected state", windowID: "{w1}", result: "other", wantErr: `unexpected focus result "other"`, wantClean: true, wantRun: true, wantStop: true},
 		{name: "no window identified", wantErr: "not identified"},
-		{name: "export error", windowID: "{w1}", exportErr: errors.New("bus down"), wantErr: "bus down", expectRun: true},
-		{name: "run error", windowID: "{w1}", runErr: errors.New("kwin failed"), wantErr: "kwin failed", expectRun: true},
-		{name: "state run error", windowID: "{w1}", stateRunErr: errors.New("state failed"), wantErr: "state failed", wantClean: true, expectRun: true},
-		{name: "callback timeout", windowID: "{w1}", cancel: true, wantErr: "context canceled", wantClean: true, expectRun: true},
+		{name: "export error", windowID: "{w1}", exportErr: errors.New("bus down"), wantErr: "bus down"},
+		{name: "run error", windowID: "{w1}", runErr: errors.New("kwin failed"), wantErr: "kwin failed", wantClean: true, wantRun: true},
+		{name: "callback timeout", windowID: "{w1}", cancel: true, wantErr: "context canceled", wantClean: true, wantRun: true, wantStop: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			fake := &fakeKWinTransport{exportErr: tc.exportErr}
-			ran := false
-			stateCalls := 0
 			fake.onRun = func(_ context.Context, script, plugin string, listener any) error {
-				if strings.HasPrefix(plugin, "tidemail-focus-state-") {
-					if tc.cancel {
-						cancel()
-						return nil
-					}
-					if tc.stateRunErr != nil {
-						return tc.stateRunErr
-					}
-					if !strings.Contains(script, "workspace.activeWindow.internalId") || !strings.Contains(script, `"not-front"`) {
-						t.Fatalf("state script missing active-window check:\n%s", script)
-					}
-					if len(tc.results) == 0 {
-						return nil
-					}
-					idx := min(stateCalls, len(tc.results)-1)
-					stateCalls++
-					_ = listener.(*kdeFocusListener).Result(tc.results[idx])
-					return nil
-				}
-				ran = true
 				if !strings.HasPrefix(plugin, "tidemail-focus-") {
 					t.Fatalf("plugin = %q", plugin)
 				}
-				if !strings.Contains(script, "targetID") || !strings.Contains(script, "workspace.activeWindow = target") {
-					t.Fatalf("activate script missing target activation:\n%s", script)
+				for _, want := range []string{"targetID", "workspace.activeWindow = target", "workspace.activeWindow.internalId", "new QTimer()", `"not-front"`} {
+					if !strings.Contains(script, want) {
+						t.Fatalf("focus script missing %q:\n%s", want, script)
+					}
+				}
+				if tc.cancel {
+					cancel()
+					return nil
 				}
 				if tc.runErr != nil {
 					return tc.runErr
 				}
+				if tc.result != "" {
+					_ = listener.(*kdeFocusListener).Result(tc.result)
+				}
 				return nil
 			}
-			err := focusKDEWindowWith(ctx, tc.windowID, fake, 8*time.Millisecond, time.Millisecond)
+			err := focusKDEWindow(ctx, tc.windowID, fake)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("focusKDEWindowWith() error = %v, want %q", err, tc.wantErr)
+					t.Fatalf("focusKDEWindow() error = %v, want %q", err, tc.wantErr)
 				}
 			} else if err != nil {
-				t.Fatalf("focusKDEWindowWith() error = %v", err)
+				t.Fatalf("focusKDEWindow() error = %v", err)
 			}
 			if fake.cleanupCalled != tc.wantClean {
 				t.Fatalf("cleanupCalled = %t, want %t", fake.cleanupCalled, tc.wantClean)
 			}
-			if ran != tc.expectRun {
-				t.Fatalf("RunScript called = %t, want %t", ran, tc.expectRun)
+			if (fake.lastScript != "") != tc.wantRun {
+				t.Fatalf("lastScript = %q, want run %t", fake.lastScript, tc.wantRun)
+			}
+			if fake.scriptStopped != tc.wantStop {
+				t.Fatalf("scriptStopped = %t, want %t", fake.scriptStopped, tc.wantStop)
 			}
 		})
 	}
@@ -399,10 +411,7 @@ func withFakeKWinBackend(t *testing.T, fake kwinTransport) {
 func TestRaiseNotificationWindowKDE(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
-		fake.onRun = func(_ context.Context, _, plugin string, listener any) error {
-			if !strings.HasPrefix(plugin, "tidemail-focus-state-") {
-				return nil
-			}
+		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
 			_ = listener.(*kdeFocusListener).Result("focused")
 			return nil
 		}
@@ -416,10 +425,7 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 
 	t.Run("window gone", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
-		fake.onRun = func(_ context.Context, _, plugin string, listener any) error {
-			if !strings.HasPrefix(plugin, "tidemail-focus-state-") {
-				return nil
-			}
+		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
 			_ = listener.(*kdeFocusListener).Result("gone")
 			return nil
 		}
