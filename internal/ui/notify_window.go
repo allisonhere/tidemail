@@ -18,7 +18,14 @@ import (
 
 const kdeFocusInterface = "org.tidemail.Focus"
 
-type notificationFocusMsg struct{ err error }
+// notificationFocusMsg reports a window activation. window, when set, is a
+// newly identified terminal window to keep for later notifications.
+type notificationFocusMsg struct {
+	err    error
+	window *notificationWindowTarget
+}
+
+var errKDEWindowGone = errors.New("kwin: TideMail window is no longer available")
 
 type notificationClient struct {
 	Address        string `json:"address"`
@@ -181,16 +188,33 @@ func raiseNotificationWindowCmd(target notificationWindowTarget) tea.Cmd {
 			})
 			return notificationFocusMsg{err: err}
 		case notificationWindowKDE:
-			if target.startupErr != nil {
-				return notificationFocusMsg{err: target.startupErr}
-			}
-			return notificationFocusMsg{err: focusKDEWindow(ctx, target.windowID, kwinBackend)}
+			return raiseKDEWindow(ctx, target)
 		case notificationWindowKDEUnsupported:
 			return notificationFocusMsg{err: errors.New("window activation requires KDE Plasma 6")}
 		default:
 			return notificationFocusMsg{err: errors.New("window activation is not available on this desktop")}
 		}
 	}
+}
+
+// raiseKDEWindow focuses the window pinned at startup. If KWin couldn't
+// identify it then, or it has since closed (a replaced window, a KWin
+// restart), look up TideMail's terminal window again once and keep it.
+func raiseKDEWindow(ctx context.Context, target notificationWindowTarget) notificationFocusMsg {
+	if target.startupErr == nil {
+		err := focusKDEWindow(ctx, target.windowID, kwinBackend)
+		if !errors.Is(err, errKDEWindowGone) {
+			return notificationFocusMsg{err: err}
+		}
+	}
+	retry, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	id, err := captureKDEWindow(retry, processAncestors(), kwinBackend)
+	if err != nil {
+		return notificationFocusMsg{err: err}
+	}
+	pinned := notificationWindowTarget{kind: notificationWindowKDE, windowID: id}
+	return notificationFocusMsg{err: focusKDEWindow(retry, id, kwinBackend), window: &pinned}
 }
 
 // Current Hyprland uses Lua dispatchers; retain support for older releases.
@@ -359,7 +383,7 @@ func focusKDEWindowWith(ctx context.Context, windowID string, t kwinTransport, p
 		case "not-front":
 			return errors.New("kwin: TideMail window did not come to the front")
 		case "gone":
-			return errors.New("kwin: TideMail window is no longer available")
+			return errKDEWindowGone
 		default:
 			return fmt.Errorf("kwin: unexpected focus result %q", state)
 		}

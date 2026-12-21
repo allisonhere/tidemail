@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strconv"
@@ -423,25 +424,77 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 		}
 	})
 
-	t.Run("window gone", func(t *testing.T) {
+	// kwin answers the focus script for each window and the probe with the
+	// given candidates; it records the windows it was asked to focus.
+	kwin := func(t *testing.T, focus map[string]string, candidates string) *[]string {
+		t.Helper()
+		var focused []string
 		fake := &fakeKWinTransport{}
-		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
-			_ = listener.(*kdeFocusListener).Result("gone")
+		fake.onRun = func(_ context.Context, script, _ string, listener any) error {
+			switch l := listener.(type) {
+			case *kdeProbeListener:
+				_ = l.Candidates(candidates)
+			case *kdeFocusListener:
+				for id, state := range focus {
+					if strings.Contains(script, fmt.Sprintf("const targetID = %q;", id)) {
+						focused = append(focused, id)
+						_ = l.Result(state)
+					}
+				}
+			}
 			return nil
 		}
 		withFakeKWinBackend(t, fake)
+		return &focused
+	}
+	self := os.Getpid()
+
+	t.Run("window gone, found again", func(t *testing.T) {
+		focused := kwin(t, map[string]string{"{w1}": "gone", "{w2}": "focused"}, fmt.Sprintf(`[{"uuid":"{w2}","pid":%d}]`, self))
 		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, windowID: "{w1}"})()
 		focus, ok := msg.(notificationFocusMsg)
-		if !ok || focus.err == nil || !strings.Contains(focus.err.Error(), "no longer available") {
-			t.Fatalf("raiseNotificationWindowCmd() = %#v, want gone error", msg)
+		if !ok || focus.err != nil || focus.window == nil || focus.window.windowID != "{w2}" {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want {w2} found and raised", msg)
+		}
+		if strings.Join(*focused, ",") != "{w1},{w2}" {
+			t.Errorf("focused %v, want the pinned window, then the one found again", *focused)
 		}
 	})
 
-	t.Run("startup error", func(t *testing.T) {
-		startupErr := errors.New("kwin: multiple windows for terminal process 123")
+	t.Run("window gone, none found", func(t *testing.T) {
+		kwin(t, map[string]string{"{w1}": "gone"}, `[]`)
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, windowID: "{w1}"})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err == nil || !strings.Contains(focus.err.Error(), "no TideMail terminal window found") || focus.window != nil {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want not-found error and no new window", msg)
+		}
+	})
+
+	t.Run("not in front is not retried", func(t *testing.T) {
+		focused := kwin(t, map[string]string{"{w1}": "not-front"}, fmt.Sprintf(`[{"uuid":"{w1}","pid":%d}]`, self))
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, windowID: "{w1}"})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err == nil || !strings.Contains(focus.err.Error(), "did not come to the front") || len(*focused) != 1 {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v (focused %v), want one attempt and the not-front error", msg, *focused)
+		}
+	})
+
+	t.Run("startup error, found now", func(t *testing.T) {
+		kwin(t, map[string]string{"{w3}": "focused"}, fmt.Sprintf(`[{"uuid":"{w3}","pid":%d}]`, self))
+		startupErr := errors.New("kwin probe: context deadline exceeded")
 		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, startupErr: startupErr})()
 		focus, ok := msg.(notificationFocusMsg)
-		if !ok || focus.err != startupErr {
+		if !ok || focus.err != nil || focus.window == nil || focus.window.windowID != "{w3}" {
+			t.Fatalf("raiseNotificationWindowCmd() = %#v, want {w3} found and raised", msg)
+		}
+	})
+
+	t.Run("startup error persists", func(t *testing.T) {
+		kwin(t, nil, fmt.Sprintf(`[{"uuid":"{a}","pid":%d},{"uuid":"{b}","pid":%d}]`, self, self))
+		startupErr := fmt.Errorf("kwin: multiple windows for terminal process %d", self)
+		msg := raiseNotificationWindowCmd(notificationWindowTarget{kind: notificationWindowKDE, startupErr: startupErr})()
+		focus, ok := msg.(notificationFocusMsg)
+		if !ok || focus.err == nil || focus.err.Error() != startupErr.Error() || focus.window != nil {
 			t.Fatalf("raiseNotificationWindowCmd() = %#v, want startup error %v", msg, startupErr)
 		}
 	})
@@ -524,9 +577,10 @@ func TestNotificationWindowKDEStartupError(t *testing.T) {
 	if err == nil || target.startupErr != err || !strings.Contains(err.Error(), "multiple windows for terminal process "+pid) {
 		t.Fatalf("notificationWindow() = (%#v, %v), want startup multiple-windows error", target, err)
 	}
+	// The click looks again, still finds two windows, and says so.
 	msg := raiseNotificationWindowCmd(target)()
 	focus, ok := msg.(notificationFocusMsg)
-	if !ok || focus.err != err {
+	if !ok || focus.err == nil || focus.err.Error() != err.Error() {
 		t.Fatalf("raiseNotificationWindowCmd() = %#v, want startup error %v", msg, err)
 	}
 }

@@ -1953,6 +1953,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleNotifierOpened(msg)
 
 	case notificationFocusMsg:
+		if msg.window != nil {
+			m.notificationWindow = *msg.window
+		}
 		if msg.err != nil {
 			m.setStatus("Could not raise TideMail: "+msg.err.Error(), true)
 			return m, m.clearStatusCmd()
