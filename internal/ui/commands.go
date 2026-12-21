@@ -264,7 +264,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 			return m, m.scheduleArchive(m.withMixedViewCopies(m.commandRemovalMessages(*msg)))
 		}
 	case "move":
-		m.openMovePicker(m.movePickerMessages())
+		m.openMovePicker(m.lineMessages())
 		return m, nil
 	case "goto-folder":
 		m.openGotoFolder()
@@ -276,6 +276,7 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "delete-forever":
 		if msg := m.commandMessage(); msg != nil {
 			m.pendingPermanentDelete = []db.Message{*msg}
+			m.pendingNoTrashAccounts = nil
 			m.overlay = overlayPermanentDeleteConfirm
 			return m, nil
 		}

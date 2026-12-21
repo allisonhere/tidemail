@@ -25,9 +25,13 @@ message keeps its unread marker even if it has been answered.
 In the message list, press `Space` to select several messages. You can then
 archive them with `a`, delete them with `d`, move them with `m`, or mark them as
 read. Press `A` to select every message in the current view.
-In the sidebar, `R` or `Ctrl+X` marks all messages in the selected mailbox or
-account read on the server, including messages not yet cached. Local state and
-unread badges update after confirmation. Failed mailboxes retain their local state.
+`R` or `Ctrl+X` marks all messages in the folder selected in the sidebar, or in
+every folder of the selected account, read on the server, including messages not
+yet cached. It asks first, naming the folder and how many messages are unread:
+`y` or `Enter` marks them read, `Esc` cancels. It works the same from the message
+list. In Unified Inbox and the other views it asks you to pick a folder first.
+Local state and unread badges update after confirmation, and the status line
+says when it is done. Failed mailboxes retain their local state.
 
 ## Search mail
 
@@ -154,9 +158,21 @@ expand the conversation first, or press `d` while reading that email. In Unread 
 mode, read messages that are hidden stay. Removing a parent of an expanded
 conversation promotes the next-oldest surviving email.
 
-Move, delete forever, star, tags, and `Space` selection affect only the selected
-email, including a parent. Explicit multi-selection acts on the selected emails;
-`d` and `a` take in the whole conversation for each selected collapsed line.
+If an account has no Trash folder, `d` can't move its mail there, so it asks
+first with the delete-forever question and names the account. `y` deletes the
+mail for good after the usual undo window; `Esc` cancels. Add a folder named
+Trash to that account to make deletes recoverable again.
+
+On a collapsed conversation, `m` (move), `Alt+D` (delete forever), `*` (star)
+and `Z` (snooze) also take in the whole conversation. `*` stars every email when
+any is unstarred, and unstars them all otherwise. Tags and `Space` selection
+affect only the selected email, including a parent. Explicit multi-selection
+acts on the selected emails, and these keys take in the whole conversation for
+each selected collapsed line.
+
+While you read a message, `a`, `d`, `m`, `Z` and `Alt+D` act on the email on
+screen, even when other messages are selected in the list. The selection stays
+for when you go back to the list.
 
 The same email can reach two of your accounts, for example when Gmail collects
 mail from another address you also added to TideMail. In the Unified Inbox and
@@ -349,7 +365,10 @@ In the list, `e` opens the selected rule in the form, and saving replaces it in
 place, keeping its position, account, and on/off state. `E` rewords it instead:
 its description reopens and the AI rebuilds the rule. `d` deletes the selected
 rule, but only on a second press; any other key cancels. Rules run on new mail as
-it arrives and on demand (`t` tests, `r` runs, `a` runs every rule on all mail).
+it arrives and on demand (`t` tests, `r` runs). To run every rule on all mail,
+press `a` twice: the first press says how many enabled rules will run on all
+cached mail, and any other key cancels. The list footer shows the real keys for
+reordering and rewording (`Shift+J`/`Shift+K`, `Shift+E`).
 
 A rule can test a message's tags, the same ones message rows and `#tag` search
 use: `reply`, `urgent`, `important`, a category, or an IMAP tag such as Work or

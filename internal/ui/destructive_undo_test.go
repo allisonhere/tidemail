@@ -38,6 +38,12 @@ func newUndoTestFixture(t *testing.T, count int) undoTestFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A Trash found by name only, so a test's own \Trash folder (addTrashForTest)
+	// still wins. Without one, delete asks before deleting for good.
+	trashID, err := database.UpsertMailbox(db.Mailbox{AccountID: accountID, Name: "Trash"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i := 1; i <= count; i++ {
 		if err := database.UpsertMessage(db.Message{MailboxID: sourceID, UID: uint32(i), Subject: "undo message", Read: i%2 == 0}); err != nil {
 			t.Fatal(err)
@@ -52,6 +58,7 @@ func newUndoTestFixture(t *testing.T, count int) undoTestFixture {
 	m := NewModel(database, cfg, "dev", false)
 	m.accounts = []db.Account{{ID: accountID, Name: accountName}}
 	m.sourceMailboxForUndoTest(sourceID, targetID, accountID, int64(count))
+	m.mailboxes = append(m.mailboxes, db.Mailbox{ID: trashID, AccountID: accountID, Name: "Trash"})
 	m.messages = append([]db.Message(nil), messages...)
 	m.applyFilter()
 	return undoTestFixture{model: m, database: database, source: m.mailboxes[0], target: m.mailboxes[1], messages: messages}

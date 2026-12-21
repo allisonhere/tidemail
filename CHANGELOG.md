@@ -14,10 +14,11 @@ All notable changes to TideMail are documented in this file.
   Remote URLs stay remote. For an unsupported local image, set
   `data-remote-src="https://example.com/logo.svg"` on the image to use that URL
   instead. This setting is off by default.
-- Help has offline guides. Press `?`, then `g` to read the TideMail guides
-  without an internet connection. `/` searches all guides, `Tab` and `Enter`
-  follow links, `Backspace` goes back, and `o` opens the online edition with
-  screenshots and diagrams. Press `g` again to return to the shortcuts.
+- Help has guides. Press `?`, then `g` (or choose **Guides** at the bottom of
+  the list) to read the TideMail guides without an internet connection. `/`
+  searches all guides, `Tab` and `Enter` follow links, `Backspace` goes back,
+  and `o` opens the online edition with screenshots and diagrams. Press `g`,
+  or `←` in the guide list, to return to the shortcuts.
 - Save a message as an `.eml` file, exactly as the server stores it, for an
   archive or another mail app. Press `s` in the message source view
   (`Ctrl+O`), or choose **Save message as .eml file…** in the command palette
@@ -35,6 +36,21 @@ All notable changes to TideMail are documented in this file.
 - TideMail starts faster. It no longer asks the keyring for secrets that are
   not saved there, and it loads the spell check dictionary after the first
   screen is drawn, not before.
+- Actions that could lose or change mail by surprise now ask first:
+  - `R` (mark all read) names the folder, or every folder of the account, and
+    how many messages are unread, and waits for `y`. It says when it is done,
+    and in Unified Inbox it asks you to pick a folder.
+  - `d` in Drafts asks before deleting the draft, which can't be undone.
+  - In Manage filters, `a` runs every rule on all mail only on a second press.
+  - Settings asks **Discard unsaved changes?** when you close it with edits;
+    `F2` now saves there too, like `Ctrl+S`.
+- On a collapsed conversation, `m`, `Alt+D`, `*` and `Z` now act on the whole
+  conversation, like `d` and `a`. In the reader, `a`, `d`, `m`, `Z` and
+  `Alt+D` act on the email on screen, even when messages are selected in the
+  list, and the selection stays.
+- In compose with Vim keys, `Ctrl+D` and `Ctrl+R` in the body belong to the
+  editor (`Ctrl+R` redoes), so they no longer send the message or remove an
+  attachment. `Ctrl+S` and `:w` still send.
 
 ### Fixed
 
@@ -43,7 +59,11 @@ All notable changes to TideMail are documented in this file.
   visible window. KDE activation only raises a terminal process with a single
   window; ambiguous multi-window terminals report an error, and TideMail
   reports an error unless the window actually becomes active. KWin's activation
-  policy still decides whether another virtual desktop switches.
+  policy still decides whether another virtual desktop switches. Contributed
+  by @sgmakgg. ([#303](https://github.com/allisonhere/tidemail/pull/303))
+- `d` no longer deletes mail for good without warning when the account has no
+  Trash folder. It now asks first, names the account, and suggests adding a
+  Trash folder.
 
 - Sync no longer fails with "uid search: … Bad token (expecting date
   specification)" on mail servers that reject date searches, such as

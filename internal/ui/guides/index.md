@@ -3,7 +3,7 @@
 New to TideMail? [Get started](getting-started.md) takes you from installing the
 terminal app to sending your first message. Allow about ten minutes.
 
-In TideMail, press `?` for keyboard shortcuts, then `g` for offline guides.
+In TideMail, press `?` for keyboard shortcuts, then `g` for guides.
 Press `/` to search or `o` to open the current guide online with pictures.
 
 ## Set up an account

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -472,8 +473,15 @@ type Settings struct {
 	aiTestOk      bool
 	shouldSave    bool
 	shouldExit    bool
-	themeName     string // current picker selection (drives retro color fields)
-	themeIdx      int    // index into PickableThemes
+	// openedCfg is the config Settings opened with and openedApplied is what
+	// ApplyTo wrote over it before any edit; hasUnsavedChanges compares
+	// against it. discardConfirm is true while "Discard unsaved changes?" is
+	// asked.
+	openedCfg      config.Config
+	openedApplied  config.Config
+	discardConfirm bool
+	themeName      string // current picker selection (drives retro color fields)
+	themeIdx       int    // index into PickableThemes
 	// themeUnresolved: the configured theme is not in the registry (a custom
 	// theme whose file is missing or invalid). themeTouched: the user changed
 	// the theme in this screen. An unresolved, untouched theme is left alone on
@@ -622,7 +630,34 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 	}
 	s.syncMaskedEchoChars()
 	s.applyFocus()
+	s.openedCfg = cfg
+	s.openedApplied = s.ApplyTo(cfg)
 	return s
+}
+
+// hasUnsavedChanges reports whether saving now would write a config other than
+// the one Settings opened with.
+func (s Settings) hasUnsavedChanges() bool {
+	return !reflect.DeepEqual(s.ApplyTo(s.openedCfg), s.openedApplied)
+}
+
+// closeOrConfirm closes Settings without saving, or asks first when there are
+// unsaved changes.
+func (s Settings) closeOrConfirm() (Settings, tea.Cmd, bool) {
+	if s.hasUnsavedChanges() {
+		s.discardConfirm = true
+		return s, nil, false
+	}
+	return s.discardAndExit()
+}
+
+const settingsDiscardQuestion = "Discard unsaved changes?"
+
+func (s Settings) discardAndExit() (Settings, tea.Cmd, bool) {
+	s.discardConfirm = false
+	s.shouldSave = false
+	s.shouldExit = true
+	return s, nil, true
 }
 
 func (s *Settings) syncMaskedEchoChars() {
@@ -1480,6 +1515,18 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 	}
 
 	key := msg.(tea.KeyMsg)
+	if s.discardConfirm {
+		switch {
+		case keyMatches(key, keys.Yes), keyMatches(key, keys.Confirm):
+			return s.discardAndExit()
+		case keyMatches(key, keys.Save):
+			s.discardConfirm = false
+			return s.saveAndExit()
+		case keyMatches(key, keys.No), keyMatches(key, keys.Cancel):
+			s.discardConfirm = false
+		}
+		return s, nil, false
+	}
 	// An open text row: enter keeps the edit, esc puts the old value back,
 	// and typing goes into it. Arrows, tab and ctrl+s keep the edit and go
 	// on as usual.
@@ -1501,26 +1548,24 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 		return s, nil, false
 	}
 
-	// Global: ctrl+s saves immediately. Esc from detail keeps edits in the
-	// settings model and moves back to categories; esc from categories cancels.
-	switch key.String() {
-	case "ctrl+s":
+	// Global: Save (ctrl+s, f2) saves immediately. Esc from detail keeps
+	// edits in the settings model and moves back to categories; esc or q from
+	// categories closes, asking first when there are unsaved changes.
+	if keyMatches(key, keys.Save) {
 		return s.saveAndExit()
+	}
+	switch key.String() {
 	case "esc":
 		if s.focusedPane == settingsPaneDetail {
 			s.setFocusedPane(settingsPaneSidebar)
 			return s, nil, false
 		}
-		s.shouldSave = false
-		s.shouldExit = true
-		return s, nil, true
+		return s.closeOrConfirm()
 	case "q":
 		if s.focusedPane != settingsPaneSidebar {
 			break
 		}
-		s.shouldSave = false
-		s.shouldExit = true
-		return s, nil, true
+		return s.closeOrConfirm()
 	}
 
 	if s.focusedPane == settingsPaneSidebar {
@@ -3303,13 +3348,22 @@ func (s Settings) inputWidth(field settingsField, maxWidth int) int {
 const labelColW = 22
 
 func (s Settings) viewHints(width int, chrome managerChrome) string {
+	if s.discardConfirm {
+		question := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.accent).Bold(true).
+			Render("  " + truncate(settingsDiscardQuestion, max(1, width-2)))
+		hints := renderSoftHints(max(0, width-lipgloss.Width(question)), chrome,
+			"y", "discard",
+			"^s", "save",
+			"esc", "keep editing",
+		)
+		return padStyled(question+hints, width, chrome.baseBg)
+	}
 	if s.focusedPane == settingsPaneSidebar {
 		return renderSoftHints(width, chrome,
 			"↑↓", "section",
 			"→", "edit",
 			"^s", "save",
-			"esc", "cancel",
-			"q", "discard",
+			"esc/q", "close",
 		)
 	}
 	if s.activeSection == ssPlugins {

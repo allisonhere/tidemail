@@ -124,6 +124,8 @@ const (
 	overlayPluginCatalog
 	overlaySource
 	overlayOpenAttach
+	overlayMarkAllReadConfirm
+	overlayDraftDeleteConfirm
 )
 
 type commandPaletteContext int
@@ -496,6 +498,13 @@ type Model struct {
 	pendingConversationDelete bool
 	// pendingPermanentDelete waits for the delete-forever confirmation prompt.
 	pendingPermanentDelete []db.Message
+	// pendingNoTrashAccounts names the accounts with no Trash folder when the
+	// delete-forever prompt was opened by a plain delete (see scheduleDelete).
+	pendingNoTrashAccounts []string
+	// pendingMarkAllRead waits for the mark-all-read prompt.
+	pendingMarkAllRead pendingMarkAllRead
+	// pendingDraftDelete waits for the delete-draft prompt.
+	pendingDraftDelete db.Draft
 	// draftPushGen numbers each draft's latest save so only the last scheduled upload runs.
 	draftPushGen map[int64]uint64
 
@@ -2157,6 +2166,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(fmt.Sprintf("mark read failed: %v", msg.Err), true)
 			return m, m.clearStatusCmd()
 		}
+		if len(msg.MailboxIDs) > 0 {
+			m.setStatus(m.markedAllReadStatus(msg.MailboxIDs), false)
+			return m, m.clearStatusCmd()
+		}
 		return m, nil
 
 	case UnsubscribeResultMsg:
@@ -2858,7 +2871,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.clearStatusCmd()
 		}
 		if m.focused == paneMessages && m.activeMessageRowCount() > 0 {
-			msgs := m.selectedActionMessages()
+			msgs := m.lineMessages()
 			if len(msgs) == 0 {
 				return m, nil
 			}
@@ -2903,11 +2916,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.clearStatusCmd()
 		}
 		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
-			msgs := m.removalMessages()
-			if m.hasSelection() {
-				m.clearSelection()
-			}
-			return m, m.scheduleArchive(m.withMixedViewCopies(msgs))
+			return m, m.scheduleArchive(m.withMixedViewCopies(m.lineMessages()))
 		}
 		return m, nil
 
@@ -2921,7 +2930,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.clearStatusCmd()
 		}
 		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
-			m.openMovePicker(m.movePickerMessages())
+			m.openMovePicker(m.lineMessages())
 		}
 		return m, nil
 
@@ -2930,22 +2939,17 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.focused == paneMessages && m.selectedDraftsMailbox() && len(m.drafts) > 0 {
-			idx := clamp(m.messageCursor, 0, len(m.drafts)-1)
-			id := m.drafts[idx].ID
-			m.drafts = append(m.drafts[:idx], m.drafts[idx+1:]...)
-			m.messageCursor = clamp(m.messageCursor, 0, max(0, len(m.drafts)-1))
-			return m, m.deleteDraftCmd(id)
+			return m.requestDraftDelete()
 		}
 		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
-			selected := m.removalMessages()
+			selected := m.lineMessages()
 			if len(selected) > 0 {
-				if len(selected) > 1 && m.hasSelection() {
+				if len(selected) > 1 && m.focused == paneMessages && m.hasSelection() {
 					m.pendingBulkDelete = append([]db.Message(nil), m.withMixedViewCopies(selected)...)
 					m.pendingConversationDelete = false
 					m.overlay = overlayBulkDeleteConfirm
 					return m, nil
 				}
-				m.clearSelection()
 				return m, m.deleteLine(selected)
 			}
 		}
@@ -2955,8 +2959,9 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.focused == paneAccounts || m.selectedDraftsMailbox() || m.activeMessageRowCount() == 0 {
 			return m, nil
 		}
-		if selected := m.selectedActionMessages(); len(selected) > 0 {
+		if selected := m.lineMessages(); len(selected) > 0 {
 			m.pendingPermanentDelete = append([]db.Message(nil), selected...)
+			m.pendingNoTrashAccounts = nil
 			m.overlay = overlayPermanentDeleteConfirm
 		}
 		return m, nil
@@ -3025,13 +3030,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case keyMatches(msg, m.keys.MarkAllRead):
-		if mailbox := m.selectedMailbox(); mailbox != nil {
-			return m, m.markMailboxReadCmd(mailbox.ID)
-		}
-		if accountID, ok := m.selectedAccountID(); ok {
-			return m, m.markAccountReadCmd(accountID)
-		}
-		return m, nil
+		return m.requestMarkAllRead()
 
 	case keyMatches(msg, m.keys.OpenBrowser):
 		if cmd, ok := m.openContentLinkCmd(); ok {
@@ -3818,19 +3817,31 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case keyMatches(msg, m.keys.Yes):
 			selected := append([]db.Message(nil), m.pendingPermanentDelete...)
+			noTrash := len(m.pendingNoTrashAccounts) > 0
 			m.pendingPermanentDelete = nil
+			m.pendingNoTrashAccounts = nil
 			m.overlay = overlayNone
-			m.clearSelection()
 			if len(selected) == 0 {
 				return m, nil
+			}
+			if noTrash {
+				// A plain delete: mail of accounts with a Trash still goes there.
+				return m, m.scheduleDeleteEntries(selected, false)
 			}
 			return m, m.scheduleDeleteForever(selected)
 		case keyMatches(msg, m.keys.No), keyMatches(msg, m.keys.Cancel):
 			m.pendingPermanentDelete = nil
+			m.pendingNoTrashAccounts = nil
 			m.overlay = overlayNone
 			return m, nil
 		}
 		return m, nil
+
+	case overlayMarkAllReadConfirm:
+		return m.handleMarkAllReadConfirmKey(msg)
+
+	case overlayDraftDeleteConfirm:
+		return m.handleDraftDeleteConfirmKey(msg)
 
 	case overlayThemePicker:
 		return m.handleThemePickerKey(msg)
@@ -3951,13 +3962,10 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case msg.String() == "g":
 			if m.helpGuides == nil {
-				m.helpGuides = &guideReader{sections: guideLibrary()}
+				m.openHelpGuides(false)
 			} else {
-				m.helpGuides = nil
+				m.closeHelpGuides()
 			}
-			m.helpSearchInput.SetValue("")
-			m.helpCat, m.helpRight = 0, false
-			m.resetHelpVP()
 			return m, nil
 		case keyMatches(msg, m.keys.Search):
 			if m.helpGuides != nil {
@@ -3980,9 +3988,18 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.helpSearchInput.SetValue("")
 			return m, nil
 		case keyMatches(msg, m.keys.Left) || msg.String() == "shift+tab":
+			if m.helpGuides != nil && !m.helpRight && keyMatches(msg, m.keys.Left) {
+				// ← from the guide list backs out to the shortcuts.
+				m.closeHelpGuides()
+				return m, nil
+			}
 			m.helpRight = false
 			return m, nil
 		case keyMatches(msg, m.keys.Right, m.keys.Tab, m.keys.Enter):
+			if m.helpOnGuidesRow() {
+				m.openHelpGuides(true)
+				return m, nil
+			}
 			m.helpRight = true
 			return m, nil
 		case !m.helpRight && keyMatches(msg, m.keys.Up, m.keys.Down):

@@ -26,7 +26,7 @@
 | `←` / `→` on a folder | Collapse or go to parent / expand |
 | `F` | Sync all mailboxes (asks first when there are more than 10 folders) |
 | `Enter` or `c` in Drafts | Reopen the selected draft in compose (from the list or the preview pane); `→`/`Tab` only preview it |
-| `d` in Drafts | Delete selected draft |
+| `d` in Drafts | Delete selected draft (asks first) |
 | `r` | Reply to the selected or open message |
 | `Ctrl+R` | Reply all to the selected or open message |
 | `e` | Correct classification and manage tags for the current message |
@@ -35,11 +35,11 @@
 | `x` | Collapsed: toggle conversation; expanded/single: toggle email. Mark-read advances; explicit selections toggle individually without advancing |
 | `*` | Toggle star (IMAP `\Flagged`) on selected message(s); syncs to the server |
 | `a` | Archive selected message |
-| `d` | Delete selected message (moves it to Trash when the account has one) |
+| `d` | Delete selected message (moves it to Trash; with no Trash folder it asks first, because the delete is permanent) |
 | `Alt+D` | Delete selected message(s) forever, skipping Trash (asks first; only `y` confirms) |
 | `Space` | Multi-select messages; auto-advances and keeps the cursor visible (then `d`/`a`/`m`/`x` for bulk actions) |
 | `A` | Select all messages in current view |
-| `R` | Mark selected mailbox/account read |
+| `R` / `Ctrl+X` | Mark the sidebar folder, or every folder of the sidebar account, read on the server (asks first, naming the folder and the unread count) |
 | `/` | Search messages |
 | `Shift+Left` / `Shift+Right` | Resize the accounts pane |
 | `Shift+Up` / `Shift+Down` | Resize the messages/content split |
@@ -51,7 +51,7 @@
 | `Ctrl+Z` | Cancel a send still in its delay; in Needs You or Waiting on Them, undo the latest dismiss or stop; otherwise undo the latest pending delete, archive, or move |
 | `Ctrl+G` in message search | Search the mail servers for the current query |
 | `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list. In a filter description, a new `#name` offers **+ create tag** |
-| `n`, `e`, `E`, `d` `d` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels) |
+| `n`, `e`, `E`, `d` `d`, `a` `a` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels); run every enabled rule on all cached mail (a second `a` confirms, any other key cancels) |
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
 | `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |
 | `O` | Open the Outbox |
@@ -71,7 +71,8 @@
 | `S` | Settings |
 | `T` | Theme picker |
 | `Alt+F` in compose | Attach a file (opens the file picker) |
-| `Ctrl+R` in compose | Remove the last attachment |
+| `Ctrl+S` / `Ctrl+D` in compose | Send the message (in the Vim body only `Ctrl+S`; `Ctrl+D` belongs to the editor there) |
+| `Ctrl+R` in compose | Remove the last attachment (not in the Vim body, where it is redo) |
 | `Ctrl+D` | Save attachments to folder |
 | `Alt+O` | Open one attachment with the default application (risky types ask first; encrypted mail is refused) |
 | `Ctrl+G` | AI grammar & spell check (compose). The preview fits the screen and scrolls with `↑`/`↓`, `PgUp`/`PgDn`, and `Home`/`End`; `y` accepts, `n` or `Esc` cancels |
@@ -89,8 +90,9 @@
 ## Search Help and read guides
 
 Press `?` to open Help. Press `g` to switch between keyboard shortcuts and
-the offline guides. In either view, press `/` to search, `Enter` to apply the
-search or `Esc` to clear it.
+the guides, or choose **Guides** at the bottom of the shortcuts list. In
+either view, press `/` to search, `Enter` to apply the search or `Esc` to
+clear it.
 
 | In the guides | Key |
 | --- | --- |
@@ -103,6 +105,7 @@ search or `Esc` to clear it.
 | Follow the selected link | `Enter` |
 | Return to the previous guide | `Backspace` |
 | Return to the list | `←` |
+| Go back to the shortcuts from the list | `←` or `g` |
 | Open the current guide online with pictures | `o` |
 | Close Help | `q` |
 

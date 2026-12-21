@@ -337,6 +337,45 @@ func TestHelpTwoPaneNavigation(t *testing.T) {
 	}
 }
 
+// The Guides row shows Guide home itself instead of a list of keys, and
+// choosing it opens the guide reader there.
+func TestHelpGuidesRowShowsAndOpensGuideHome(t *testing.T) {
+	m := helpModel(t, 120, 40)
+	sections := m.helpSectionsFiltered()
+	last := sections[len(sections)-1]
+	if last.name != "Guides" || !last.gapBefore {
+		t.Fatalf("Guides should be the last category, after a gap: %q gap=%v", last.name, last.gapBefore)
+	}
+	for range sections {
+		m = helpPress(m, tea.KeyMsg{Type: tea.KeyDown})
+	}
+	home := ansi.Strip(guideLibrary()[0].guide.blocks[0].text)
+	pane := ansi.Strip(m.helpVP.View())
+	if !strings.Contains(pane, home) || strings.Contains(pane, "g in Help") {
+		t.Fatalf("the Guides row should preview Guide home, not key help:\n%s", pane)
+	}
+	if m.helpGuides != nil {
+		t.Fatal("selecting the row must not leave the shortcuts list")
+	}
+	m = helpPress(m, tea.KeyMsg{Type: tea.KeyRight})
+	if m.helpGuides == nil || m.helpCat != 0 || !m.helpRight {
+		t.Fatalf("right on Guides should open Guide home for reading: guides=%v cat=%d right=%v", m.helpGuides != nil, m.helpCat, m.helpRight)
+	}
+	if !strings.Contains(ansi.Strip(m.View()), "tidemail · guides") {
+		t.Error("the reader should show the guides title")
+	}
+	// ← returns from the text to the list, then backs out to the shortcuts
+	// on the Guides row.
+	m = helpPress(m, tea.KeyMsg{Type: tea.KeyLeft})
+	if m.helpGuides == nil || m.helpRight {
+		t.Fatalf("first ← should return to the guide list: guides=%v right=%v", m.helpGuides != nil, m.helpRight)
+	}
+	m = helpPress(m, tea.KeyMsg{Type: tea.KeyLeft})
+	if m.helpGuides != nil || m.helpCat != len(sections)-1 || m.helpRight {
+		t.Fatalf("second ← should back out to the Guides row: guides=%v cat=%d right=%v", m.helpGuides != nil, m.helpCat, m.helpRight)
+	}
+}
+
 func TestHelpTwoPaneRendersBothPanes(t *testing.T) {
 	for _, size := range [][2]int{{120, 40}, {64, 24}} {
 		m := helpModel(t, size[0], size[1])

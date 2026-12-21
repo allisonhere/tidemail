@@ -150,12 +150,10 @@ func wakeLabel(t, now time.Time) string {
 }
 
 // snoozeTargets are what Snooze acts on: waiting conversations in Waiting on
-// Them, otherwise messages (the selection, or the current row).
+// Them, otherwise messages (lineMessages: the email in the reader, else the
+// selection or the line under the cursor, a collapsed conversation whole).
 func (m Model) snoozeTargets() ([]snoozeTarget, string) {
-	msgs := m.pluginTargets()
-	if !m.hasSelection() {
-		msgs = m.currentRowMessages()
-	}
+	msgs := m.lineMessages()
 	seen := map[string]bool{}
 	var targets []snoozeTarget
 	add := func(t snoozeTarget) {
@@ -182,7 +180,7 @@ func (m Model) snoozeTargets() ([]snoozeTarget, string) {
 		add(snoozeTarget{db.SnoozeMessage, db.MessageKey(msg)})
 	}
 	switch n := len(msgs); {
-	case n > 1 && m.hasSelection():
+	case n > 1 && m.focused == paneMessages && m.hasSelection():
 		return targets, fmt.Sprintf("Snooze %d selected messages", n)
 	case n > 1:
 		return targets, fmt.Sprintf("Snooze conversation (%d messages)", n)

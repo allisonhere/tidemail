@@ -72,13 +72,6 @@ func (m *Model) openMovePicker(messages []db.Message) {
 	m.overlay = overlayMoveMessage
 }
 
-func (m *Model) movePickerMessages() []db.Message {
-	if m.hasSelection() {
-		return m.selectedActionMessages()
-	}
-	return m.currentRowMessages()
-}
-
 func (m *Model) refreshMovePickerEntries() {
 	m.movePicker.entries = buildMoveEntries(m.mailboxes, m.movePicker.accountID, m.movePicker.currentPath, m.movePicker.sources)
 	m.movePicker.cursor = clamp(m.movePicker.cursor, 0, max(0, len(m.movePicker.entries)-1))
@@ -375,7 +368,6 @@ func (m Model) confirmMovePicker(targetMailboxID int64) (tea.Model, tea.Cmd) {
 	msgs := append([]db.Message(nil), m.movePicker.messages...)
 	m.movePicker = movePicker{}
 	m.overlay = overlayNone
-	m.clearSelection()
 	return m, m.scheduleMove(msgs, *target)
 }
 
