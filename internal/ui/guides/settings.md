@@ -105,6 +105,29 @@ selection while it's enabled.
   its current folder; if it is gone, TideMail reports that it is no longer
   available.
 
+  If TideMail reports **Could not raise TideMail** on KDE Plasma 6, the
+  `kwin:` detail identifies the cause:
+
+  - `multiple windows for terminal process <pid>`: the terminal process owns
+    more than one window (for example Konsole in single-process mode or kitty
+    `--single-instance`). Use one window per process, or accept that TideMail
+    cannot choose between them.
+  - `TideMail window is no longer available`: the window pinned at startup was
+    closed or replaced. Restart TideMail in the terminal window that should be
+    raised.
+  - `TideMail window did not come to the front`: KWin did not activate it
+    within one second, for example because focus-stealing prevention, window
+    rules, or load delayed activation. Check the desktop's focus settings and
+    retry.
+  - `unexpected focus result ...`: KWin returned an unknown state, which
+    usually means its scripting API changed after a KWin/Plasma update and
+    TideMail needs an update.
+  - `no TideMail terminal window found` or `no terminal process ancestry`:
+    TideMail could not match its process to a local terminal window. Start it
+    from the graphical terminal window that should be raised.
+  - Other `kwin:` errors: KWin scripting or the session D-Bus was unavailable
+    or returned an error. Check that the Plasma session is running and retry.
+
   The notification closes by itself once you've dealt with its mail: read it,
   delete it, archive it, or move it to another folder, in TideMail or in another
   mail client (picked up on the next sync). A notification for several messages
