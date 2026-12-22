@@ -232,6 +232,8 @@ func TestMacOSKeychainWorkflowSeparate(t *testing.T) {
 		ciPinnedSetupGo,
 		"go test ./internal/config/... -v",
 		"permissions:\n  contents: read",
+		"concurrency:",
+		"cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("macos-keychain.yml is missing %q", want)

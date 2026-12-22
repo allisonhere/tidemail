@@ -9,7 +9,7 @@ name: CI
 # Build: cross <os>/<arch>             - vet + build the five non-linux/amd64 release targets
 # Test: UI race (shard N)              - sharded internal/ui race tests
 # Test: Windows database               - native Windows internal/db tests
-# Test: macOS Keychain                 - advisory native macOS tests in macos-keychain.yml (schedule/manual)
+# Test: macOS Keychain                 - advisory native macOS tests in macos-keychain.yml (schedule/manual + path-filtered PR/push)
 # Gate: required checks                - aggregate gate over all required jobs
 
 # Skip runs when only these files change. They are read by people, not built
