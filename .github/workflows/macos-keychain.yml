@@ -1,0 +1,48 @@
+name: macOS Keychain
+
+# Advisory native macOS check, kept out of pull-request CI: GitHub's hosted
+# macOS runners can be cancelled after ~15 minutes without capacity, and a
+# cancelled job cannot be made non-blocking with continue-on-error.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+  pull_request:
+    paths:
+      - 'internal/config/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+  push:
+    branches: [main]
+    paths:
+      - 'internal/config/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  macos-keyring-test:
+    name: "Test: macOS Keychain"
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./internal/config/... -v

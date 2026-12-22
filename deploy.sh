@@ -420,11 +420,11 @@ aur_probe_start() {
     out=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
              -o ConnectTimeout=6 -T "aur@${AUR_HOST}" 2>&1)
     # The AUR greets an authenticated key and then closes the shell.
-    if printf '%s' "$out" | grep -qi "Interactive shell is disabled"; then
+    if grep -qi "Interactive shell is disabled" <<<"$out"; then
       local user
       user=$(printf '%s' "$out" | sed -n 's/.*Welcome to AUR, \([^!]*\)!.*/\1/p' | head -1)
       echo "ok:${user:-authenticated}" > "$AUR_PROBE_FILE"
-    elif printf '%s' "$out" | grep -qi "permission denied"; then
+    elif grep -qi "permission denied" <<<"$out"; then
       echo "denied:SSH key not registered on the AUR" > "$AUR_PROBE_FILE"
     else
       echo "unknown:$(printf '%s' "$out" | head -1)" > "$AUR_PROBE_FILE"
@@ -1364,7 +1364,8 @@ act_notes() {
 # and then fail CI on its own tagged commit.
 act_test() {
   log_step "Run tests"
-  local start=$(date +%s) unformatted line
+  local start unformatted line
+  start=$(date +%s)
   unformatted=$(gofmt -l . 2>&1)
   if [ -n "$unformatted" ]; then
     log_err "gofmt would change these files:"
@@ -1479,7 +1480,7 @@ untracked_scan() {
   UNTRACKED_INCLUDE=() UNTRACKED_HELD_FILES=() UNTRACKED_HELD=()
   local -A cnt=() bytes=() why=()
   local -a order=()
-  local f g sz d pat base
+  local f g sz d pat
   while IFS= read -r -d '' f; do
     g=${f%%/*}
     [ "$g" = "$f" ] || g="$g/"
@@ -1793,7 +1794,7 @@ release_has_all_assets() {
   local required=("$CHECKSUMS_ASSET" "$(asset_name linux x86_64)" "$(asset_name linux aarch64)")
   local want
   for want in "${required[@]}"; do
-    printf '%s\n' "$names" | grep -qx "$want" || return 1
+    grep -qx "$want" <<<"$names" || return 1
   done
   return 0
 }
@@ -2184,7 +2185,8 @@ act_aur_publish() {
 # ── Full release pipeline ────────────────────────────────────────────────────
 
 act_full_release() {
-  local start=$(date +%s)
+  local start
+  start=$(date +%s)
   local steps=(check bump) funcs=(act_check act_bump)
   if notes_from_changelog; then steps+=(notes); funcs+=(act_notes); fi
   steps+=(test lint build commit push tag assets aur)
@@ -2203,7 +2205,7 @@ act_full_release() {
     fi
     pipe_set "$i" running
     if "${funcs[$i]}"; then
-      pipe_set "$i" done
+      pipe_set "$i" "done"
     else
       pipe_set "$i" failed
       if [ "${steps[$i]}" = "aur" ]; then

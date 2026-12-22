@@ -26,7 +26,7 @@ args=()
 for a in "$@"; do
   case "$a" in
     --isolated) mode=isolated ;;
-    --test) mode=test ;;
+    --test) mode="test" ;;
     *) args+=("$a") ;;
   esac
 done
@@ -60,7 +60,7 @@ else
   installed="$dest"
 fi
 mkdir -p "$plugins"
-cp -r "$work/theme-studio" "$dest"
+cp -R "$work/theme-studio" "$dest"
 echo "Plugin installed at $dest. Open Settings -> Plugins -> Theme Studio."
 
 # Not exec: the trap must clean up afterwards.

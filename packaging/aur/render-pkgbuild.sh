@@ -80,7 +80,7 @@ rendered=$(
 )
 
 # A leftover placeholder would publish a PKGBUILD that cannot build.
-if printf '%s' "$rendered" | grep -q '@[A-Z0-9_]\+@'; then
+if grep -q '@[A-Z0-9_]\+@' <<<"$rendered"; then
   echo "render-pkgbuild.sh: unresolved placeholders remain:" >&2
   printf '%s' "$rendered" | grep -o '@[A-Z0-9_]\+@' | sort -u >&2
   exit 1

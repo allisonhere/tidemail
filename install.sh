@@ -35,9 +35,11 @@ quote_path() {
 # is piped into sh. Returns non-zero if the file is still there afterward.
 sudo_rm() {
   command -v sudo >/dev/null 2>&1 || return 1
-  { : </dev/tty; } 2>/dev/null || return 1
+  # TIDEMAIL_INSTALL_TTY is a test seam; production uses the terminal device.
+  sudo_tty="${TIDEMAIL_INSTALL_TTY:-/dev/tty}"
+  { : <"$sudo_tty"; } 2>/dev/null || return 1
   info "Removing $1 (needs sudo)"
-  sudo rm -f -- "$1" </dev/tty >/dev/tty 2>&1 || true
+  { sudo rm -f -- "$1"; } <"$sudo_tty" >"$sudo_tty" 2>&1 || true
   [ ! -e "$1" ]
 }
 
@@ -199,7 +201,7 @@ fi
 # Resolve a directory to its canonical, symlink-free form so alternate
 # spellings of the same directory on PATH ("..", symlinks, trailing slashes)
 # are recognised as our install dir and never deleted as a "stale" copy.
-canon_dir() { ( CDPATH= cd -- "$1" 2>/dev/null && pwd -P ); }
+canon_dir() { ( CDPATH='' cd -- "$1" 2>/dev/null && pwd -P ); }
 INSTALL_DIR_CANON=$(canon_dir "$INSTALL_DIR") || INSTALL_DIR_CANON=""
 [ -n "$INSTALL_DIR_CANON" ] || INSTALL_DIR_CANON="$INSTALL_DIR"
 

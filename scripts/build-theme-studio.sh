@@ -66,7 +66,9 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/theme-studio.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 tar_flags=(--sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 1970-01-01')
-tar --version 2>/dev/null | grep -q 'GNU tar' || tar_flags=()   # BSD tar: no reproducible flags
+if ! grep -q 'GNU tar' <<<"$(tar --version 2>/dev/null)"; then
+  tar_flags=()   # BSD tar: no reproducible flags
+fi
 
 assets="" sums="$out/SHA256SUMS-$id"
 : > "$sums"
