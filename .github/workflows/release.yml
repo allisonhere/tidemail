@@ -62,7 +62,7 @@ jobs:
           done
           # Checksums for in-app self-update integrity verification. The updater
           # refuses to install an archive whose SHA-256 isn't listed here.
-          ( cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS )
+          ( cd dist && sha256sum ./*.tar.gz ./*.zip > SHA256SUMS )
           echo "----- SHA256SUMS -----"
           cat dist/SHA256SUMS
 

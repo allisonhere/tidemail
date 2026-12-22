@@ -10,8 +10,10 @@ import (
 const ciWorkflowPath = ".github/workflows/ci.yml"
 
 const (
-	ciPinnedCheckout = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-	ciPinnedSetupGo  = "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5"
+	ciPinnedCheckout  = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+	ciPinnedSetupGo   = "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5"
+	ciActionlintImage = "rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"
+	ciShellcheckImage = "koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"
 )
 
 var ciMatrixEntryPattern = regexp.MustCompile(`(?m)^\s+-\s+goos:\s*(\S+)\s*\n\s+goarch:\s*(\S+)\s*$`)
@@ -62,15 +64,15 @@ func ciJobBlock(t *testing.T, workflow, jobID string) string {
 
 func TestCIWorkflowCrossBuildMatrix(t *testing.T) {
 	workflow := readCIWorkflow(t)
-	if count := strings.Count(workflow, "\n  cross_build_targets:"); count != 1 {
-		t.Fatalf("expected exactly one cross_build_targets job, found %d", count)
+	if count := strings.Count(workflow, "\n  build_cross_targets:"); count != 1 {
+		t.Fatalf("expected exactly one build_cross_targets job, found %d", count)
 	}
-	block := ciJobBlock(t, workflow, "cross_build_targets")
+	block := ciJobBlock(t, workflow, "build_cross_targets")
 	for _, want := range []string{
-		`name: "Cross-build: ${{ matrix.goos }}/${{ matrix.goarch }}"`,
+		`name: "Build: cross ${{ matrix.goos }}/${{ matrix.goarch }}"`,
 	} {
 		if !strings.Contains(block, want) {
-			t.Errorf("cross_build_targets is missing %q", want)
+			t.Errorf("build_cross_targets is missing %q", want)
 		}
 	}
 	matches := ciMatrixEntryPattern.FindAllStringSubmatch(block, -1)
@@ -102,7 +104,7 @@ func TestCIWorkflowCrossBuildMatrix(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildSteps(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
+	block := ciJobBlock(t, readCIWorkflow(t), "build_cross_targets")
 	vetIndex := strings.Index(block, "go vet ./...")
 	buildIndex := strings.Index(block, "go build ./...")
 	if vetIndex == -1 || buildIndex == -1 {
@@ -122,7 +124,7 @@ func TestCIWorkflowCrossBuildSteps(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildFailFast(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
+	block := ciJobBlock(t, readCIWorkflow(t), "build_cross_targets")
 	if !strings.Contains(block, "fail-fast: false") {
 		t.Fatalf("cross_build must set fail-fast: false, got:\n%s", block)
 	}
@@ -132,7 +134,7 @@ func TestCIWorkflowCrossBuildFailFast(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildPinsAndTimeout(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
+	block := ciJobBlock(t, readCIWorkflow(t), "build_cross_targets")
 	for _, want := range []string{
 		"runs-on: ubuntu-latest",
 		"timeout-minutes: 15",
@@ -155,7 +157,7 @@ func TestCIWorkflowCrossBuildPinsAndTimeout(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildTrigger(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
+	block := ciJobBlock(t, readCIWorkflow(t), "build_cross_targets")
 	if match := ciJobGatingPattern.FindString(block); match != "" {
 		t.Fatalf("cross_build must not be gated by job-level %q", strings.TrimSpace(match))
 	}
@@ -177,7 +179,7 @@ func TestCIWorkflowBuildVetHasNoWindowsCrossSteps(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`name: "Linux/amd64: build, vet & tests"`,
+		`name: "Build: Linux/amd64 (vet, tests, CLI)"`,
 		"go build ./...",
 		"go vet ./...",
 		`go test "${package_list[@]}" -race -timeout 20m`,
@@ -216,18 +218,109 @@ func TestCIWorkflowExistingPlatformJobsPreserved(t *testing.T) {
 func TestCIWorkflowAggregateGateIncludesCrossBuild(t *testing.T) {
 	block := ciJobBlock(t, readCIWorkflow(t), "build-test")
 	for _, want := range []string{
-		"needs: [build_vet, ui_test, cross_build_targets]",
-		"CROSS_BUILD: ${{ needs.cross_build_targets.result }}",
-		`"$CROSS_BUILD" != "success"`,
+		`name: "Gate: required checks"`,
+		"needs: [changes, build_vet, ui_test, build_cross_targets, windows-db-test, lint, workflow_lint, vulncheck]",
+		"CHANGES: ${{ needs.changes.result }}",
+		"BUILD_VET: ${{ needs.build_vet.result }}",
+		"UI_TEST: ${{ needs.ui_test.result }}",
+		"BUILD_CROSS: ${{ needs.build_cross_targets.result }}",
+		"WINDOWS_DB: ${{ needs['windows-db-test'].result }}",
+		"LINT: ${{ needs.lint.result }}",
+		"WORKFLOW_LINT: ${{ needs.workflow_lint.result }}",
+		"VULNCHECK: ${{ needs.vulncheck.result }}",
+		`"$CHANGES" != "success"`,
+		`"$BUILD_VET" != "success"`,
+		`"$UI_TEST" != "success"`,
+		`"$BUILD_CROSS" != "success"`,
+		`"$WINDOWS_DB" != "success"`,
+		`"$LINT" != "success"`,
+		`"$WORKFLOW_LINT" != "success"`,
+		`"$VULNCHECK" != "success"`,
+		"if: always()",
 	} {
 		if !strings.Contains(block, want) {
 			t.Errorf("build-test aggregate gate is missing %q", want)
 		}
 	}
+	if strings.Contains(block, "macos-keyring-test") {
+		t.Errorf("macos-keyring-test must stay outside the required aggregate gate")
+	}
+}
+
+func TestCIWorkflowJobTaxonomyAndCoverageMap(t *testing.T) {
+	workflow := readCIWorkflow(t)
+	for _, want := range []string{
+		"# CI coverage map",
+		"# Gate: required checks",
+		"# Test: macOS Keychain",
+		"# Check: workflow & shell lint",
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("ci.yml header coverage map is missing %q", want)
+		}
+	}
+	wantNames := map[string]string{
+		"changes":             `name: "Check: changed areas"`,
+		"build_vet":           `name: "Build: Linux/amd64 (vet, tests, CLI)"`,
+		"build_cross_targets": `name: "Build: cross ${{ matrix.goos }}/${{ matrix.goarch }}"`,
+		"ui_test":             `name: "Test: UI race (shard ${{ matrix.shard }})"`,
+		"build-test":          `name: "Gate: required checks"`,
+		"windows-db-test":     `name: "Test: Windows database"`,
+		"macos-keyring-test":  `name: "Test: macOS Keychain"`,
+		"lint":                `name: "Check: Go lint"`,
+		"workflow_lint":       `name: "Check: workflow & shell lint"`,
+		"vulncheck":           `name: "Check: vulnerability scan"`,
+	}
+	for jobID, want := range wantNames {
+		block := ciJobBlock(t, workflow, jobID)
+		if !strings.Contains(block, want) {
+			t.Errorf("job %s is missing display name %q", jobID, want)
+		}
+	}
+}
+
+func TestCIWorkflowWorkflowLintJob(t *testing.T) {
+	block := ciJobBlock(t, readCIWorkflow(t), "workflow_lint")
+	for _, want := range []string{
+		`name: "Check: workflow & shell lint"`,
+		"runs-on: ubuntu-latest",
+		"timeout-minutes: 10",
+		ciPinnedCheckout,
+		ciActionlintImage,
+		ciShellcheckImage,
+		".github/workflows/*.yml",
+		`git ls-files '*.sh'`,
+		"-S warning",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("workflow_lint is missing %q", want)
+		}
+	}
+	uses := ciUsesPattern.FindAllStringSubmatch(block, -1)
+	if len(uses) != 1 || uses[0][1] != ciPinnedCheckout {
+		t.Errorf("workflow_lint must use only the pinned checkout action, found %v", uses)
+	}
+	if strings.Contains(block, "rhysd/actionlint:latest") || strings.Contains(block, "koalaman/shellcheck:v") {
+		t.Errorf("workflow_lint must use digest-pinned Docker images, not mutable tags")
+	}
+}
+
+func TestCIWorkflowReleaseGlobUsesDotPrefix(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/release.yml")
+	if err != nil {
+		t.Fatalf("read release.yml: %v", err)
+	}
+	release := string(data)
+	if !strings.Contains(release, "sha256sum ./*.tar.gz ./*.zip > SHA256SUMS") {
+		t.Errorf("release.yml must use dash-safe ./ globs for sha256sum")
+	}
+	if strings.Contains(release, "sha256sum *.tar.gz *.zip") {
+		t.Errorf("release.yml still contains dash-unsafe sha256sum globs")
+	}
 }
 
 func TestCIWorkflowCrossBuildCgoDisabled(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
+	block := ciJobBlock(t, readCIWorkflow(t), "build_cross_targets")
 	if !strings.Contains(block, `CGO_ENABLED: "0"`) {
 		t.Fatalf("cross_build must set CGO_ENABLED: \"0\" to match the release build")
 	}

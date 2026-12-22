@@ -1,5 +1,17 @@
 name: CI
 
+# CI coverage map
+# Check: changed areas                 - classify changed paths for the path-filtered macOS Keychain job
+# Check: Go lint                       - golangci-lint
+# Check: workflow & shell lint         - actionlint (with shellcheck/pyflakes) and shellcheck -S warning
+# Check: vulnerability scan            - govulncheck
+# Build: Linux/amd64 (vet, tests, CLI) - gofmt, go.mod tidy, build, vet, race tests, CLI smoke
+# Build: cross <os>/<arch>             - vet + build the five non-linux/amd64 release targets
+# Test: UI race (shard N)              - sharded internal/ui race tests
+# Test: Windows database               - native Windows internal/db tests
+# Test: macOS Keychain                 - advisory native macOS Keychain tests (outside required gate)
+# Gate: required checks                - aggregate gate over all required jobs
+
 # Skip runs when only these files change. They are read by people, not built
 # or tested: CHANGELOG.md, man/tidemail.1, internal/ui/guides/ and docs/plugins/
 # are built into the app or read by tests, so they are not listed. A change
@@ -41,7 +53,7 @@ concurrency:
 
 jobs:
   changes:
-    name: Detect changed areas
+    name: "Check: changed areas"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -64,7 +76,7 @@ jobs:
         run: sh .github/scripts/change-classes.sh keychain workflows
 
   build_vet:
-    name: "Linux/amd64: build, vet & tests"
+    name: "Build: Linux/amd64 (vet, tests, CLI)"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -117,8 +129,8 @@ jobs:
   # Cross-compile every release target that the native Linux/amd64 job in
   # build_vet does not cover. Each leg vets (including tests) and builds the
   # whole module with the release's CGO_ENABLED=0 configuration.
-  cross_build_targets:
-    name: "Cross-build: ${{ matrix.goos }}/${{ matrix.goarch }}"
+  build_cross_targets:
+    name: "Build: cross ${{ matrix.goos }}/${{ matrix.goarch }}"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -154,7 +166,7 @@ jobs:
           go build ./...
 
   ui_test:
-    name: UI race tests (${{ matrix.shard }})
+    name: "Test: UI race (shard ${{ matrix.shard }})"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -177,26 +189,35 @@ jobs:
           run=$(go run ./scripts/shard-ui-tests --total 4 --index "$SHARD")
           go test ./internal/ui -race -timeout 20m -count=1 -run "$run"
 
-  # Keep the pre-sharding check name as one aggregate gate. It only passes when
-  # the build/vet/non-UI job, every UI race shard, and the cross-build matrix
-  # succeeded.
+  # Keep one aggregate required check. It only passes when every required job
+  # succeeded; macos-keyring-test is advisory and intentionally outside it.
   build-test:
-    name: Build, Vet & Test
-    needs: [build_vet, ui_test, cross_build_targets]
+    name: "Gate: required checks"
+    needs: [changes, build_vet, ui_test, build_cross_targets, windows-db-test, lint, workflow_lint, vulncheck]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Check required jobs passed
         env:
+          CHANGES: ${{ needs.changes.result }}
           BUILD_VET: ${{ needs.build_vet.result }}
           UI_TEST: ${{ needs.ui_test.result }}
-          CROSS_BUILD: ${{ needs.cross_build_targets.result }}
+          BUILD_CROSS: ${{ needs.build_cross_targets.result }}
+          WINDOWS_DB: ${{ needs['windows-db-test'].result }}
+          LINT: ${{ needs.lint.result }}
+          WORKFLOW_LINT: ${{ needs.workflow_lint.result }}
+          VULNCHECK: ${{ needs.vulncheck.result }}
         run: |
-          echo "Build & Vet: $BUILD_VET"
+          echo "Changed areas: $CHANGES"
+          echo "Linux/amd64 build, vet & tests: $BUILD_VET"
           echo "UI race tests: $UI_TEST"
-          echo "Cross-build: $CROSS_BUILD"
-          if [ "$BUILD_VET" != "success" ] || [ "$UI_TEST" != "success" ] || [ "$CROSS_BUILD" != "success" ]; then
+          echo "Cross-build: $BUILD_CROSS"
+          echo "Windows database: $WINDOWS_DB"
+          echo "Go lint: $LINT"
+          echo "Workflow & shell lint: $WORKFLOW_LINT"
+          echo "Vulnerability scan: $VULNCHECK"
+          if [ "$CHANGES" != "success" ] || [ "$BUILD_VET" != "success" ] || [ "$UI_TEST" != "success" ] || [ "$BUILD_CROSS" != "success" ] || [ "$WINDOWS_DB" != "success" ] || [ "$LINT" != "success" ] || [ "$WORKFLOW_LINT" != "success" ] || [ "$VULNCHECK" != "success" ]; then
             echo "A required job did not succeed."
             exit 1
           fi
@@ -204,7 +225,7 @@ jobs:
   # Cross-vetting cannot catch runtime differences such as Windows paths, so
   # run the database tests, which open real files, on Windows too.
   windows-db-test:
-    name: Windows database tests
+    name: "Test: Windows database"
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -229,7 +250,7 @@ jobs:
   # job up it fails without running a test. That must not turn the run red,
   # so this job reports its own result but does not fail the workflow.
   macos-keyring-test:
-    name: macOS Keychain tests
+    name: "Test: macOS Keychain"
     needs: [changes]
     if: needs.changes.outputs.keychain == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: macos-latest
@@ -248,7 +269,7 @@ jobs:
         run: go test ./internal/config/... -v
 
   lint:
-    name: Lint
+    name: "Check: Go lint"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -265,8 +286,28 @@ jobs:
         with:
           version: v2.16.0
 
+  workflow_lint:
+    name: "Check: workflow & shell lint"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Lint workflows with actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 .github/workflows/*.yml
+
+      - name: Lint tracked shell scripts with shellcheck
+        run: |
+          mapfile -t files < <(git ls-files '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no shell scripts found" >&2
+            exit 1
+          fi
+          docker run --rm -v "$PWD:/repo" -w /repo koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -S warning "${files[@]}"
+
   vulncheck:
-    name: Vulnerability scan
+    name: "Check: vulnerability scan"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
