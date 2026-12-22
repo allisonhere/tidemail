@@ -61,6 +61,10 @@ All notable changes to TideMail are documented in this file.
   reports an error unless the window actually becomes active. KWin's activation
   policy still decides whether another virtual desktop switches. Contributed
   by @sgmakgg. ([#303](https://github.com/allisonhere/tidemail/pull/303))
+- A retention age with an enormous number, such as a 19-digit count of weeks,
+  is now refused. Before, the number could wrap around and be read as a few
+  days or months, so the policy would move mail far sooner than intended.
+  Contributed by @baimocn. ([#305](https://github.com/allisonhere/tidemail/pull/305))
 - `d` no longer deletes mail for good without warning when the account has no
   Trash folder. It now asks first, names the account, and suggests adding a
   Trash folder.
