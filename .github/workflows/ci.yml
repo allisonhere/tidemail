@@ -178,10 +178,11 @@ jobs:
           go test ./internal/ui -race -timeout 20m -count=1 -run "$run"
 
   # Keep the pre-sharding check name as one aggregate gate. It only passes when
-  # the build/vet/non-UI job and every UI race shard succeeded.
+  # the build/vet/non-UI job, every UI race shard, and the cross-build matrix
+  # succeeded.
   build-test:
     name: Build, Vet & Test
-    needs: [build_vet, ui_test]
+    needs: [build_vet, ui_test, cross_build_targets]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -190,10 +191,12 @@ jobs:
         env:
           BUILD_VET: ${{ needs.build_vet.result }}
           UI_TEST: ${{ needs.ui_test.result }}
+          CROSS_BUILD: ${{ needs.cross_build_targets.result }}
         run: |
           echo "Build & Vet: $BUILD_VET"
           echo "UI race tests: $UI_TEST"
-          if [ "$BUILD_VET" != "success" ] || [ "$UI_TEST" != "success" ]; then
+          echo "Cross-build: $CROSS_BUILD"
+          if [ "$BUILD_VET" != "success" ] || [ "$UI_TEST" != "success" ] || [ "$CROSS_BUILD" != "success" ]; then
             echo "A required job did not succeed."
             exit 1
           fi

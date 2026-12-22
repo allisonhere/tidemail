@@ -66,6 +66,13 @@ func TestCIWorkflowCrossBuildMatrix(t *testing.T) {
 		t.Fatalf("expected exactly one cross_build_targets job, found %d", count)
 	}
 	block := ciJobBlock(t, workflow, "cross_build_targets")
+	for _, want := range []string{
+		`name: "Cross-build: ${{ matrix.goos }}/${{ matrix.goarch }}"`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("cross_build_targets is missing %q", want)
+		}
+	}
 	matches := ciMatrixEntryPattern.FindAllStringSubmatch(block, -1)
 	want := []string{
 		"linux/arm64",
@@ -202,6 +209,19 @@ func TestCIWorkflowExistingPlatformJobsPreserved(t *testing.T) {
 	} {
 		if !strings.Contains(macos, want) {
 			t.Errorf("macos-keyring-test is missing %q", want)
+		}
+	}
+}
+
+func TestCIWorkflowAggregateGateIncludesCrossBuild(t *testing.T) {
+	block := ciJobBlock(t, readCIWorkflow(t), "build-test")
+	for _, want := range []string{
+		"needs: [build_vet, ui_test, cross_build_targets]",
+		"CROSS_BUILD: ${{ needs.cross_build_targets.result }}",
+		`"$CROSS_BUILD" != "success"`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("build-test aggregate gate is missing %q", want)
 		}
 	}
 }
