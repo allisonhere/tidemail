@@ -27,8 +27,6 @@ check_diff() {
 
 for name in "$@"; do
     case "$name" in
-        keychain) pattern="$CHANGE_KEYCHAIN" ;;
-        workflows) pattern="$CHANGE_WORKFLOWS" ;;
         go) pattern="$CHANGE_GO" ;;
         shell_workflow) pattern="$CHANGE_SHELL_WORKFLOW" ;;
         *)

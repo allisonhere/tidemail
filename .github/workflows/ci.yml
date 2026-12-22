@@ -1,7 +1,7 @@
 name: CI
 
 # CI coverage map
-# Check: changed areas                 - classify changed paths for path-filtered jobs (keychain, workflows, go, shell_workflow)
+# Check: changed areas                 - classify changed paths for conditional jobs (go, shell_workflow)
 # Check: Go lint                       - golangci-lint
 # Check: workflow & shell lint         - actionlint (with shellcheck/pyflakes) and shellcheck -S warning
 # Check: vulnerability scan            - govulncheck
@@ -9,7 +9,7 @@ name: CI
 # Build: cross <os>/<arch>             - vet + build the five non-linux/amd64 release targets
 # Test: UI race (shard N)              - sharded internal/ui race tests
 # Test: Windows database               - native Windows internal/db tests
-# Test: macOS Keychain                 - advisory native macOS Keychain tests (outside required gate)
+# Test: macOS Keychain                 - advisory native macOS tests in macos-keychain.yml (schedule/manual)
 # Gate: required checks                - aggregate gate over all required jobs
 
 # Skip runs when only these files change. They are read by people, not built
@@ -43,8 +43,6 @@ permissions:
   contents: read
 
 env:
-  CHANGE_KEYCHAIN: '^(internal/config/|go\.mod$|go\.sum$)'
-  CHANGE_WORKFLOWS: '^\.github/(workflows/.*\.ya?ml|scripts/.*)$'
   CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|go\.work$|\.golangci\.ya?ml$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/|packaging/|\.github/|.*\.sh$|keybindings\.csv$)'
   CHANGE_SHELL_WORKFLOW: '^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)'
 
@@ -59,8 +57,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      keychain: ${{ steps.filter.outputs.keychain }}
-      workflows: ${{ steps.filter.outputs.workflows }}
       go: ${{ steps.filter.outputs.go }}
       shell_workflow: ${{ steps.filter.outputs.shell_workflow }}
     steps:
@@ -77,7 +73,7 @@ jobs:
           G_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           G_BEFORE: ${{ github.event.before }}
           G_SHA: ${{ github.sha }}
-        run: sh .github/scripts/change-classes.sh keychain workflows go shell_workflow
+        run: sh .github/scripts/change-classes.sh go shell_workflow
 
   build_vet:
     name: "Build: Linux/amd64 (vet, tests, CLI)"
@@ -202,7 +198,7 @@ jobs:
           go test ./internal/ui -race -timeout 20m -count=1 -run "$run"
 
   # Keep one aggregate required check. It only passes when every required job
-  # succeeded; macos-keyring-test is advisory and intentionally outside it.
+  # succeeded.
   build-test:
     name: "Gate: required checks"
     needs: [changes, build_vet, ui_test, build_cross_targets, windows-db-test, lint, workflow_lint, vulncheck]
@@ -282,32 +278,6 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: go test ./internal/db/...
-
-  # Cross-vetting cannot catch runtime differences such as how macOS's
-  # `security` CLI actually behaves, so run the keychain tests against it on
-  # a real macOS runner too.
-  #
-  # GitHub's hosted macOS arm64 runners are often short; when none picks the
-  # job up it fails without running a test. That must not turn the run red,
-  # so this job reports its own result but does not fail the workflow.
-  macos-keyring-test:
-    name: "Test: macOS Keychain"
-    needs: [changes]
-    if: needs.changes.outputs.keychain == 'true' || needs.changes.outputs.workflows == 'true'
-    runs-on: macos-latest
-    continue-on-error: true
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: Test
-        run: go test ./internal/config/... -v
 
   lint:
     name: "Check: Go lint"

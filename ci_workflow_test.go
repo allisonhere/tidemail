@@ -205,15 +205,34 @@ func TestCIWorkflowExistingPlatformJobsPreserved(t *testing.T) {
 			t.Errorf("windows-db-test is missing %q", want)
 		}
 	}
-	macos := ciJobBlock(t, workflow, "macos-keyring-test")
+	if strings.Contains(workflow, "macos-keyring-test") {
+		t.Errorf("macos-keyring-test must not be part of pull-request CI")
+	}
+}
+
+func TestMacOSKeychainWorkflowSeparate(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/macos-keychain.yml")
+	if err != nil {
+		t.Fatalf("read macos-keychain.yml: %v", err)
+	}
+	workflow := string(data)
 	for _, want := range []string{
+		"name: macOS Keychain",
+		"workflow_dispatch:",
+		"schedule:",
 		"runs-on: macos-latest",
-		"continue-on-error: true",
+		ciPinnedCheckout,
+		ciPinnedSetupGo,
 		"go test ./internal/config/... -v",
-		"needs: [changes]",
+		"permissions:\n  contents: read",
 	} {
-		if !strings.Contains(macos, want) {
-			t.Errorf("macos-keyring-test is missing %q", want)
+		if !strings.Contains(workflow, want) {
+			t.Errorf("macos-keychain.yml is missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"pull_request:", "push:"} {
+		if strings.Contains(workflow, unwanted) {
+			t.Errorf("macos-keychain.yml must not be triggered by PR/push (%q) so runner capacity cannot fail PR CI", unwanted)
 		}
 	}
 }
@@ -449,7 +468,7 @@ func TestCIWorkflowChangeClassOutputs(t *testing.T) {
 		`CHANGE_SHELL_WORKFLOW: '^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)'`,
 		"go: ${{ steps.filter.outputs.go }}",
 		"shell_workflow: ${{ steps.filter.outputs.shell_workflow }}",
-		"sh .github/scripts/change-classes.sh keychain workflows go shell_workflow",
+		"sh .github/scripts/change-classes.sh go shell_workflow",
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("ci.yml change-class wiring is missing %q", want)
@@ -496,8 +515,6 @@ func TestChangeClassesClassifyGoAndShellWorkflowChanges(t *testing.T) {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
 		"G_EVENT_NAME=push",
-		`CHANGE_KEYCHAIN=^(internal/config/|go\.mod$|go\.sum$)`,
-		`CHANGE_WORKFLOWS=^\.github/(workflows/.*\.ya?ml|scripts/.*)$`,
 		`CHANGE_GO=^(.*\.go$|go\.mod$|go\.sum$|go\.work$|\.golangci\.ya?ml$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/|packaging/|\.github/|.*\.sh$|keybindings\.csv$)`,
 		`CHANGE_SHELL_WORKFLOW=^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)`,
 	}
@@ -509,47 +526,47 @@ func TestChangeClassesClassifyGoAndShellWorkflowChanges(t *testing.T) {
 		{
 			name:  "shell only",
 			files: []string{"scripts/example.sh"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "true"},
+			want:  map[string]string{"go": "true", "shell_workflow": "true"},
 		},
 		{
 			name:  "workflow only",
 			files: []string{".github/workflows/ci.yml"},
-			want:  map[string]string{"keychain": "false", "workflows": "true", "go": "true", "shell_workflow": "true"},
+			want:  map[string]string{"go": "true", "shell_workflow": "true"},
 		},
 		{
 			name:  "install script is go-tested",
 			files: []string{"install.sh"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "true"},
+			want:  map[string]string{"go": "true", "shell_workflow": "true"},
 		},
 		{
 			name:  "aur template is go-tested",
 			files: []string{"packaging/aur/PKGBUILD.in"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+			want:  map[string]string{"go": "true", "shell_workflow": "false"},
 		},
 		{
 			name:  "cli smoke script is go-tested",
 			files: []string{"scripts/verify-cli-interactive.py"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+			want:  map[string]string{"go": "true", "shell_workflow": "false"},
 		},
 		{
 			name:  "go only",
 			files: []string{"internal/ui/example.go"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+			want:  map[string]string{"go": "true", "shell_workflow": "false"},
 		},
 		{
 			name:  "go test embed input",
 			files: []string{"internal/ui/guides/example.md"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+			want:  map[string]string{"go": "true", "shell_workflow": "false"},
 		},
 		{
 			name:  "docs only",
 			files: []string{"docs/themes.md"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "false", "shell_workflow": "false"},
+			want:  map[string]string{"go": "false", "shell_workflow": "false"},
 		},
 		{
-			name:  "config go also keychain",
+			name:  "config go",
 			files: []string{"internal/config/example.go"},
-			want:  map[string]string{"keychain": "true", "workflows": "false", "go": "true", "shell_workflow": "false"},
+			want:  map[string]string{"go": "true", "shell_workflow": "false"},
 		},
 	}
 	for _, tc := range cases {
@@ -570,7 +587,7 @@ func TestChangeClassesClassifyGoAndShellWorkflowChanges(t *testing.T) {
 			if err := os.WriteFile(output, nil, 0o644); err != nil {
 				t.Fatalf("create github output: %v", err)
 			}
-			cmd := exec.Command("sh", script, "keychain", "workflows", "go", "shell_workflow")
+			cmd := exec.Command("sh", script, "go", "shell_workflow")
 			cmd.Dir = dir
 			cmd.Env = append(append([]string{}, env...),
 				"G_BEFORE="+base,
@@ -640,7 +657,6 @@ func TestCIWorkflowJobTaxonomyAndCoverageMap(t *testing.T) {
 		"ui_test":             `name: "Test: UI race (shard ${{ matrix.shard }})"`,
 		"build-test":          `name: "Gate: required checks"`,
 		"windows-db-test":     `name: "Test: Windows database"`,
-		"macos-keyring-test":  `name: "Test: macOS Keychain"`,
 		"lint":                `name: "Check: Go lint"`,
 		"workflow_lint":       `name: "Check: workflow & shell lint"`,
 		"vulncheck":           `name: "Check: vulnerability scan"`,
