@@ -338,7 +338,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Lint workflows with actionlint
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 .github/workflows/*.yml
+        run: docker run --rm --network none -v "$PWD:/repo:ro" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 .github/workflows/*.yml
 
       - name: Lint tracked shell scripts with shellcheck
         run: |
@@ -347,7 +347,7 @@ jobs:
             echo "no shell scripts found" >&2
             exit 1
           fi
-          docker run --rm -v "$PWD:/repo" -w /repo koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -S warning "${files[@]}"
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -S warning "${files[@]}"
 
   vulncheck:
     name: "Check: vulnerability scan"

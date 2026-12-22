@@ -620,6 +620,8 @@ func TestCIWorkflowWorkflowLintJob(t *testing.T) {
 		ciPinnedCheckout,
 		ciActionlintImage,
 		ciShellcheckImage,
+		"--network none",
+		"$PWD:/repo:ro",
 		".github/workflows/*.yml",
 		`git ls-files '*.sh'`,
 		"-S warning",
