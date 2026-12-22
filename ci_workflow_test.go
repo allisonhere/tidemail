@@ -220,6 +220,13 @@ func TestMacOSKeychainWorkflowSeparate(t *testing.T) {
 		"name: macOS Keychain",
 		"workflow_dispatch:",
 		"schedule:",
+		"pull_request:",
+		"push:",
+		"internal/config/**",
+		"go.mod",
+		"go.sum",
+		".github/workflows/**",
+		".github/scripts/**",
 		"runs-on: macos-latest",
 		ciPinnedCheckout,
 		ciPinnedSetupGo,
@@ -228,11 +235,6 @@ func TestMacOSKeychainWorkflowSeparate(t *testing.T) {
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("macos-keychain.yml is missing %q", want)
-		}
-	}
-	for _, unwanted := range []string{"pull_request:", "push:"} {
-		if strings.Contains(workflow, unwanted) {
-			t.Errorf("macos-keychain.yml must not be triggered by PR/push (%q) so runner capacity cannot fail PR CI", unwanted)
 		}
 	}
 }

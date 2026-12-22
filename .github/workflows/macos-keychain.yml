@@ -7,6 +7,21 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 6 * * 1'
+  pull_request:
+    paths:
+      - 'internal/config/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+  push:
+    branches: [main]
+    paths:
+      - 'internal/config/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/**'
+      - '.github/scripts/**'
 
 permissions:
   contents: read
