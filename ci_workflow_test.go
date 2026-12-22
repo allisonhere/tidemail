@@ -62,13 +62,12 @@ func ciJobBlock(t *testing.T, workflow, jobID string) string {
 
 func TestCIWorkflowCrossBuildMatrix(t *testing.T) {
 	workflow := readCIWorkflow(t)
-	if count := strings.Count(workflow, "\n  cross_build:"); count != 1 {
-		t.Fatalf("expected exactly one cross_build job, found %d", count)
+	if count := strings.Count(workflow, "\n  cross_build_targets:"); count != 1 {
+		t.Fatalf("expected exactly one cross_build_targets job, found %d", count)
 	}
-	block := ciJobBlock(t, workflow, "cross_build")
+	block := ciJobBlock(t, workflow, "cross_build_targets")
 	matches := ciMatrixEntryPattern.FindAllStringSubmatch(block, -1)
 	want := []string{
-		"linux/amd64",
 		"linux/arm64",
 		"darwin/amd64",
 		"darwin/arm64",
@@ -90,10 +89,13 @@ func TestCIWorkflowCrossBuildMatrix(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("cross-build matrix contains duplicate or unexpected targets: %v", got)
 	}
+	if got["linux/amd64"] {
+		t.Errorf("linux/amd64 is covered by build_vet and must not be duplicated in the cross-build matrix")
+	}
 }
 
 func TestCIWorkflowCrossBuildSteps(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build")
+	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
 	vetIndex := strings.Index(block, "go vet ./...")
 	buildIndex := strings.Index(block, "go build ./...")
 	if vetIndex == -1 || buildIndex == -1 {
@@ -113,7 +115,7 @@ func TestCIWorkflowCrossBuildSteps(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildFailFast(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build")
+	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
 	if !strings.Contains(block, "fail-fast: false") {
 		t.Fatalf("cross_build must set fail-fast: false, got:\n%s", block)
 	}
@@ -123,7 +125,7 @@ func TestCIWorkflowCrossBuildFailFast(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildPinsAndTimeout(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build")
+	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
 	for _, want := range []string{
 		"runs-on: ubuntu-latest",
 		"timeout-minutes: 15",
@@ -146,7 +148,7 @@ func TestCIWorkflowCrossBuildPinsAndTimeout(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildTrigger(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build")
+	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
 	if match := ciJobGatingPattern.FindString(block); match != "" {
 		t.Fatalf("cross_build must not be gated by job-level %q", strings.TrimSpace(match))
 	}
@@ -168,6 +170,7 @@ func TestCIWorkflowBuildVetHasNoWindowsCrossSteps(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
+		"name: Linux/amd64: build, vet & tests",
 		"go build ./...",
 		"go vet ./...",
 		`go test "${package_list[@]}" -race -timeout 20m`,
@@ -204,7 +207,7 @@ func TestCIWorkflowExistingPlatformJobsPreserved(t *testing.T) {
 }
 
 func TestCIWorkflowCrossBuildCgoDisabled(t *testing.T) {
-	block := ciJobBlock(t, readCIWorkflow(t), "cross_build")
+	block := ciJobBlock(t, readCIWorkflow(t), "cross_build_targets")
 	if !strings.Contains(block, `CGO_ENABLED: "0"`) {
 		t.Fatalf("cross_build must set CGO_ENABLED: \"0\" to match the release build")
 	}
