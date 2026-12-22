@@ -35,6 +35,7 @@ quote_path() {
 # is piped into sh. Returns non-zero if the file is still there afterward.
 sudo_rm() {
   command -v sudo >/dev/null 2>&1 || return 1
+  # TIDEMAIL_INSTALL_TTY is a test seam; production uses the terminal device.
   sudo_tty="${TIDEMAIL_INSTALL_TTY:-/dev/tty}"
   { : <"$sudo_tty"; } 2>/dev/null || return 1
   info "Removing $1 (needs sudo)"

@@ -249,7 +249,7 @@ func TestCIWorkflowAggregateGateSkippedSemantics(t *testing.T) {
 		"GO_CHANGED: ${{ needs.changes.outputs.go }}",
 		"SHELL_WORKFLOW_CHANGED: ${{ needs.changes.outputs.shell_workflow }}",
 		"check_required() {",
-		`if [ "$result" = "skipped" ] && [ "$changed" != "true" ]; then`,
+		`if [ "$result" = "skipped" ] && [ "$changed" = "false" ]; then`,
 		`echo "$name did not succeed: result=$result changed=$changed"`,
 		`if [ "$CHANGES" != "success" ]; then`,
 		`check_required "Build: Linux/amd64" "$BUILD_VET" "$GO_CHANGED"`,
@@ -291,16 +291,16 @@ func TestCIWorkflowAggregateGateBehavior(t *testing.T) {
 			changes: map[string]string{},
 		},
 		{
-			name: "shell only skips Go and runs workflow lint",
+			name: "shell or workflow change runs Go jobs and workflow lint",
 			changes: map[string]string{
+				"GO_CHANGED":             "true",
 				"SHELL_WORKFLOW_CHANGED": "true",
-				"WORKFLOW_LINT":          "success",
-			},
-		},
-		{
-			name: "workflow only skips Go and runs workflow lint",
-			changes: map[string]string{
-				"SHELL_WORKFLOW_CHANGED": "true",
+				"BUILD_VET":              "success",
+				"UI_TEST":                "success",
+				"BUILD_CROSS":            "success",
+				"WINDOWS_DB":             "success",
+				"LINT":                   "success",
+				"VULNCHECK":              "success",
 				"WORKFLOW_LINT":          "success",
 			},
 		},
@@ -354,6 +354,33 @@ func TestCIWorkflowAggregateGateBehavior(t *testing.T) {
 			name: "failed changed-areas detector fails",
 			changes: map[string]string{
 				"CHANGES": "failure",
+			},
+			wantErr: true,
+		},
+		{
+			name: "cancelled Go job fails",
+			changes: map[string]string{
+				"GO_CHANGED":  "true",
+				"BUILD_VET":   "cancelled",
+				"UI_TEST":     "success",
+				"BUILD_CROSS": "success",
+				"WINDOWS_DB":  "success",
+				"LINT":        "success",
+				"VULNCHECK":   "success",
+			},
+			wantErr: true,
+		},
+		{
+			name: "empty GO_CHANGED does not accept skipped Go jobs",
+			changes: map[string]string{
+				"GO_CHANGED": "",
+			},
+			wantErr: true,
+		},
+		{
+			name: "empty SHELL_WORKFLOW_CHANGED does not accept skipped workflow lint",
+			changes: map[string]string{
+				"SHELL_WORKFLOW_CHANGED": "",
 			},
 			wantErr: true,
 		},
@@ -641,7 +668,7 @@ func TestCIWorkflowWorkflowLintJob(t *testing.T) {
 		"-name '*.yml'",
 		"-name '*.yaml'",
 		`git ls-files '*.sh'`,
-		"-S warning",
+		"-S warning --",
 		"needs: [changes]",
 		"if: needs.changes.outputs.shell_workflow == 'true'",
 	} {
@@ -658,17 +685,23 @@ func TestCIWorkflowWorkflowLintJob(t *testing.T) {
 	}
 }
 
-func TestCIWorkflowReleaseGlobUsesDotPrefix(t *testing.T) {
+func TestCIWorkflowReleaseGlobsPreserveChecksumFormat(t *testing.T) {
 	data, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {
 		t.Fatalf("read release.yml: %v", err)
 	}
 	release := string(data)
-	if !strings.Contains(release, "sha256sum ./*.tar.gz ./*.zip > SHA256SUMS") {
-		t.Errorf("release.yml must use dash-safe ./ globs for sha256sum")
+	if !strings.Contains(release, "sha256sum -- *.tar.gz *.zip > SHA256SUMS") {
+		t.Errorf("release.yml must use dash-safe -- globs while keeping bare filenames in SHA256SUMS")
 	}
-	if strings.Contains(release, "sha256sum *.tar.gz *.zip") {
-		t.Errorf("release.yml still contains dash-unsafe sha256sum globs")
+	for _, unwanted := range []string{
+		"sha256sum ./*.tar.gz ./*.zip",
+		"sha256sum ./*.tar.gz *.zip",
+		"sha256sum -- ./*.tar.gz",
+	} {
+		if strings.Contains(release, unwanted) {
+			t.Errorf("release.yml must not prefix archive names in SHA256SUMS (%q)", unwanted)
+		}
 	}
 }
 

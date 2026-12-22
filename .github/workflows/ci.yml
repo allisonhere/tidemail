@@ -1,7 +1,7 @@
 name: CI
 
 # CI coverage map
-# Check: changed areas                 - classify changed paths for the path-filtered macOS Keychain job
+# Check: changed areas                 - classify changed paths for path-filtered jobs (keychain, workflows, go, shell_workflow)
 # Check: Go lint                       - golangci-lint
 # Check: workflow & shell lint         - actionlint (with shellcheck/pyflakes) and shellcheck -S warning
 # Check: vulnerability scan            - govulncheck
@@ -239,7 +239,7 @@ jobs:
             if [ "$result" = "success" ]; then
               return 0
             fi
-            if [ "$result" = "skipped" ] && [ "$changed" != "true" ]; then
+            if [ "$result" = "skipped" ] && [ "$changed" = "false" ]; then
               return 0
             fi
             echo "$name did not succeed: result=$result changed=$changed"
@@ -355,7 +355,7 @@ jobs:
             echo "no shell scripts found" >&2
             exit 1
           fi
-          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -S warning "${files[@]}"
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -S warning -- "${files[@]}"
 
   vulncheck:
     name: "Check: vulnerability scan"
