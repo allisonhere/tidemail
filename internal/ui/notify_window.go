@@ -59,7 +59,13 @@ type kwinTransport interface {
 	Export(v any, path dbus.ObjectPath, iface string) (dest string, cleanup func(), err error)
 	RunScript(ctx context.Context, script, plugin string) error
 	StartScript(ctx context.Context, script, plugin string) (stop func(), err error)
+	Owner(ctx context.Context, name string) (dbus.Sender, error)
 }
+
+const (
+	kdeKWinBusName        = "org.kde.KWin"
+	kdeOwnerLookupTimeout = time.Second
+)
 
 type dbusKWinTransport struct{}
 
@@ -263,6 +269,8 @@ func chooseKDEWindow(candidates []kdeWindowCandidate, ancestors []int) (string, 
 }
 
 type kdeProbeListener struct {
+	ctx        context.Context
+	transport  kwinTransport
 	mu         sync.Mutex
 	candidates []kdeWindowCandidate
 	err        error
@@ -270,11 +278,14 @@ type kdeProbeListener struct {
 	once       sync.Once
 }
 
-func newKDEProbeListener() *kdeProbeListener {
-	return &kdeProbeListener{done: make(chan struct{})}
+func newKDEProbeListener(ctx context.Context, transport kwinTransport) *kdeProbeListener {
+	return &kdeProbeListener{ctx: ctx, transport: transport, done: make(chan struct{})}
 }
 
-func (l *kdeProbeListener) Candidates(data string) *dbus.Error {
+func (l *kdeProbeListener) Candidates(sender dbus.Sender, data string) *dbus.Error {
+	if err := authorizeKDESender(l.ctx, l.transport, sender); err != nil {
+		return err
+	}
 	var candidates []kdeWindowCandidate
 	err := json.Unmarshal([]byte(data), &candidates)
 	l.mu.Lock()
@@ -291,6 +302,16 @@ func (l *kdeProbeListener) Candidates(data string) *dbus.Error {
 	return nil
 }
 
+func authorizeKDESender(ctx context.Context, transport kwinTransport, sender dbus.Sender) *dbus.Error {
+	lookupCtx, cancel := context.WithTimeout(ctx, kdeOwnerLookupTimeout)
+	defer cancel()
+	owner, err := transport.Owner(lookupCtx, kdeKWinBusName)
+	if err != nil || owner == "" || sender != owner {
+		return dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"sender is not the owner of " + kdeKWinBusName})
+	}
+	return nil
+}
+
 func (l *kdeProbeListener) snapshot() ([]kdeWindowCandidate, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -298,15 +319,20 @@ func (l *kdeProbeListener) snapshot() ([]kdeWindowCandidate, error) {
 }
 
 type kdeFocusListener struct {
-	result chan string
-	once   sync.Once
+	ctx       context.Context
+	transport kwinTransport
+	result    chan string
+	once      sync.Once
 }
 
-func newKDEFocusListener() *kdeFocusListener {
-	return &kdeFocusListener{result: make(chan string, 1)}
+func newKDEFocusListener(ctx context.Context, transport kwinTransport) *kdeFocusListener {
+	return &kdeFocusListener{ctx: ctx, transport: transport, result: make(chan string, 1)}
 }
 
-func (l *kdeFocusListener) Result(state string) *dbus.Error {
+func (l *kdeFocusListener) Result(sender dbus.Sender, state string) *dbus.Error {
+	if err := authorizeKDESender(l.ctx, l.transport, sender); err != nil {
+		return err
+	}
 	l.once.Do(func() { l.result <- state })
 	return nil
 }
@@ -324,7 +350,7 @@ func captureKDEWindow(ctx context.Context, ancestors []int, t kwinTransport) (st
 	if len(ancestors) == 0 {
 		return "", errors.New("kwin: no terminal process ancestry")
 	}
-	listener := newKDEProbeListener()
+	listener := newKDEProbeListener(ctx, t)
 	dest, path, cleanup, err := exportKDEListener(t, listener)
 	if err != nil {
 		return "", fmt.Errorf("kwin probe export: %w", err)
@@ -361,7 +387,7 @@ func focusKDEWindowWith(ctx context.Context, windowID string, t kwinTransport, p
 	if strings.TrimSpace(windowID) == "" {
 		return errors.New("kwin: TideMail window was not identified at startup")
 	}
-	listener := newKDEFocusListener()
+	listener := newKDEFocusListener(ctx, t)
 	dest, path, cleanup, err := exportKDEListener(t, listener)
 	if err != nil {
 		return fmt.Errorf("kwin focus export: %w", err)
@@ -525,6 +551,25 @@ func (t dbusKWinTransport) RunScript(ctx context.Context, script, plugin string)
 
 func (dbusKWinTransport) StartScript(ctx context.Context, script, plugin string) (func(), error) {
 	return startKWinScriptWith(ctx, script, plugin, dbusKWinClient{})
+}
+
+func (dbusKWinTransport) Owner(ctx context.Context, name string) (dbus.Sender, error) {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		return "", fmt.Errorf("connect session bus: %w", err)
+	}
+	call := bus.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, name)
+	if call.Err != nil {
+		return "", fmt.Errorf("get owner of %s: %w", name, call.Err)
+	}
+	var owner string
+	if err := call.Store(&owner); err != nil {
+		return "", fmt.Errorf("get owner of %s: %w", name, err)
+	}
+	if owner == "" {
+		return "", fmt.Errorf("get owner of %s: no owner", name)
+	}
+	return dbus.Sender(owner), nil
 }
 
 func startKWinScriptWith(ctx context.Context, script, pluginName string, client kwinScriptClient) (func(), error) {

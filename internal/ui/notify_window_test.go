@@ -250,6 +250,10 @@ func (f *fakeKWinTransport) RunScript(ctx context.Context, script, plugin string
 	return nil
 }
 
+func (f *fakeKWinTransport) Owner(context.Context, string) (dbus.Sender, error) {
+	return ":1.42", nil
+}
+
 func TestCaptureKDEWindow(t *testing.T) {
 	t.Run("pins selected window", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
@@ -261,7 +265,7 @@ func TestCaptureKDEWindow(t *testing.T) {
 				t.Fatalf("script missing pids:\n%s", script)
 			}
 			probe := listener.(*kdeProbeListener)
-			if derr := probe.Candidates(`[{"uuid":"{w1}","pid":12205}]`); derr != nil {
+			if derr := probe.Candidates(":1.42", `[{"uuid":"{w1}","pid":12205}]`); derr != nil {
 				return derr
 			}
 			return nil
@@ -300,7 +304,7 @@ func TestCaptureKDEWindow(t *testing.T) {
 	t.Run("invalid candidates JSON", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
 		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
-			_ = listener.(*kdeProbeListener).Candidates("not-json")
+			_ = listener.(*kdeProbeListener).Candidates(":1.42", "not-json")
 			return nil
 		}
 		if _, err := captureKDEWindow(context.Background(), []int{1}, fake); err == nil {
@@ -312,7 +316,7 @@ func TestCaptureKDEWindow(t *testing.T) {
 		fake := &fakeKWinTransport{}
 		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
 			probe := listener.(*kdeProbeListener)
-			if derr := probe.Candidates(`[{"uuid":"{a}","pid":20},{"uuid":"{b}","pid":20}]`); derr != nil {
+			if derr := probe.Candidates(":1.42", `[{"uuid":"{a}","pid":20},{"uuid":"{b}","pid":20}]`); derr != nil {
 				return derr
 			}
 			return nil
@@ -377,7 +381,7 @@ func TestFocusKDEWindow(t *testing.T) {
 					return tc.runErr
 				}
 				if tc.result != "" {
-					_ = listener.(*kdeFocusListener).Result(tc.result)
+					_ = listener.(*kdeFocusListener).Result(":1.42", tc.result)
 				}
 				return nil
 			}
@@ -413,7 +417,7 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		fake := &fakeKWinTransport{}
 		fake.onRun = func(_ context.Context, _, _ string, listener any) error {
-			_ = listener.(*kdeFocusListener).Result("focused")
+			_ = listener.(*kdeFocusListener).Result(":1.42", "focused")
 			return nil
 		}
 		withFakeKWinBackend(t, fake)
@@ -433,12 +437,12 @@ func TestRaiseNotificationWindowKDE(t *testing.T) {
 		fake.onRun = func(_ context.Context, script, _ string, listener any) error {
 			switch l := listener.(type) {
 			case *kdeProbeListener:
-				_ = l.Candidates(candidates)
+				_ = l.Candidates(":1.42", candidates)
 			case *kdeFocusListener:
 				for id, state := range focus {
 					if strings.Contains(script, fmt.Sprintf("const targetID = %q;", id)) {
 						focused = append(focused, id)
-						_ = l.Result(state)
+						_ = l.Result(":1.42", state)
 					}
 				}
 			}
@@ -532,7 +536,7 @@ func TestNotificationWindowKDE(t *testing.T) {
 			t.Fatalf("notificationWindow deadline remaining = %v, want near 2s", remaining)
 		}
 		data := `[{"uuid":"{pinned}","pid":` + strconv.Itoa(os.Getpid()) + `}]`
-		if derr := listener.(*kdeProbeListener).Candidates(data); derr != nil {
+		if derr := listener.(*kdeProbeListener).Candidates(":1.42", data); derr != nil {
 			return derr
 		}
 		return nil
@@ -567,7 +571,7 @@ func TestNotificationWindowKDEStartupError(t *testing.T) {
 	fake := &fakeKWinTransport{}
 	fake.onRun = func(_ context.Context, _, _ string, listener any) error {
 		data := `[{"uuid":"{first}","pid":` + pid + `},{"uuid":"{second}","pid":` + pid + `}]`
-		if derr := listener.(*kdeProbeListener).Candidates(data); derr != nil {
+		if derr := listener.(*kdeProbeListener).Candidates(":1.42", data); derr != nil {
 			return derr
 		}
 		return nil
