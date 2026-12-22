@@ -35,9 +35,10 @@ quote_path() {
 # is piped into sh. Returns non-zero if the file is still there afterward.
 sudo_rm() {
   command -v sudo >/dev/null 2>&1 || return 1
-  { : </dev/tty; } 2>/dev/null || return 1
+  sudo_tty="${TIDEMAIL_INSTALL_TTY:-/dev/tty}"
+  { : <"$sudo_tty"; } 2>/dev/null || return 1
   info "Removing $1 (needs sudo)"
-  { sudo rm -f -- "$1"; } </dev/tty >/dev/tty 2>&1 || true
+  { sudo rm -f -- "$1"; } <"$sudo_tty" >"$sudo_tty" 2>&1 || true
   [ ! -e "$1" ]
 }
 

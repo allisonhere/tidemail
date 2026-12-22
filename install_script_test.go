@@ -72,6 +72,54 @@ func TestInstallScriptRemovesWritableStaleBinaryEarlierOnPath(t *testing.T) {
 	}
 }
 
+func TestInstallScriptRemovesUnwritableStaleBinaryViaSudo(t *testing.T) {
+	tmp := t.TempDir()
+	archive := writeInstallTestArchive(t, tmp, "tidemail test-version", 0)
+	fakeBin := filepath.Join(tmp, "fakebin")
+	staleBin := filepath.Join(tmp, "oldbin")
+	writeInstallTestTools(t, fakeBin, archive, "")
+	if err := os.MkdirAll(staleBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(staleBin, "tidemail")
+	if err := os.WriteFile(stale, []byte("#!/bin/sh\necho stale\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(staleBin, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(staleBin, 0o755) })
+	writeExecutable(t, filepath.Join(fakeBin, "sudo"), "#!/bin/sh\n"+`dir=$(dirname "$4")
+chmod u+w "$dir"
+rm -f -- "$4"
+chmod u-w "$dir" 2>/dev/null || true
+exit 0
+`)
+	tty := filepath.Join(tmp, "tty")
+	if err := os.WriteFile(tty, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command("sh", "install.sh")
+	cmd.Env = append(installBaseEnv(),
+		"HOME="+tmp,
+		"PATH="+installTestPath(t, fakeBin, staleBin, filepath.Join(tmp, ".local", "bin")),
+		"TIDEMAIL_INSTALL_TTY="+tty,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("install.sh failed: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("expected stale binary removed via sudo, stat err=%v\n%s", err, out)
+	}
+	for _, want := range []string{"Removing " + stale + " (needs sudo)", "Removed stale " + stale} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("expected output %q, got:\n%s", want, out)
+		}
+	}
+}
+
 func TestInstallScriptLeavesExistingBinaryWhenDownloadedBinaryFailsVersionCheck(t *testing.T) {
 	tmp := t.TempDir()
 	installDir := filepath.Join(tmp, "bin")
