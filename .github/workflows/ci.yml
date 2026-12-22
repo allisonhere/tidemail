@@ -45,6 +45,8 @@ permissions:
 env:
   CHANGE_KEYCHAIN: '^(internal/config/|go\.mod$|go\.sum$)'
   CHANGE_WORKFLOWS: '^\.github/(workflows/.*\.ya?ml|scripts/.*)$'
+  CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/shard-ui-tests/|scripts/ui-test-timings\.json$|keybindings\.csv$)'
+  CHANGE_SHELL_WORKFLOW: '^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)'
 
 # Cancel superseded pull request runs, but give every main push its own run.
 concurrency:
@@ -59,6 +61,8 @@ jobs:
     outputs:
       keychain: ${{ steps.filter.outputs.keychain }}
       workflows: ${{ steps.filter.outputs.workflows }}
+      go: ${{ steps.filter.outputs.go }}
+      shell_workflow: ${{ steps.filter.outputs.shell_workflow }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,10 +77,12 @@ jobs:
           G_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           G_BEFORE: ${{ github.event.before }}
           G_SHA: ${{ github.sha }}
-        run: sh .github/scripts/change-classes.sh keychain workflows
+        run: sh .github/scripts/change-classes.sh keychain workflows go shell_workflow
 
   build_vet:
     name: "Build: Linux/amd64 (vet, tests, CLI)"
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -131,6 +137,8 @@ jobs:
   # whole module with the release's CGO_ENABLED=0 configuration.
   build_cross_targets:
     name: "Build: cross ${{ matrix.goos }}/${{ matrix.goarch }}"
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -167,6 +175,8 @@ jobs:
 
   ui_test:
     name: "Test: UI race (shard ${{ matrix.shard }})"
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -201,6 +211,8 @@ jobs:
       - name: Check required jobs passed
         env:
           CHANGES: ${{ needs.changes.result }}
+          GO_CHANGED: ${{ needs.changes.outputs.go }}
+          SHELL_WORKFLOW_CHANGED: ${{ needs.changes.outputs.shell_workflow }}
           BUILD_VET: ${{ needs.build_vet.result }}
           UI_TEST: ${{ needs.ui_test.result }}
           BUILD_CROSS: ${{ needs.build_cross_targets.result }}
@@ -209,7 +221,7 @@ jobs:
           WORKFLOW_LINT: ${{ needs.workflow_lint.result }}
           VULNCHECK: ${{ needs.vulncheck.result }}
         run: |
-          echo "Changed areas: $CHANGES"
+          echo "Changed areas: $CHANGES (go=$GO_CHANGED shell_workflow=$SHELL_WORKFLOW_CHANGED)"
           echo "Linux/amd64 build, vet & tests: $BUILD_VET"
           echo "UI race tests: $UI_TEST"
           echo "Cross-build: $BUILD_CROSS"
@@ -217,7 +229,32 @@ jobs:
           echo "Go lint: $LINT"
           echo "Workflow & shell lint: $WORKFLOW_LINT"
           echo "Vulnerability scan: $VULNCHECK"
-          if [ "$CHANGES" != "success" ] || [ "$BUILD_VET" != "success" ] || [ "$UI_TEST" != "success" ] || [ "$BUILD_CROSS" != "success" ] || [ "$WINDOWS_DB" != "success" ] || [ "$LINT" != "success" ] || [ "$WORKFLOW_LINT" != "success" ] || [ "$VULNCHECK" != "success" ]; then
+          failed=0
+          check_required() {
+            name="$1"
+            result="$2"
+            changed="$3"
+            if [ "$result" = "success" ]; then
+              return 0
+            fi
+            if [ "$result" = "skipped" ] && [ "$changed" != "true" ]; then
+              return 0
+            fi
+            echo "$name did not succeed: result=$result changed=$changed"
+            failed=1
+          }
+          if [ "$CHANGES" != "success" ]; then
+            echo "Changed areas did not succeed: $CHANGES"
+            failed=1
+          fi
+          check_required "Build: Linux/amd64" "$BUILD_VET" "$GO_CHANGED"
+          check_required "Test: UI race" "$UI_TEST" "$GO_CHANGED"
+          check_required "Build: cross" "$BUILD_CROSS" "$GO_CHANGED"
+          check_required "Test: Windows database" "$WINDOWS_DB" "$GO_CHANGED"
+          check_required "Check: Go lint" "$LINT" "$GO_CHANGED"
+          check_required "Check: vulnerability scan" "$VULNCHECK" "$GO_CHANGED"
+          check_required "Check: workflow & shell lint" "$WORKFLOW_LINT" "$SHELL_WORKFLOW_CHANGED"
+          if [ "$failed" -ne 0 ]; then
             echo "A required job did not succeed."
             exit 1
           fi
@@ -226,6 +263,8 @@ jobs:
   # run the database tests, which open real files, on Windows too.
   windows-db-test:
     name: "Test: Windows database"
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -270,6 +309,8 @@ jobs:
 
   lint:
     name: "Check: Go lint"
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -288,6 +329,8 @@ jobs:
 
   workflow_lint:
     name: "Check: workflow & shell lint"
+    needs: [changes]
+    if: needs.changes.outputs.shell_workflow == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -308,6 +351,8 @@ jobs:
 
   vulncheck:
     name: "Check: vulnerability scan"
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

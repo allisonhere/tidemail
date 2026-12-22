@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,7 +20,6 @@ const (
 
 var ciMatrixEntryPattern = regexp.MustCompile(`(?m)^\s+-\s+goos:\s*(\S+)\s*\n\s+goarch:\s*(\S+)\s*$`)
 var ciUsesPattern = regexp.MustCompile(`(?m)^\s+uses:\s*(\S+)`)
-var ciJobGatingPattern = regexp.MustCompile(`(?m)^    (?:if|needs):`)
 
 func readCIWorkflow(t *testing.T) string {
 	t.Helper()
@@ -158,11 +159,13 @@ func TestCIWorkflowCrossBuildPinsAndTimeout(t *testing.T) {
 
 func TestCIWorkflowCrossBuildTrigger(t *testing.T) {
 	block := ciJobBlock(t, readCIWorkflow(t), "build_cross_targets")
-	if match := ciJobGatingPattern.FindString(block); match != "" {
-		t.Fatalf("cross_build must not be gated by job-level %q", strings.TrimSpace(match))
-	}
-	if strings.Contains(block, "needs.changes") {
-		t.Fatalf("cross_build must not depend on changed-area outputs")
+	for _, want := range []string{
+		"needs: [changes]",
+		"if: needs.changes.outputs.go == 'true'",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("build_cross_targets is missing trigger %q", want)
+		}
 	}
 }
 
@@ -229,13 +232,6 @@ func TestCIWorkflowAggregateGateIncludesCrossBuild(t *testing.T) {
 		"WORKFLOW_LINT: ${{ needs.workflow_lint.result }}",
 		"VULNCHECK: ${{ needs.vulncheck.result }}",
 		`"$CHANGES" != "success"`,
-		`"$BUILD_VET" != "success"`,
-		`"$UI_TEST" != "success"`,
-		`"$BUILD_CROSS" != "success"`,
-		`"$WINDOWS_DB" != "success"`,
-		`"$LINT" != "success"`,
-		`"$WORKFLOW_LINT" != "success"`,
-		`"$VULNCHECK" != "success"`,
 		"if: always()",
 	} {
 		if !strings.Contains(block, want) {
@@ -244,6 +240,342 @@ func TestCIWorkflowAggregateGateIncludesCrossBuild(t *testing.T) {
 	}
 	if strings.Contains(block, "macos-keyring-test") {
 		t.Errorf("macos-keyring-test must stay outside the required aggregate gate")
+	}
+}
+
+func TestCIWorkflowAggregateGateSkippedSemantics(t *testing.T) {
+	block := ciJobBlock(t, readCIWorkflow(t), "build-test")
+	for _, want := range []string{
+		"GO_CHANGED: ${{ needs.changes.outputs.go }}",
+		"SHELL_WORKFLOW_CHANGED: ${{ needs.changes.outputs.shell_workflow }}",
+		"check_required() {",
+		`if [ "$result" = "skipped" ] && [ "$changed" != "true" ]; then`,
+		`echo "$name did not succeed: result=$result changed=$changed"`,
+		`if [ "$CHANGES" != "success" ]; then`,
+		`check_required "Build: Linux/amd64" "$BUILD_VET" "$GO_CHANGED"`,
+		`check_required "Test: UI race" "$UI_TEST" "$GO_CHANGED"`,
+		`check_required "Build: cross" "$BUILD_CROSS" "$GO_CHANGED"`,
+		`check_required "Test: Windows database" "$WINDOWS_DB" "$GO_CHANGED"`,
+		`check_required "Check: Go lint" "$LINT" "$GO_CHANGED"`,
+		`check_required "Check: vulnerability scan" "$VULNCHECK" "$GO_CHANGED"`,
+		`check_required "Check: workflow & shell lint" "$WORKFLOW_LINT" "$SHELL_WORKFLOW_CHANGED"`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("build-test skipped semantics are missing %q", want)
+		}
+	}
+}
+
+func TestCIWorkflowAggregateGateBehavior(t *testing.T) {
+	script := ciJobRunScript(t, ciJobBlock(t, readCIWorkflow(t), "build-test"))
+	base := map[string]string{
+		"PATH":                   os.Getenv("PATH"),
+		"CHANGES":                "success",
+		"GO_CHANGED":             "false",
+		"SHELL_WORKFLOW_CHANGED": "false",
+		"BUILD_VET":              "skipped",
+		"UI_TEST":                "skipped",
+		"BUILD_CROSS":            "skipped",
+		"WINDOWS_DB":             "skipped",
+		"LINT":                   "skipped",
+		"WORKFLOW_LINT":          "skipped",
+		"VULNCHECK":              "skipped",
+	}
+	cases := []struct {
+		name    string
+		changes map[string]string
+		wantErr bool
+	}{
+		{
+			name:    "docs only skips everything",
+			changes: map[string]string{},
+		},
+		{
+			name: "shell only skips Go and runs workflow lint",
+			changes: map[string]string{
+				"SHELL_WORKFLOW_CHANGED": "true",
+				"WORKFLOW_LINT":          "success",
+			},
+		},
+		{
+			name: "workflow only skips Go and runs workflow lint",
+			changes: map[string]string{
+				"SHELL_WORKFLOW_CHANGED": "true",
+				"WORKFLOW_LINT":          "success",
+			},
+		},
+		{
+			name: "go only skips workflow lint",
+			changes: map[string]string{
+				"GO_CHANGED":  "true",
+				"BUILD_VET":   "success",
+				"UI_TEST":     "success",
+				"BUILD_CROSS": "success",
+				"WINDOWS_DB":  "success",
+				"LINT":        "success",
+				"VULNCHECK":   "success",
+			},
+		},
+		{
+			name: "unexpected skipped Go job fails",
+			changes: map[string]string{
+				"GO_CHANGED":  "true",
+				"BUILD_VET":   "skipped",
+				"UI_TEST":     "success",
+				"BUILD_CROSS": "success",
+				"WINDOWS_DB":  "success",
+				"LINT":        "success",
+				"VULNCHECK":   "success",
+			},
+			wantErr: true,
+		},
+		{
+			name: "failed Go job fails",
+			changes: map[string]string{
+				"GO_CHANGED":  "true",
+				"BUILD_VET":   "failure",
+				"UI_TEST":     "success",
+				"BUILD_CROSS": "success",
+				"WINDOWS_DB":  "success",
+				"LINT":        "success",
+				"VULNCHECK":   "success",
+			},
+			wantErr: true,
+		},
+		{
+			name: "unexpected skipped workflow lint fails",
+			changes: map[string]string{
+				"SHELL_WORKFLOW_CHANGED": "true",
+				"WORKFLOW_LINT":          "skipped",
+			},
+			wantErr: true,
+		},
+		{
+			name: "failed changed-areas detector fails",
+			changes: map[string]string{
+				"CHANGES": "failure",
+			},
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "gate.sh")
+			if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
+				t.Fatalf("write gate script: %v", err)
+			}
+			envMap := map[string]string{}
+			for k, v := range base {
+				envMap[k] = v
+			}
+			for k, v := range tc.changes {
+				envMap[k] = v
+			}
+			env := make([]string, 0, len(envMap))
+			for k, v := range envMap {
+				env = append(env, k+"="+v)
+			}
+			cmd := exec.Command("sh", path)
+			cmd.Env = env
+			out, err := cmd.CombinedOutput()
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected gate failure, got success:\n%s", out)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("expected gate success, got %v:\n%s", err, out)
+			}
+		})
+	}
+}
+
+func ciJobRunScript(t *testing.T, block string) string {
+	t.Helper()
+	lines := strings.Split(block, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "run: |" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		var script []string
+		for _, next := range lines[i+1:] {
+			if strings.TrimSpace(next) == "" {
+				script = append(script, "")
+				continue
+			}
+			nextIndent := len(next) - len(strings.TrimLeft(next, " "))
+			if nextIndent <= indent {
+				break
+			}
+			script = append(script, next[indent+2:])
+		}
+		return strings.Join(script, "\n")
+	}
+	t.Fatalf("workflow job has no run: | script")
+	return ""
+}
+
+func TestCIWorkflowChangeClassOutputs(t *testing.T) {
+	workflow := readCIWorkflow(t)
+	for _, want := range []string{
+		`CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/shard-ui-tests/|scripts/ui-test-timings\.json$|keybindings\.csv$)'`,
+		`CHANGE_SHELL_WORKFLOW: '^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)'`,
+		"go: ${{ steps.filter.outputs.go }}",
+		"shell_workflow: ${{ steps.filter.outputs.shell_workflow }}",
+		"sh .github/scripts/change-classes.sh keychain workflows go shell_workflow",
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("ci.yml change-class wiring is missing %q", want)
+		}
+	}
+}
+
+func TestCIWorkflowConditionalJobGating(t *testing.T) {
+	workflow := readCIWorkflow(t)
+	for _, jobID := range []string{
+		"build_vet",
+		"build_cross_targets",
+		"ui_test",
+		"windows-db-test",
+		"lint",
+		"vulncheck",
+	} {
+		block := ciJobBlock(t, workflow, jobID)
+		for _, want := range []string{
+			"needs: [changes]",
+			"if: needs.changes.outputs.go == 'true'",
+		} {
+			if !strings.Contains(block, want) {
+				t.Errorf("%s is missing conditional gating %q", jobID, want)
+			}
+		}
+	}
+	wf := ciJobBlock(t, workflow, "workflow_lint")
+	for _, want := range []string{
+		"needs: [changes]",
+		"if: needs.changes.outputs.shell_workflow == 'true'",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Errorf("workflow_lint is missing conditional gating %q", want)
+		}
+	}
+}
+
+func TestChangeClassesClassifyGoAndShellWorkflowChanges(t *testing.T) {
+	script, err := filepath.Abs(".github/scripts/change-classes.sh")
+	if err != nil {
+		t.Fatalf("resolve change-classes.sh: %v", err)
+	}
+	env := []string{
+		"PATH=" + os.Getenv("PATH"),
+		"G_EVENT_NAME=push",
+		`CHANGE_KEYCHAIN=^(internal/config/|go\.mod$|go\.sum$)`,
+		`CHANGE_WORKFLOWS=^\.github/(workflows/.*\.ya?ml|scripts/.*)$`,
+		`CHANGE_GO=^(.*\.go$|go\.mod$|go\.sum$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/shard-ui-tests/|scripts/ui-test-timings\.json$|keybindings\.csv$)`,
+		`CHANGE_SHELL_WORKFLOW=^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)`,
+	}
+	cases := []struct {
+		name  string
+		files []string
+		want  map[string]string
+	}{
+		{
+			name:  "shell only",
+			files: []string{"scripts/example.sh"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "false", "shell_workflow": "true"},
+		},
+		{
+			name:  "workflow only",
+			files: []string{".github/workflows/ci.yml"},
+			want:  map[string]string{"keychain": "false", "workflows": "true", "go": "false", "shell_workflow": "true"},
+		},
+		{
+			name:  "go only",
+			files: []string{"internal/ui/example.go"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+		},
+		{
+			name:  "go test embed input",
+			files: []string{"internal/ui/guides/example.md"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+		},
+		{
+			name:  "docs only",
+			files: []string{"docs/themes.md"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "false", "shell_workflow": "false"},
+		},
+		{
+			name:  "config go also keychain",
+			files: []string{"internal/config/example.go"},
+			want:  map[string]string{"keychain": "true", "workflows": "false", "go": "true", "shell_workflow": "false"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			gitRun(t, dir, "init", "-q")
+			writeTempRepoFile(t, filepath.Join(dir, "base.txt"))
+			gitRun(t, dir, "add", "base.txt")
+			gitRun(t, dir, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "base")
+			base := gitRun(t, dir, "rev-parse", "HEAD")
+			for _, file := range tc.files {
+				writeTempRepoFile(t, filepath.Join(dir, file))
+			}
+			gitRun(t, dir, "add", "-A")
+			gitRun(t, dir, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "change")
+			head := gitRun(t, dir, "rev-parse", "HEAD")
+			output := filepath.Join(t.TempDir(), "github-output")
+			if err := os.WriteFile(output, nil, 0o644); err != nil {
+				t.Fatalf("create github output: %v", err)
+			}
+			cmd := exec.Command("sh", script, "keychain", "workflows", "go", "shell_workflow")
+			cmd.Dir = dir
+			cmd.Env = append(append([]string{}, env...),
+				"G_BEFORE="+base,
+				"G_SHA="+head,
+				"GITHUB_OUTPUT="+output,
+			)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("change-classes.sh failed: %v\n%s", err, out)
+			}
+			data, err := os.ReadFile(output)
+			if err != nil {
+				t.Fatalf("read github output: %v", err)
+			}
+			got := map[string]string{}
+			for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+				key, value, ok := strings.Cut(line, "=")
+				if !ok {
+					t.Fatalf("malformed output line %q", line)
+				}
+				got[key] = value
+			}
+			for key, want := range tc.want {
+				if got[key] != want {
+					t.Errorf("class %s = %q, want %q (all outputs: %v)", key, got[key], want, got)
+				}
+			}
+		})
+	}
+}
+
+func gitRun(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func writeTempRepoFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte("test\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
 	}
 }
 
@@ -291,6 +623,8 @@ func TestCIWorkflowWorkflowLintJob(t *testing.T) {
 		".github/workflows/*.yml",
 		`git ls-files '*.sh'`,
 		"-S warning",
+		"needs: [changes]",
+		"if: needs.changes.outputs.shell_workflow == 'true'",
 	} {
 		if !strings.Contains(block, want) {
 			t.Errorf("workflow_lint is missing %q", want)
