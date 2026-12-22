@@ -79,7 +79,10 @@ func TestParseAndFormatAge(t *testing.T) {
 			t.Errorf("ParseAge(%q) = %+v, %v; want %+v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "d", "0d", "-3d", "1.5w", "abc", "99y", "11y", "121m", "3h", "0m"} {
+	for _, bad := range []string{"", "d", "0d", "-3d", "1.5w", "abc", "99y", "11y", "121m", "3h", "0m",
+		// Counts large enough that multiplying by the unit wraps int64
+		// back under the 10-year cap (to 5 days and 8 months).
+		"2635249153387078803w", "1537228672809129302y"} {
 		if _, err := ParseAge(bad); err == nil {
 			t.Errorf("ParseAge(%q) should fail", bad)
 		}
