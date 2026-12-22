@@ -64,7 +64,7 @@ jobs:
         run: sh .github/scripts/change-classes.sh keychain workflows
 
   build_vet:
-    name: Linux/amd64: build, vet & tests
+    name: "Linux/amd64: build, vet & tests"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -118,7 +118,7 @@ jobs:
   # build_vet does not cover. Each leg vets (including tests) and builds the
   # whole module with the release's CGO_ENABLED=0 configuration.
   cross_build_targets:
-    name: Cross-build: ${{ matrix.goos }}/${{ matrix.goarch }}
+    name: "Cross-build: ${{ matrix.goos }}/${{ matrix.goarch }}"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

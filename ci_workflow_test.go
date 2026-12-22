@@ -170,7 +170,7 @@ func TestCIWorkflowBuildVetHasNoWindowsCrossSteps(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"name: Linux/amd64: build, vet & tests",
+		`name: "Linux/amd64: build, vet & tests"`,
 		"go build ./...",
 		"go vet ./...",
 		`go test "${package_list[@]}" -race -timeout 20m`,
