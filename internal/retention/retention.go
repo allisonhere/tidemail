@@ -68,13 +68,15 @@ func ParseAge(s string) (Age, error) {
 	if err != nil || n < 1 {
 		return Age{}, fmt.Errorf("enter an age such as 14d, 4w or 6m")
 	}
+	// Compare before multiplying: a count near int64's limit would wrap
+	// n*unit back under the cap (a huge week count reading as a few days).
 	if months {
-		if n*unit > 120 {
+		if n > 120/unit {
 			return Age{}, fmt.Errorf("age must be at most 10 years")
 		}
 		return Age{Months: n * unit}, nil
 	}
-	if n*unit > 3650 {
+	if n > 3650/unit {
 		return Age{}, fmt.Errorf("age must be at most 10 years")
 	}
 	return Age{Days: n * unit}, nil
