@@ -184,7 +184,7 @@ func TestCIWorkflowBuildVetHasNoWindowsCrossSteps(t *testing.T) {
 	for _, want := range []string{
 		`name: "Build: Linux/amd64 (vet, tests, CLI)"`,
 		"go build ./...",
-		"go vet ./...",
+		"- name: Vet\n        env:\n          CGO_ENABLED: \"0\"\n        run: go vet ./...",
 		`go test "${package_list[@]}" -race -timeout 20m`,
 		"verify-cli-interactive.py",
 	} {
@@ -418,7 +418,7 @@ func ciJobRunScript(t *testing.T, block string) string {
 func TestCIWorkflowChangeClassOutputs(t *testing.T) {
 	workflow := readCIWorkflow(t)
 	for _, want := range []string{
-		`CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/shard-ui-tests/|scripts/ui-test-timings\.json$|keybindings\.csv$)'`,
+		`CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|go\.work$|\.golangci\.ya?ml$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/|packaging/|\.github/|.*\.sh$|keybindings\.csv$)'`,
 		`CHANGE_SHELL_WORKFLOW: '^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)'`,
 		"go: ${{ steps.filter.outputs.go }}",
 		"shell_workflow: ${{ steps.filter.outputs.shell_workflow }}",
@@ -471,7 +471,7 @@ func TestChangeClassesClassifyGoAndShellWorkflowChanges(t *testing.T) {
 		"G_EVENT_NAME=push",
 		`CHANGE_KEYCHAIN=^(internal/config/|go\.mod$|go\.sum$)`,
 		`CHANGE_WORKFLOWS=^\.github/(workflows/.*\.ya?ml|scripts/.*)$`,
-		`CHANGE_GO=^(.*\.go$|go\.mod$|go\.sum$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/shard-ui-tests/|scripts/ui-test-timings\.json$|keybindings\.csv$)`,
+		`CHANGE_GO=^(.*\.go$|go\.mod$|go\.sum$|go\.work$|\.golangci\.ya?ml$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/|packaging/|\.github/|.*\.sh$|keybindings\.csv$)`,
 		`CHANGE_SHELL_WORKFLOW=^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)`,
 	}
 	cases := []struct {
@@ -482,12 +482,27 @@ func TestChangeClassesClassifyGoAndShellWorkflowChanges(t *testing.T) {
 		{
 			name:  "shell only",
 			files: []string{"scripts/example.sh"},
-			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "false", "shell_workflow": "true"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "true"},
 		},
 		{
 			name:  "workflow only",
 			files: []string{".github/workflows/ci.yml"},
-			want:  map[string]string{"keychain": "false", "workflows": "true", "go": "false", "shell_workflow": "true"},
+			want:  map[string]string{"keychain": "false", "workflows": "true", "go": "true", "shell_workflow": "true"},
+		},
+		{
+			name:  "install script is go-tested",
+			files: []string{"install.sh"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "true"},
+		},
+		{
+			name:  "aur template is go-tested",
+			files: []string{"packaging/aur/PKGBUILD.in"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
+		},
+		{
+			name:  "cli smoke script is go-tested",
+			files: []string{"scripts/verify-cli-interactive.py"},
+			want:  map[string]string{"keychain": "false", "workflows": "false", "go": "true", "shell_workflow": "false"},
 		},
 		{
 			name:  "go only",
@@ -622,7 +637,9 @@ func TestCIWorkflowWorkflowLintJob(t *testing.T) {
 		ciShellcheckImage,
 		"--network none",
 		"$PWD:/repo:ro",
-		".github/workflows/*.yml",
+		"find .github/workflows -maxdepth 1 -type f",
+		"-name '*.yml'",
+		"-name '*.yaml'",
 		`git ls-files '*.sh'`,
 		"-S warning",
 		"needs: [changes]",

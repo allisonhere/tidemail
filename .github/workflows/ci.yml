@@ -45,7 +45,7 @@ permissions:
 env:
   CHANGE_KEYCHAIN: '^(internal/config/|go\.mod$|go\.sum$)'
   CHANGE_WORKFLOWS: '^\.github/(workflows/.*\.ya?ml|scripts/.*)$'
-  CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/shard-ui-tests/|scripts/ui-test-timings\.json$|keybindings\.csv$)'
+  CHANGE_GO: '^(.*\.go$|go\.mod$|go\.sum$|go\.work$|\.golangci\.ya?ml$|CHANGELOG\.md$|man/|internal/|cmd/|mailcore/|templates/|examples/|docs/plugins/|scripts/|packaging/|\.github/|.*\.sh$|keybindings\.csv$)'
   CHANGE_SHELL_WORKFLOW: '^(\.github/(workflows/.*\.ya?ml|scripts/.*)|.*\.sh$)'
 
 # Cancel superseded pull request runs, but give every main push its own run.
@@ -113,6 +113,8 @@ jobs:
         run: go build ./...
 
       - name: Vet
+        env:
+          CGO_ENABLED: "0"
         run: go vet ./...
 
       # The race detector needs cgo, which ubuntu-latest provides via gcc.
@@ -338,7 +340,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Lint workflows with actionlint
-        run: docker run --rm --network none -v "$PWD:/repo:ro" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 .github/workflows/*.yml
+        run: |
+          mapfile -t files < <(find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no workflow files found" >&2
+            exit 1
+          fi
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 "${files[@]}"
 
       - name: Lint tracked shell scripts with shellcheck
         run: |
