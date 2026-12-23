@@ -58,6 +58,7 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 	if err != nil {
 		return nil, false, fmt.Errorf("select %s: %w", mailboxName, err)
 	}
+	c.readUIDValidity = selectData.UIDValidity
 
 	total := selectData.NumMessages
 	if total == 0 {
@@ -136,7 +137,7 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 		numSet = seqSet
 	}
 
-	msgs, err := c.fetchNumSet(numSet)
+	msgs, err := c.fetchNumSet(ctx, mailboxName, numSet)
 	if err == nil && more && len(msgs) == 0 {
 		err = fmt.Errorf("incremental page made no progress")
 	}
@@ -160,7 +161,10 @@ func (c *Client) FetchOlderSummaries(ctx context.Context, mailboxName string, be
 	return c.fetchOlder(ctx, mailboxName, beforeUID, limit, c.fetchSummaryNumSet)
 }
 
-func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID uint32, limit int, fetch func(imap.NumSet) ([]db.Message, error)) ([]db.Message, error) {
+// fetchSet is fetchNumSet or fetchSummaryNumSet.
+type fetchSet func(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, error)
+
+func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID uint32, limit int, fetch fetchSet) ([]db.Message, error) {
 	if c.conn == nil {
 		return nil, fmt.Errorf("not connected")
 	}
@@ -191,7 +195,7 @@ func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID u
 	if len(uids) > limit {
 		uids = uids[len(uids)-limit:]
 	}
-	return fetch(imap.UIDSetNum(uids...))
+	return fetch(ctx, mailboxName, imap.UIDSetNum(uids...))
 }
 
 // FetchByUID fetches one message for a detail view without downloading a
@@ -208,7 +212,7 @@ func (c *Client) FetchByUID(ctx context.Context, mailboxName string, uid uint32)
 	if err := c.selectForUIDRead(ctx, mailboxName); err != nil {
 		return db.Message{}, err
 	}
-	msgs, err := c.fetchNumSet(imap.UIDSetNum(imap.UID(uid)))
+	msgs, err := c.fetchNumSet(ctx, mailboxName, imap.UIDSetNum(imap.UID(uid)))
 	if err != nil {
 		return db.Message{}, err
 	}
@@ -254,21 +258,17 @@ func (c *Client) FetchRaw(ctx context.Context, mailboxName string, uid uint32) (
 // fetchNumSet fetches and parses a set of messages. Parse failures skip the
 // individual message rather than failing the batch — one malformed message
 // must not cost the user the whole page.
-func (c *Client) fetchNumSet(numSet imap.NumSet) ([]db.Message, error) {
+func (c *Client) fetchNumSet(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, error) {
 	bodySection := &imap.FetchItemBodySection{Peek: true}
 	headerSection := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true}
 	// No BODYSTRUCTURE: the body is parsed from BodySection, and iCloud sends
 	// multipart structures go-imap can't parse, failing the whole fetch (#62).
-	fetchOptions := &imap.FetchOptions{
+	msgs, err := c.fetchWithEnvelope(ctx, mailboxName, numSet, &imap.FetchOptions{
 		UID:          true,
 		Flags:        true,
-		Envelope:     true,
 		InternalDate: true,
 		BodySection:  []*imap.FetchItemBodySection{bodySection, headerSection},
-	}
-
-	cmd := c.conn.Fetch(numSet, fetchOptions)
-	msgs, err := cmd.Collect()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
@@ -324,6 +324,7 @@ func (c *Client) FetchSummariesExcept(ctx context.Context, mailboxName string, l
 		return nil, 0, fmt.Errorf("select %s: %w", mailboxName, err)
 	}
 	validity := selectData.UIDValidity
+	c.readUIDValidity = validity
 	total := selectData.NumMessages
 	if total == 0 {
 		return nil, validity, nil
@@ -335,7 +336,7 @@ func (c *Client) FetchSummariesExcept(ctx context.Context, mailboxName string, l
 	seqSet := imap.SeqSetNum()
 	seqSet.AddRange(start, total)
 	if len(known) == 0 || knownValidity == 0 || knownValidity != validity {
-		msgs, err := c.fetchSummaryNumSet(seqSet)
+		msgs, err := c.fetchSummaryNumSet(ctx, mailboxName, seqSet)
 		return msgs, validity, err
 	}
 
@@ -355,7 +356,7 @@ func (c *Client) FetchSummariesExcept(ctx context.Context, mailboxName string, l
 	}
 	fresh := make(map[uint32]db.Message, len(missing))
 	if len(missing) > 0 {
-		msgs, err := c.fetchSummaryNumSet(imap.UIDSetNum(missing...))
+		msgs, err := c.fetchSummaryNumSet(ctx, mailboxName, imap.UIDSetNum(missing...))
 		if err != nil {
 			return nil, validity, err
 		}
@@ -422,14 +423,13 @@ func summaryPreview(msg *imapclient.FetchMessageBuffer, size int64) (preview str
 
 // fetchSummaryNumSet fetches a set of messages the way FetchSummaries
 // describes.
-func (c *Client) fetchSummaryNumSet(numSet imap.NumSet) ([]db.Message, error) {
-	msgs, err := c.conn.Fetch(numSet, &imap.FetchOptions{
+func (c *Client) fetchSummaryNumSet(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, error) {
+	msgs, err := c.fetchWithEnvelope(ctx, mailboxName, numSet, &imap.FetchOptions{
 		UID:          true,
 		Flags:        true,
-		Envelope:     true,
 		InternalDate: true,
 		BodySection:  summarySections(summaryTextBytes),
-	}).Collect()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
@@ -519,7 +519,8 @@ func previewText(header, body []byte) (text string, fromHTML bool) {
 }
 
 // envelopeMessage fills a message from everything in a fetch response except
-// the body sections: UID, flags, envelope and date.
+// its body: UID, flags, envelope and date. Without an envelope the header
+// section, if one was fetched, stands in for it; see fetchWithEnvelope.
 func envelopeMessage(msg *imapclient.FetchMessageBuffer) db.Message {
 	m := db.Message{
 		UID: uint32(msg.UID),
@@ -548,6 +549,8 @@ func envelopeMessage(msg *imapclient.FetchMessageBuffer) db.Message {
 		m.To = sanitizeControl(addressList(env.To))
 		m.CC = sanitizeControl(addressList(env.Cc))
 		m.ReplyTo = sanitizeControl(addressList(env.ReplyTo))
+	} else if header := sectionBytes(msg, imap.PartSpecifierHeader); len(header) > 0 {
+		applyEnvelopeHeader(&m, header)
 	}
 	// Fallback: some servers (Dovecot) may omit envelope date for system messages.
 	// INTERNALDATE is always present and never zero.
@@ -1045,7 +1048,7 @@ func (c *Client) SearchTextSummaries(ctx context.Context, mailboxName string, te
 	return messages, err
 }
 
-func (c *Client) searchText(ctx context.Context, mailboxName string, text string, limit int, fetch func(imap.NumSet) ([]db.Message, error)) ([]db.Message, uint32, error) {
+func (c *Client) searchText(ctx context.Context, mailboxName string, text string, limit int, fetch fetchSet) ([]db.Message, uint32, error) {
 	if c.conn == nil {
 		return nil, 0, fmt.Errorf("not connected")
 	}
@@ -1082,7 +1085,7 @@ func (c *Client) searchText(ctx context.Context, mailboxName string, text string
 		return nil, 0, fmt.Errorf("uid search returned a zero UID")
 	}
 	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
-	messages, err := fetch(imap.UIDSetNum(uids[:min(len(uids), limit)]...))
+	messages, err := fetch(ctx, mailboxName, imap.UIDSetNum(uids[:min(len(uids), limit)]...))
 	sort.Slice(messages, func(i, j int) bool { return messages[i].UID > messages[j].UID })
 	return messages, validity, err
 }

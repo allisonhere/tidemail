@@ -92,6 +92,11 @@ All notable changes to TideMail are documented in this file.
   specification)" on mail servers that reject date searches, such as
   Seznam's. TideMail now looks for new mail by message number on those
   servers.
+- One message with an incomplete sender or recipient address no longer stops a
+  whole folder from syncing with "in envelope: … in address: … expected SP".
+  When the server describes such a message in a form TideMail can't read,
+  TideMail connects again and reads the messages' own headers instead. Reported
+  by @stemberajan. ([#312](https://github.com/allisonhere/tidemail/issues/312))
 
 - Input methods such as Mozc, fcitx and ibus now show uncommitted text and
   their candidate list at the cursor in text fields, including compose's

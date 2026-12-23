@@ -66,16 +66,15 @@ func (c *Client) FetchReadable(ctx context.Context, mailboxName string, uid uint
 		return db.Message{}, err
 	}
 	uidSet := imap.UIDSetNum(imap.UID(uid))
-	first, err := c.conn.Fetch(uidSet, &imap.FetchOptions{
+	first, err := c.fetchWithEnvelope(ctx, mailboxName, uidSet, &imap.FetchOptions{
 		UID:          true,
 		Flags:        true,
-		Envelope:     true,
 		InternalDate: true,
 		BodySection: []*imap.FetchItemBodySection{
 			{Specifier: imap.PartSpecifierHeader, Peek: true},
 			{Specifier: imap.PartSpecifierText, Partial: &imap.SectionPartial{Size: readablePrefixBytes}, Peek: true},
 		},
-	}).Collect()
+	})
 	if err != nil {
 		return db.Message{}, fmt.Errorf("fetch: %w", err)
 	}

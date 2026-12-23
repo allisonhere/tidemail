@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/allisonhere/tidemail/internal/auth"
@@ -33,6 +34,17 @@ type Client struct {
 	conn                *imapclient.Client
 	selectedUIDValidity uint32
 	netConn             net.Conn
+	// connMu guards writes to netConn against interrupt, which runs on another
+	// goroutine. interrupted keeps an operation that is reconnecting at that
+	// moment from carrying on over a new connection.
+	connMu      sync.Mutex
+	interrupted bool
+	// readUIDValidity is the UIDVALIDITY of the mailbox last selected for a
+	// fetch.
+	readUIDValidity uint32
+	// envelopeRejected records that go-imap could not parse an envelope this
+	// server sent, so fetches read the messages' headers instead.
+	envelopeRejected bool
 	// sinceRejected records that the server refused a UID SEARCH with SINCE,
 	// so incremental sync searches by UID alone on this connection.
 	sinceRejected bool
@@ -97,7 +109,10 @@ func (c *Client) Connect(ctx context.Context) error {
 		tlsConn.SetDeadline(time.Time{}) //nolint:errcheck
 		conn = tlsConn
 	}
-	c.netConn = conn
+	if !c.setNetConn(conn) {
+		conn.Close() //nolint:errcheck
+		return net.ErrClosed
+	}
 	opts := &imapclient.Options{WordDecoder: &mime.WordDecoder{CharsetReader: charset.Reader}}
 	if c.onUpdate != nil {
 		notify := c.onUpdate
@@ -113,7 +128,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	// ctx deadline with only "login: unexpected EOF" to show for it.
 	if err := client.WaitGreeting(); err != nil {
 		client.Close()
-		c.netConn = nil
+		c.setNetConn(nil)
 		return fmt.Errorf("greeting: %w", err)
 	}
 
@@ -123,7 +138,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	var loginErr error
 	if tok, err := c.oauthAccessToken(ctx); err != nil {
 		client.Close()
-		c.netConn = nil
+		c.setNetConn(nil)
 		return fmt.Errorf("oauth2: %w", err)
 	} else if tok != "" {
 		clear := c.applyDeadline(ctx)
@@ -141,12 +156,12 @@ func (c *Client) Connect(ctx context.Context) error {
 	}
 	if loginErr != nil {
 		client.Close()
-		c.netConn = nil
+		c.setNetConn(nil)
 		return fmt.Errorf("login: %w", loginErr)
 	}
 	if err := announceID(ctx, client, conn); err != nil {
 		client.Close()
-		c.netConn = nil
+		c.setNetConn(nil)
 		return fmt.Errorf("id: %w", err)
 	}
 	c.conn = client
@@ -236,8 +251,25 @@ func (c *Client) applyDeadline(ctx context.Context) func() {
 	if !ok {
 		return func() {}
 	}
-	c.netConn.SetDeadline(dl)                            //nolint:errcheck
-	return func() { c.netConn.SetDeadline(time.Time{}) } //nolint:errcheck
+	c.netConn.SetDeadline(dl) //nolint:errcheck
+	return func() {
+		// The operation may have replaced the connection, or lost it.
+		if c.netConn != nil {
+			c.netConn.SetDeadline(time.Time{}) //nolint:errcheck
+		}
+	}
+}
+
+// setNetConn replaces the transport. It reports false, leaving it alone, when
+// the client was interrupted and must not start on a new connection.
+func (c *Client) setNetConn(conn net.Conn) bool {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	if conn != nil && c.interrupted {
+		return false
+	}
+	c.netConn = conn
+	return true
 }
 
 func (c *Client) Close() error {
@@ -252,7 +284,10 @@ func (c *Client) Close() error {
 // socket can't be reopened, so the blocked read always fails. For TLS the raw
 // TCP socket is closed, so nothing waits on a close_notify write.
 func (c *Client) interrupt() {
+	c.connMu.Lock()
+	c.interrupted = true
 	conn := c.netConn
+	c.connMu.Unlock()
 	if conn == nil {
 		return
 	}
@@ -281,7 +316,7 @@ func (c *Client) closeConn(logout bool) error {
 	}
 	err := c.conn.Close()
 	c.conn = nil
-	c.netConn = nil
+	c.setNetConn(nil)
 	return err
 }
 
@@ -460,6 +495,7 @@ func (c *Client) selectReadUIDValidity(ctx context.Context, mailboxName string) 
 		want.mailbox == mailboxName && want.value != 0 && selected.UIDValidity != want.value {
 		return 0, ErrUIDValidityChanged
 	}
+	c.readUIDValidity = selected.UIDValidity
 	return selected.UIDValidity, nil
 }
 
