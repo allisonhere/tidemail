@@ -930,6 +930,16 @@ func (m *Model) syncInboxCmd(mailboxID int64, visible bool) tea.Cmd {
 	return m.syncMailboxCmdShown(mailboxID, false, false, visible)
 }
 
+// resyncIfNudged syncs a mailbox once more if the server announced a change
+// while its last sync was running. Without it, mail that came in after that
+// sync's search waited for the next change or the 30-minute safety poll.
+func (m *Model) resyncIfNudged(mailboxID int64) tea.Cmd {
+	if !m.syncNudged[mailboxID] {
+		return nil
+	}
+	return m.syncMailboxCmd(mailboxID, false)
+}
+
 func (m *Model) syncMailboxCmdWithMode(mailboxID int64, manual, passive bool) tea.Cmd {
 	return m.syncMailboxCmdShown(mailboxID, manual, passive, manual)
 }
@@ -952,6 +962,7 @@ func (m *Model) syncMailboxCmdShown(mailboxID int64, manual, passive, visible bo
 		return nil
 	}
 	m.syncing[mailboxID] = true
+	delete(m.syncNudged, mailboxID)
 	// Every sync animates its folder row in the sidebar, the same spinner pressing s
 	// shows. Only a sync the user asked for, and the launch sweep they are waiting on,
 	// also light the status line; timers, push nudges, resume and passive folder

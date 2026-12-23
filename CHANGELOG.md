@@ -72,6 +72,8 @@ All notable changes to TideMail are documented in this file.
   Trash folder. It now asks first, names the account, and suggests adding a
   Trash folder.
 
+- Mail that arrives while the Inbox is syncing now shows up right after that
+  sync. Before, it could take until the next new message or up to 30 minutes.
 - Filters no longer act on mail in Sent, Drafts, Trash, Spam or Archive. An
   unread message moved to one of these folders was taken for new mail there. A
   filter could then move it out again, and a filter that deletes mail could

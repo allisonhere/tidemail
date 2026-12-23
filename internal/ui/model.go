@@ -440,6 +440,10 @@ type Model struct {
 	browserReopen int64
 
 	syncing map[int64]bool
+	// syncNudged is the mailboxes the server announced a change in while they
+	// were syncing. That sync may have looked for new mail already, so another
+	// follows it; see resyncIfNudged.
+	syncNudged map[int64]bool
 	// syncRow is every mailbox whose sync is in flight, whoever started it: the sidebar
 	// shows the same spinner in front of each of these folders that pressing s shows on
 	// one. Timers, push nudges, resume refreshes and passive folder refreshes are in it
@@ -683,6 +687,7 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		spinner:                sp,
 		initialLoading:         true,
 		syncing:                make(map[int64]bool),
+		syncNudged:             make(map[int64]bool),
 		syncRow:                make(map[int64]bool),
 		syncVisible:            make(map[int64]bool),
 		olderExhausted:         make(map[int64]bool),
@@ -1421,7 +1426,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, deferredFolderCmd
 			}
 			m.setStatus(fmt.Sprintf("sync failed: %v (%v)", msg.Err, msg.Total.Round(time.Millisecond)), true)
-			return m, tea.Batch(m.clearStatusCmd(), deferredFolderCmd)
+			resync := m.resyncIfNudged(msg.MailboxID)
+			return m, tea.Batch(m.clearStatusCmd(), deferredFolderCmd, resync)
 		}
 		if !msg.SyncedAt.IsZero() {
 			if mb := m.mailboxByID(msg.MailboxID); mb != nil {
@@ -1465,6 +1471,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.More {
 			cmds = append(cmds, m.syncMailboxCmd(msg.MailboxID, false))
 		}
+		cmds = append(cmds, m.resyncIfNudged(msg.MailboxID))
 		cmds = append(cmds, m.loadAddressBookCmd())
 		return m, tea.Batch(cmds...)
 
@@ -1473,19 +1480,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		delete(m.syncing, msg.MailboxID)
 		delete(m.syncRow, msg.MailboxID)
 		delete(m.syncVisible, msg.MailboxID)
+		resync := m.resyncIfNudged(msg.MailboxID)
 		if msg.Err != nil {
 			m.setStatus(fmt.Sprintf("could not load older mail: %v", msg.Err), true)
-			return m, m.clearStatusCmd()
+			return m, tea.Batch(m.clearStatusCmd(), resync)
 		}
 		if msg.Exhausted {
 			m.olderExhausted[msg.MailboxID] = true
 		}
 		if msg.Count == 0 {
 			m.setStatus("no older mail on the server", false)
-			return m, m.clearStatusCmd()
+			return m, tea.Batch(m.clearStatusCmd(), resync)
 		}
 		m.setStatus(fmt.Sprintf("loaded %d older", msg.Count), false)
-		cmds := []tea.Cmd{m.clearStatusCmd()}
+		cmds := []tea.Cmd{m.clearStatusCmd(), resync}
 		// Reload so the newly-cached page appears below the current row. The
 		// cursor is left where it is: the user was at the bottom, and the new
 		// messages land underneath them.
@@ -1625,7 +1633,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Re-arm the wait first, then sync the inbox the server nudged us about.
 		// The sync is the ordinary incremental one, so reconciliation, filters,
-		// and notifications all behave exactly as on a polling tick.
+		// and notifications all behave exactly as on a polling tick. The server
+		// announces a change once, so one that comes mid-sync is remembered.
+		if m.syncing[msg.MailboxID] {
+			m.syncNudged[msg.MailboxID] = true
+		}
 		return m, tea.Batch(
 			m.backgroundCommand(waitIdleCmd(msg.Watcher, msg.AccountID, msg.MailboxID)),
 			m.syncMailboxCmd(msg.MailboxID, false),
@@ -1714,6 +1726,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// mailbox ID — once the row is gone that message can never land,
 				// so the entry (and its status-line spinner) would leak forever.
 				delete(m.syncing, id)
+				delete(m.syncNudged, id)
 				delete(m.syncRow, id)
 				delete(m.syncVisible, id)
 			}
