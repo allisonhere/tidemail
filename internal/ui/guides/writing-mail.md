@@ -184,9 +184,15 @@ keeps it while that address remains configured. If a send failed because the
 account's default **From** was wrong, correcting it and pressing `r`
 is enough — the queued message does not have to be rewritten.
 
-Failed deliveries retry after one minute. The maximum attempt setting includes
-the first try; it defaults to `3`, and `1` disables automatic retries. An
-interrupted delivery is marked uncertain because the server may have accepted
+If you send while offline, the message waits in the Outbox. TideMail tries again
+every minute and sends it once there is a connection, however long that takes.
+Attempts made offline do not count toward the maximum. After the computer wakes
+from sleep, anything that came due meanwhile is sent right away. TideMail has to
+be running to send; otherwise the message goes out the next time you open it.
+
+Other failed deliveries retry after one minute. The maximum attempt setting includes
+the first try; it defaults to `3`, and `1` disables automatic retries, also when
+offline. An interrupted delivery is marked uncertain because the server may have accepted
 it. Check Sent mail before manually retrying an uncertain message, with `r`;
 editing one with `e`/`enter` asks the same way, since it gives up the record
 that an unconfirmed delivery existed. A send that

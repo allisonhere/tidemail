@@ -24,7 +24,10 @@ type pendingSend struct {
 	DueAt      int64
 	Scheduled  bool
 	Committing bool
-	Runtime    *sendRuntime
+	// Offline means the last attempt found no connection. Further attempts are
+	// made quietly, one a minute.
+	Offline bool
+	Runtime *sendRuntime
 }
 
 type sendRuntime struct {
@@ -93,7 +96,9 @@ func (m *Model) commitPendingSend(id uint64) tea.Cmd {
 			continue
 		}
 		p.Committing = true
-		m.setStatus("sending...", false)
+		if !p.Offline {
+			m.setStatus("sending...", false)
+		}
 		// Rendering uses this immediate state until the durable claim is made.
 		for j := range m.outboxItems {
 			if m.outboxItems[j].ID == int64(id) {

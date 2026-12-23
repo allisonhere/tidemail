@@ -9,6 +9,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 	"github.com/allisonhere/tidemail/internal/mailapp"
+	"github.com/allisonhere/tidemail/internal/smtp"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -35,16 +36,17 @@ func (m *Model) refreshOutbox() {
 // rather than risk a duplicate. Calling that a failed send tells someone their
 // mail did not go out when it probably did.
 //
-// retrying is a queued entry that has already had an attempt — ClaimOutbox
-// bumps attempts on the way to "sending" — as opposed to a fresh one sitting
-// in its undo window, which is the normal path for every message.
+// retrying is an entry whose earlier attempt failed and that TideMail will try
+// again, as opposed to a fresh one sitting in its undo window, which is the
+// normal path for every message.
 type outboxTrouble struct {
 	failed    int
 	uncertain int
 	retrying  int
-	// since is when the most recent of them last changed state. The status bar
-	// reports it, because a standing warning with no age reads as though it
-	// were about whatever the reader just did.
+	// since is when the most recent failed or uncertain one last changed state.
+	// The status bar reports it, because a standing warning with no age reads
+	// as though it were about whatever the reader just did. Retries are left
+	// out: one waiting for a connection changes every minute.
 	since time.Time
 }
 
@@ -60,8 +62,9 @@ func (m Model) summarizeOutbox() outboxTrouble {
 			t.failed++
 		case item.State == db.OutboxUncertain:
 			t.uncertain++
-		case item.State == db.OutboxQueued && item.Attempts > 0:
+		case item.Retrying():
 			t.retrying++
+			continue
 		default:
 			continue
 		}
@@ -139,6 +142,23 @@ func (m *Model) scheduleOutbox(id int64) tea.Cmd {
 	return m.backgroundBuilder(func() tea.Cmd { return outboxTick(uint64(id), delay) })
 }
 
+// rearmOutbox restarts the timers of waiting messages after a suspend, during
+// which they stood still. What came due in the meantime is sent now.
+func (m *Model) rearmOutbox() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, p := range m.pendingSends {
+		if p.Committing {
+			continue
+		}
+		if delay := time.Until(time.Unix(p.DueAt, 0)); delay > 0 {
+			cmds = append(cmds, m.backgroundBuilder(func() tea.Cmd { return outboxTick(p.ID, delay) }))
+		} else {
+			cmds = append(cmds, m.commitPendingSend(p.ID))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
 func (m *Model) resumeOutbox() tea.Cmd {
 	if m.db == nil {
 		return nil
@@ -159,9 +179,11 @@ func (m *Model) resumeOutbox() tea.Cmd {
 
 func (m Model) handleOutboxSent(msg MessageSentMsg) (tea.Model, tea.Cmd) {
 	sentFrom := ""
+	wasOffline := false
 	for _, p := range m.pendingSends {
 		if p.ID == msg.PendingID {
 			sentFrom = p.Account.ID
+			wasOffline = p.Offline
 		}
 	}
 	m.removePendingSend(msg.PendingID)
@@ -176,6 +198,19 @@ func (m Model) handleOutboxSent(msg MessageSentMsg) (tea.Model, tea.Cmd) {
 	if msg.Err != nil {
 		cmd := m.scheduleOutbox(int64(msg.PendingID))
 		item, err := m.db.GetOutbox(int64(msg.PendingID))
+		if err == nil && item.State == db.OutboxQueued && smtp.Offline(msg.Err) {
+			for i := range m.pendingSends {
+				if m.pendingSends[i].ID == msg.PendingID {
+					m.pendingSends[i].Offline = true
+				}
+			}
+			if wasOffline {
+				// Said once; the status bar keeps showing the retry.
+				return m, cmd
+			}
+			m.setStatus("can't reach the mail server · will send once connected · O opens Outbox", true)
+			return m, tea.Batch(cmd, m.clearStatusCmd())
+		}
 		switch {
 		case err == nil && item.State == db.OutboxQueued:
 			m.setStatus(fmt.Sprintf("send failed · retry %d/%d in 1 minute · O opens Outbox", item.Attempts+1, item.MaxAttempts), true)

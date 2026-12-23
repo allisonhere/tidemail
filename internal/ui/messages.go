@@ -254,7 +254,7 @@ func (m Model) outboxPreviewRows(width int, style lipgloss.Style) []string {
 			label = "failed"
 		case item.State == db.OutboxUncertain:
 			label = "unconfirmed"
-		case item.State == db.OutboxQueued && item.Attempts > 0:
+		case item.Retrying():
 			label = "retrying"
 		default:
 			continue

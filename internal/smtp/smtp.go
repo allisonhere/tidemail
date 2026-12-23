@@ -20,6 +20,7 @@ import (
 	"net/textproto"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -739,6 +740,24 @@ func cleanEmail(s string) string {
 // ErrDeliveryUncertain means the connection failed while waiting for the final
 // acceptance response. Retrying automatically could deliver a duplicate.
 var ErrDeliveryUncertain = errors.New("delivery not confirmed; check Sent mail before retrying")
+
+// Offline reports whether err means no server was reached: the name did not
+// resolve, or no connection was made. The message cannot have been delivered,
+// and the server has said nothing against it. A refused connection does not
+// count, because then a machine did answer, which points at the settings.
+func Offline(err error) bool {
+	var lookup *net.DNSError
+	if errors.As(err, &lookup) {
+		return true
+	}
+	var dial *net.OpError
+	if !errors.As(err, &dial) || dial.Op != "dial" {
+		return false
+	}
+	const windowsRefused = syscall.Errno(10061) // WSAECONNREFUSED
+	var code syscall.Errno
+	return !errors.As(dial, &code) || (code != syscall.ECONNREFUSED && code != windowsRefused)
+}
 
 func CanRetry(err error) bool {
 	if err == nil || errors.Is(err, ErrDeliveryUncertain) {

@@ -152,18 +152,30 @@ func (d Delivery) Deliver(ctx context.Context, database *db.DB, sessions *imapCl
 	err = send(sendCtx, account, msg)
 	cancel()
 	state, next, message := db.OutboxSent, int64(0), ""
+	wait := false
 	if err != nil {
 		result.Err = err
 		message = config.RedactSecrets(err.Error(), config.Config{Accounts: []config.AccountConfig{account}})
 		state = db.OutboxFailed
 		if errors.Is(err, smtp.ErrDeliveryUncertain) {
 			state = db.OutboxUncertain
+		} else if item.MaxAttempts > 1 && smtp.Offline(err) {
+			// Being offline uses up no attempts: the message goes out once
+			// there is a connection, however long that takes.
+			wait = true
+			next = time.Now().Add(time.Minute).Unix()
 		} else if smtp.CanRetry(err) && item.Attempts+1 < item.MaxAttempts {
 			state = db.OutboxQueued
 			next = time.Now().Add(time.Minute).Unix()
 		}
 	}
-	if saveErr := database.FinishOutbox(id, state, message, next); saveErr != nil {
+	var saveErr error
+	if wait {
+		saveErr = database.WaitOutbox(id, message, next)
+	} else {
+		saveErr = database.FinishOutbox(id, state, message, next)
+	}
+	if saveErr != nil {
 		if err == nil {
 			result.CleanupErr = fmt.Errorf("record sent status: %w", saveErr)
 		} else {

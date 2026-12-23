@@ -3,6 +3,8 @@ package mailapp
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -245,6 +247,51 @@ func TestRetryPersistsIdentityAndResolvesCorrectedSender(t *testing.T) {
 	}
 	if len(identities) != 2 || identities[0] == "" || identities[0] != identities[1] {
 		t.Fatalf("identity changed: %v", identities)
+	}
+}
+
+// Attempts made without a connection are not counted, so a message written on
+// a long flight still goes out, and still has its attempts for real refusals.
+func TestOfflineAttemptsAreNotCounted(t *testing.T) {
+	offline := fmt.Errorf("dial smtp: %w", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "smtp.example.com"}})
+	for _, tt := range []struct {
+		name         string
+		max          int
+		errs         []error
+		wantState    string
+		wantAttempts int
+	}{
+		{"offline for a while, then sent", 3, []error{offline, offline, offline, offline, offline, nil}, db.OutboxSent, 1},
+		{"still offline", 3, []error{offline, offline, offline, offline}, db.OutboxQueued, 0},
+		{"refusals still run out", 3, []error{offline, errors.New("busy"), offline, errors.New("busy"), errors.New("busy")}, db.OutboxFailed, 3},
+		{"retries turned off", 1, []error{offline}, db.OutboxFailed, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			database, a, id := fixture(t)
+			if _, err := database.Exec(`UPDATE outbox SET max_attempts=? WHERE id=?`, tt.max, id); err != nil {
+				t.Fatal(err)
+			}
+			for i, sendErr := range tt.errs {
+				d := Delivery{Send: func(context.Context, config.AccountConfig, smtp.OutgoingMessage) error { return sendErr }}
+				if r := d.Deliver(context.Background(), database, nil, id, a, true, nil); r.Skipped || !errors.Is(r.Err, sendErr) {
+					t.Fatalf("attempt %d: %+v", i+1, r)
+				}
+				item, err := database.GetOutbox(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if sendErr == offline && tt.max > 1 && (!item.Retrying() || item.LastError == "" || item.NextAttempt <= time.Now().Unix()) {
+					t.Fatalf("attempt %d offline is not waiting: %+v", i+1, item)
+				}
+			}
+			item, err := database.GetOutbox(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if item.State != tt.wantState || item.Attempts != tt.wantAttempts {
+				t.Errorf("state %s after %d counted attempts, want %s after %d", item.State, item.Attempts, tt.wantState, tt.wantAttempts)
+			}
+		})
 	}
 }
 

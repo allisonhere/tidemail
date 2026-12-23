@@ -330,6 +330,8 @@ IMAP to append delivered mail to Sent. Multiple client and processor instances
 use atomic database claims to avoid delivering the same queue entry twice.
 A queued entry whose account has been removed from the configuration is marked
 `failed` (the run exits 1 once); it is not reported again on later runs.
+Without a connection the run exits 1, and the entry stays `queued` without using
+up an attempt, unless automatic retries are turned off.
 
 An unknown read subcommand, such as `tidemail messages invoice`, exits 2 and
 names the supported subcommands. Search with `tidemail messages search "invoice"`.

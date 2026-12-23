@@ -72,6 +72,10 @@ All notable changes to TideMail are documented in this file.
   Trash folder. It now asks first, names the account, and suggests adding a
   Trash folder.
 
+- Mail sent while offline now goes out by itself once there is a connection.
+  Before, TideMail gave up after three tries, a minute apart, and the message
+  stayed in the Outbox as failed until you retried it. Scheduled mail that came
+  due while the computer slept is now sent when it wakes, not hours later.
 - Sending no longer fails with "Helo command rejected: … you're lying about who
   you are" on servers such as azet.sk's. On a computer without a full network
   name, TideMail introduced itself with the domain of your email address. It now

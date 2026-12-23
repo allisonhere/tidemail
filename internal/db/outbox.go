@@ -36,6 +36,18 @@ type OutboxItem struct {
 	CreatedAt, UpdatedAt     int64
 }
 
+// Retrying reports whether an earlier attempt failed and another will follow
+// on its own. LastError counts too: an attempt made offline is not in Attempts.
+func (item OutboxItem) Retrying() bool {
+	switch item.State {
+	case OutboxQueued:
+		return item.Attempts > 0 || item.LastError != ""
+	case OutboxSending:
+		return item.LastError != ""
+	}
+	return false
+}
+
 // Only message content and account identity are persisted, never credentials.
 func (db *DB) EnqueueOutbox(item OutboxItem) (int64, error) {
 	now := time.Now().Unix()
@@ -104,6 +116,24 @@ func (db *DB) FinishOutbox(id int64, state, message string, next int64) error {
         draft_json=CASE WHEN ?='sent' THEN x'' ELSE draft_json END
         WHERE id=? AND state='sending'`,
 		state, message, next, time.Now().Unix(), state, state, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrOutboxBusy
+	}
+	return nil
+}
+
+// WaitOutbox queues a claimed message again without counting the attempt, for
+// one that never reached a server.
+func (db *DB) WaitOutbox(id int64, message string, next int64) error {
+	res, err := db.Exec(`UPDATE outbox SET state='queued', attempts=max(0, attempts-1), last_error=?, next_attempt=?, updated_at=?
+  WHERE id=? AND state='sending'`, message, next, time.Now().Unix(), id)
 	if err != nil {
 		return err
 	}

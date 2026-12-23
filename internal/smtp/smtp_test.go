@@ -13,7 +13,10 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -941,6 +944,42 @@ func TestSendHeloPassesStrictServers(t *testing.T) {
 		}
 	default:
 		t.Error("the server saw no EHLO")
+	}
+}
+
+func TestOffline(t *testing.T) {
+	// A port nothing listens on: the machine answers, so this is not offline.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	_, refused := smtpDial(context.Background(), "tcp", addr)
+	if refused == nil {
+		t.Fatal("dialed a closed port")
+	}
+	dial := func(err error) error {
+		return fmt.Errorf("dial smtp: %w", &net.OpError{Op: "dial", Net: "tcp", Err: err})
+	}
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"none", nil, false},
+		{"name lookup", dial(&net.DNSError{Err: "no such host", Name: "smtp.example.com", IsNotFound: true}), true},
+		{"no route", dial(os.NewSyscallError("connect", syscall.ENETUNREACH)), true},
+		{"timeout", dial(context.DeadlineExceeded), true},
+		{"refused", fmt.Errorf("dial smtp: %w", refused), false},
+		{"dropped mid-session", fmt.Errorf("RCPT TO: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}), false},
+		{"server said no", fmt.Errorf("auth: %w", &textproto.Error{Code: 535, Msg: "bad password"}), false},
+		{"unconfirmed", fmt.Errorf("%w: %v", ErrDeliveryUncertain, dial(context.DeadlineExceeded)), false},
+	}
+	for _, tt := range tests {
+		if got := Offline(tt.err); got != tt.want {
+			t.Errorf("%s: Offline(%v) = %v, want %v", tt.name, tt.err, got, tt.want)
+		}
 	}
 }
 
