@@ -1,10 +1,12 @@
 package smtp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"mime"
 	"mime/multipart"
@@ -847,25 +849,98 @@ func TestBuildRawUsesCRLFLineEndings(t *testing.T) {
 func TestHeloName(t *testing.T) {
 	old := osHostname
 	defer func() { osHostname = old }()
+	v4 := fakeLocalConn{addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 5555}}
+	v6 := fakeLocalConn{addr: &net.TCPAddr{IP: net.ParseIP("2001:db8::7"), Port: 5555}}
 	tests := []struct {
-		host, from, want string
+		host string
+		err  error
+		conn net.Conn
+		want string
 	}{
-		{"mail.example.org", "a@b.com", "mail.example.org"},
-		{"laptop", "a@b.com", "b.com"},
-		{"laptop.local", "a@b.com", "b.com"},
-		{"localhost", "a@localhost", "localhost"},
-		{"bad_host.example.org", "a@", "localhost"},
+		{"mail.example.org", nil, v4, "mail.example.org"},
+		{"laptop", nil, v4, "[192.0.2.7]"},
+		{"laptop.local", nil, v4, "[192.0.2.7]"},
+		{"bad_host.example.org", nil, v4, "[192.0.2.7]"},
+		{"", errors.New("no hostname"), v4, "[192.0.2.7]"},
+		{"laptop", nil, v6, "[IPv6:2001:db8::7]"},
+		{"laptop", nil, nil, "localhost"},
 	}
 	for _, tt := range tests {
-		osHostname = func() (string, error) { return tt.host, nil }
-		if got := heloName(nil, tt.from); got != tt.want {
-			t.Errorf("heloName(host=%q, from=%q) = %q, want %q", tt.host, tt.from, got, tt.want)
+		osHostname = func() (string, error) { return tt.host, tt.err }
+		if got := heloName(tt.conn); got != tt.want {
+			t.Errorf("heloName(host=%q, conn=%v) = %q, want %q", tt.host, tt.conn, got, tt.want)
 		}
 	}
-	osHostname = func() (string, error) { return "laptop", nil }
-	conn := fakeLocalConn{addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 5555}}
-	if got := heloName(conn, "a@localhost"); got != "[192.0.2.7]" {
-		t.Errorf("address literal = %q", got)
+}
+
+// TestSendHeloPassesStrictServers sends through a server that applies two real
+// HELO rules when the recipient is named, as Postfix does: azet.sk refuses a
+// client that claims to be the provider (#309), and others refuse a name that
+// is neither fully qualified nor an address literal (#201).
+func TestSendHeloPassesStrictServers(t *testing.T) {
+	old := osHostname
+	defer func() { osHostname = old }()
+	osHostname = func() (string, error) { return "devuan", nil }
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	helo := make(chan string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		reply := func(s string) { _, _ = conn.Write([]byte(s + "\r\n")) }
+		reply("220 smtp.azet.sk ESMTP")
+		var name string
+		inData := false
+		for lines := bufio.NewScanner(conn); lines.Scan(); {
+			line := lines.Text()
+			switch verb, arg, _ := strings.Cut(line, " "); {
+			case inData:
+				if line == "." {
+					inData = false
+					reply("250 queued")
+				}
+			case verb == "EHLO":
+				name = arg
+				helo <- name
+				reply("250-smtp.azet.sk\r\n250 AUTH PLAIN")
+			case verb == "AUTH":
+				reply("235 ok")
+			case verb == "RCPT" && name == "azet.sk":
+				reply("554 5.7.1 <azet.sk>: Helo command rejected: Get lost - you're lying about who you are")
+			case verb == "RCPT" && !isFQDN(name) && !strings.HasPrefix(name, "["):
+				reply("504 5.5.2 <" + name + ">: Helo command rejected: need fully-qualified hostname")
+			case verb == "DATA":
+				inData = true
+				reply("354 go ahead")
+			case verb == "QUIT":
+				reply("221 bye")
+				return
+			default:
+				reply("250 ok")
+			}
+		}
+	}()
+
+	cfg := config.AccountConfig{User: "user@azet.sk", Password: "secret"}
+	err = sendSTARTTLS(context.Background(), ln.Addr().String(), cfg, "user@azet.sk", []string{"to@example.com"}, []byte("Subject: hi\r\n\r\nhi\r\n"))
+	if err != nil {
+		t.Errorf("send: %v", err)
+	}
+	select {
+	case got := <-helo:
+		if got != "[127.0.0.1]" {
+			t.Errorf("EHLO %q, want the address literal", got)
+		}
+	default:
+		t.Error("the server saw no EHLO")
 	}
 }
 

@@ -322,7 +322,7 @@ func sendSTARTTLS(ctx context.Context, addr string, cfg config.AccountConfig, fr
 		return fmt.Errorf("smtp client: %w", err)
 	}
 	defer client.Close()
-	if err := client.Hello(heloName(conn, from)); err != nil {
+	if err := client.Hello(heloName(conn)); err != nil {
 		return fmt.Errorf("helo: %w", err)
 	}
 
@@ -376,7 +376,7 @@ func sendTLS(ctx context.Context, addr string, cfg config.AccountConfig, from st
 		return fmt.Errorf("smtp client: %w", err)
 	}
 	defer client.Close()
-	if err := client.Hello(heloName(conn, from)); err != nil {
+	if err := client.Hello(heloName(conn)); err != nil {
 		return fmt.Errorf("helo: %w", err)
 	}
 
@@ -402,14 +402,13 @@ func sendTLS(ctx context.Context, addr string, cfg config.AccountConfig, from st
 
 // heloName picks the name announced in EHLO. net/smtp defaults to "localhost",
 // which servers enforcing reject_non_fqdn_helo_hostname (504 5.5.2) refuse.
-// Preference: this machine's fully-qualified hostname, then the sender's mail
-// domain, then the connection's local IP as an RFC 5321 address literal.
-func heloName(conn net.Conn, from string) string {
+// Preference: this machine's fully-qualified hostname, then the connection's
+// local IP as an RFC 5321 address literal, which those servers accept. Never
+// the sender's mail domain: that is the provider's name, not this machine's,
+// and servers such as azet.sk's refuse it as an impostor (#309).
+func heloName(conn net.Conn) string {
 	if h, err := osHostname(); err == nil && isFQDN(h) {
 		return h
-	}
-	if i := strings.LastIndex(from, "@"); i >= 0 && isFQDN(from[i+1:]) {
-		return from[i+1:]
 	}
 	if conn != nil {
 		if ta, ok := conn.LocalAddr().(*net.TCPAddr); ok && ta != nil && ta.IP != nil && !ta.IP.IsUnspecified() {

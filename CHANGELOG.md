@@ -72,6 +72,12 @@ All notable changes to TideMail are documented in this file.
   Trash folder. It now asks first, names the account, and suggests adding a
   Trash folder.
 
+- Sending no longer fails with "Helo command rejected: … you're lying about who
+  you are" on servers such as azet.sk's. On a computer without a full network
+  name, TideMail introduced itself with the domain of your email address. It now
+  gives the computer's IP address, for example `[192.168.1.20]`, as the mail
+  standard asks. Reported by @stemberajan, diagnosed by @sgmakgg.
+  ([#309](https://github.com/allisonhere/tidemail/issues/309))
 - Sync no longer fails with "uid search: … Bad token (expecting date
   specification)" on mail servers that reject date searches, such as
   Seznam's. TideMail now looks for new mail by message number on those
