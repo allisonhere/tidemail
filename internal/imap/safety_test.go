@@ -3,6 +3,7 @@ package imap
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/allisonhere/tidemail/internal/config"
+	"github.com/emersion/go-imap/v2"
 )
 
 func TestFetchSincePagePreservesReadState(t *testing.T) {
@@ -365,7 +367,7 @@ func TestFetchSincePageLimitZero(t *testing.T) {
 	t.Run("incremental sync uses the default page size", func(t *testing.T) {
 		port, cleanup := startTestServer(t)
 		defer cleanup()
-		for range 3 {
+		for range MessagesPerInitialSync + 1 {
 			appendTestMessage(t, port, "INBOX", false)
 		}
 		c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: port, User: "testuser", Password: "testpass"})
@@ -377,8 +379,8 @@ func TestFetchSincePageLimitZero(t *testing.T) {
 		defer c.Close()
 
 		msgs, more, err := c.FetchSincePage(ctx, "INBOX", time.Now().Add(-24*time.Hour), 0, nil)
-		if err != nil || more || len(msgs) != 3 {
-			t.Fatalf("got %d messages, more=%v, err=%v; want all 3 from the default page", len(msgs), more, err)
+		if err != nil || !more || len(msgs) != MessagesPerInitialSync {
+			t.Fatalf("got %d messages, more=%v, err=%v; want default page of %d from %d", len(msgs), more, err, MessagesPerInitialSync, MessagesPerInitialSync+1)
 		}
 	})
 }
@@ -402,7 +404,8 @@ func TestIncrementalSyncFetchErrorIsNotMasked(t *testing.T) {
 	// the server error must reach the caller, not be replaced by the
 	// "incremental page made no progress" diagnostic.
 	msgs, _, err := c.FetchSincePage(ctx, "INBOX", time.Now().Add(-24*time.Hour), 3, nil)
-	if err == nil || !strings.Contains(err.Error(), "FETCH failed") {
-		t.Fatalf("got %d messages, err=%v; want the server's FETCH failed error", len(msgs), err)
+	var imapErr *imap.Error
+	if !errors.As(err, &imapErr) || imapErr.Type != imap.StatusResponseTypeNo || imapErr.Text != "FETCH failed" {
+		t.Fatalf("got %d messages, err=%v; want *imap.Error type NO with text %q", len(msgs), err, "FETCH failed")
 	}
 }
