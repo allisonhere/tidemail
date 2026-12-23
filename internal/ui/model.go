@@ -4169,7 +4169,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m, nil
-	case settingsActionOpenRepo, settingsActionOpenIssues:
+	case settingsActionOpenRepo, settingsActionOpenIssues, settingsActionSponsor:
 		if url := settingsActionURL(action); url != "" {
 			return m, m.openBrowserCmd(url)
 		}

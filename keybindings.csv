@@ -67,7 +67,6 @@ Settings,S,S,settings,global
 SettingsEditText,enter,enter,"open the highlighted text row for typing; enter keeps, esc undoes",settings
 SettingsSave,"ctrl+s,f2",ctrl+s/f2,save settings and close,settings
 SettingsClose,"esc,q",esc/q,"close settings from the section list; with unsaved changes it asks first (y/enter discard, ctrl+s save, esc/n keep editing)",settings
-SupportCopyLink,ctrl+c,ctrl+c,copy selected support link,settings support
 Outbox,O,O,outbox,global
 UpdateInstall,U,U,install update,main
 UpdateIgnore,i,i,ignore update,main

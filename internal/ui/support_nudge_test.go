@@ -63,7 +63,7 @@ func TestSupportNudgeShownOnceAndRecorded(t *testing.T) {
 
 	next, _ := m.Update(SupportNudgeMsg{})
 	got := next.(Model)
-	if got.statusErr || !strings.Contains(got.statusMsg, "support it in Settings") {
+	if got.statusErr || !strings.Contains(got.statusMsg, "support it in Settings") || !strings.Contains(got.statusMsg, "→ About") {
 		t.Fatalf("status = %q", got.statusMsg)
 	}
 	if v, _ := database.GetSetting(supportNudgedKey); v != "1" {

@@ -325,12 +325,12 @@ Current release: **v1.13.0**. Changes on `main` since then are listed under
 - **Settings**: theme, display density, pane corners, pane header bars, Needs You / Waiting on Them sidebar rows, modal
   drop shadow, transparent background (solid by default), AI provider config, editor, update checks, a dedicated Plugins
   section with inline administration and configuration, a read-only Changelog
-  view (the embedded CHANGELOG.md, scrollable, works offline), and an optional
-  Support page with open/copy actions for the GitHub Sponsors link and a Star on
-  GitHub button; its buttons, and About's, are clickable. About is an
-  animated "Ocean night" scene and Support an animated "Café" scene whose
-  Pac-Man catches the coffee on the first pass and plays once per visit; plain
-  (VT52) themes keep the original static pages.
+  view (the embedded CHANGELOG.md, scrollable, works offline), and an About page
+  with clickable buttons. About is an animated "Ocean night" scene; plain (VT52)
+  themes keep the original static page. Its Support button and the Support
+  Tidemail command open GitHub Sponsors (one-time) in the browser. The animated
+  "Café" Support page is hidden, not removed: `showSupportPage` in
+  `internal/ui/support.go` lists it again.
 - **Reader text selection**: left-drag at character precision,
   release to retain highlight, Ctrl+C or y to copy displayed line breaks; drag outside
   vertically to autoscroll. Works with Focus Line on/off; next click clears.

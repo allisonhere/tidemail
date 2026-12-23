@@ -6,8 +6,17 @@ import (
 	"testing"
 )
 
+// withSupportPage lists the hidden Support page for one test.
+func withSupportPage(t *testing.T) {
+	t.Helper()
+	was := showSupportPage
+	showSupportPage = true
+	t.Cleanup(func() { showSupportPage = was })
+}
+
 func supportMouseModel(t *testing.T) Model {
 	t.Helper()
+	withSupportPage(t)
 	m := mouseTestModel(t)
 	next, _ := m.executeCommand("support")
 	m = next.(Model)
@@ -90,6 +99,7 @@ func TestPlainSupportButtonsAreMarked(t *testing.T) {
 // Clicking the section in the list must start it, as the arrow keys do, or the
 // page sits frozen on its first frame.
 func TestSectionClickStartsAnimation(t *testing.T) {
+	withSupportPage(t)
 	for _, section := range []settingsSection{ssAbout, ssSupport} {
 		m := settingsMouseModel(t)
 		next, cmd := m.Update(clickOverlayHit(t, m, settingsHitSection+strconv.Itoa(int(section))))

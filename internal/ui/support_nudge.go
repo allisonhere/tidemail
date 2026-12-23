@@ -59,7 +59,11 @@ func (m Model) handleSupportNudge() (tea.Model, tea.Cmd) {
 			return tea.Tick(supportNudgeDelay, func(time.Time) tea.Msg { return SupportNudgeMsg{} })
 		})
 	}
-	m.setStatus("Enjoying TideMail? You can support it in Settings ("+m.keyHint(m.keys.Settings)+") → Support. This note won't show again.", false)
+	page := "About"
+	if showSupportPage {
+		page = "Support"
+	}
+	m.setStatus("Enjoying TideMail? You can support it in Settings ("+m.keyHint(m.keys.Settings)+") → "+page+". This note won't show again.", false)
 	if m.db != nil {
 		_ = m.db.SetSetting(supportNudgedKey, "1")
 	}

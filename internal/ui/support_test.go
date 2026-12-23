@@ -3,6 +3,8 @@ package ui
 import (
 	"errors"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,7 +102,72 @@ func TestSupportKeyboardNavigationAndActions(t *testing.T) {
 	}
 }
 
+// Support is not in the list, and the arrows pass it in both directions.
+func TestSupportPageIsHidden(t *testing.T) {
+	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
+	for name, step := range map[string]func() settingsSection{"down": s.nextSection, "up": s.prevSection} {
+		seen := map[settingsSection]bool{}
+		for range settingsSectionCount {
+			s.setActiveSection(step())
+			seen[s.activeSection] = true
+		}
+		if seen[ssSupport] || len(seen) != int(settingsSectionCount)-1 {
+			t.Errorf("%s reaches %v", name, seen)
+		}
+	}
+	m := settingsMouseModel(t)
+	_ = m.View()
+	listed := map[string]bool{}
+	for _, h := range m.overlayHits.hits {
+		listed[h.id] = true
+	}
+	if listed[settingsHitSection+strconv.Itoa(int(ssSupport))] || !listed[settingsHitSection+strconv.Itoa(int(ssAbout))] {
+		t.Errorf("sections listed: %v", listed)
+	}
+}
+
+// About's link opens the sponsor page by key and by mouse, and so does the
+// command. About stays open behind the browser.
+func TestSupportOpensSponsorPage(t *testing.T) {
+	const want = "https://github.com/sponsors/allisonhere?frequency=one-time&sponsor=allisonhere"
+	var opened []string
+	was := browserOpen
+	browserOpen = func(_, url string) error { opened = append(opened, url); return nil }
+	t.Cleanup(func() { browserOpen = was })
+	run := func(cmd tea.Cmd) {
+		t.Helper()
+		if cmd == nil {
+			t.Fatal("nothing opened")
+		}
+		if batch, ok := cmd().(tea.BatchMsg); ok {
+			for _, c := range batch {
+				if c != nil {
+					c()
+				}
+			}
+		}
+	}
+	m := settingsMouseModel(t)
+	m.settings.setActiveSection(ssAbout)
+	m.settings.setFocusedPane(settingsPaneDetail)
+	m.settings.setFocusedField(sfAboutSupport)
+	_ = m.View()
+	for _, msg := range []tea.Msg{tea.KeyMsg{Type: tea.KeyEnter}, clickOverlayHit(t, m, settingsHitButton+strconv.Itoa(int(sfAboutSupport)))} {
+		next, cmd := m.Update(msg)
+		run(cmd)
+		if got := next.(Model); got.overlay != overlaySettings || got.settings.activeSection != ssAbout {
+			t.Errorf("%v left the About page", msg)
+		}
+	}
+	_, cmd := NewModel(nil, config.DefaultConfig(), "dev", false).executeCommand("support")
+	run(cmd)
+	if !slices.Equal(opened, []string{want, want, want}) {
+		t.Errorf("opened %q", opened)
+	}
+}
+
 func TestAboutSupportEntryNavigatesToUnifiedPage(t *testing.T) {
+	withSupportPage(t)
 	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
 	s.setActiveSection(ssAbout)
 	s.setFocusedPane(settingsPaneDetail)
@@ -113,6 +180,7 @@ func TestAboutSupportEntryNavigatesToUnifiedPage(t *testing.T) {
 }
 
 func TestSupportCommandRegistrationAndNavigation(t *testing.T) {
+	withSupportPage(t)
 	m := NewModel(nil, config.DefaultConfig(), "dev", false)
 	found := false
 	for _, item := range m.mainCommandItems() {

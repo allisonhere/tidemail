@@ -256,7 +256,7 @@ other themes changes. Meaning never rests on tone alone:
 | Errors, warnings, success | Status bar pills in three loudness steps with a glyph: `✗` error (the strongest ink as a fill), `!` warning or pending action (a mid-tone fill; the undo pill drains tonally), `✓` success (a quiet raised chip). Alert text uses the same three tones. |
 | Disabled / enabled | Muted text and the `●` / `○` toggles, as on every theme. |
 | Annotation tags | A tonal scale with their usual glyphs and labels; see below. |
-| About and Support pages | Their illustrations are drawn in gray. |
+| About page | Its illustration is drawn in gray. |
 | Per-account colors | Not drawn, as on `vt100` and `vt52`. The saved colors are kept and return on any other theme. |
 
 ### Tags

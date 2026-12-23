@@ -2351,8 +2351,7 @@ Dialogs take mouse input too:
 - In Settings, click a section or field to focus it. A text row opens for
   typing on the first click. Toggles flip on the first
   click. Pickers cycle and actions run on a further click. The buttons on the
-  Support and About pages (Buy me a coffee, Copy link, Star on GitHub, Support
-  Tidemail, Repository, Issues) press on the first click. Account and contact
+  About page (Support Tidemail, Repository, Issues) press on the first click. Account and contact
   form fields, classification fields and choices, and Compose header fields can
   also be selected by clicking. A second click on a schedule calendar day
   chooses it. The Compose body still supports caret placement and drag selection.
@@ -2432,15 +2431,14 @@ selection while it's enabled.
 - **OpenAI-compatible** connects to any server with the OpenAI Chat Completions API at a base URL you give: [OpenRouter](https://openrouter.ai), 9Router, LiteLLM, vLLM, LM Studio, llama.cpp, or a company AI gateway. **Preset** fills in the address of a known one (**Custom** keeps your own). **Base URL** usually ends in `/v1`; an address with no path gets `/v1`. A remote server must use `https://`; plain `http://` is allowed only for a server on this computer (`localhost`, `127.0.0.1`), so a key and your mail never cross the network unencrypted. **API key** is optional, since local servers usually want none, and is sent as a `Bearer` token. **Model** is the name the server uses, such as `openai/gpt-4o-mini` on OpenRouter. **Test connection** checks the address, the key and the model; when the model is empty or not on the server it names some of the server's models. In `config.toml` the provider is `openai-compatible`, with `compatible_url` and `compatible_model`; the key goes to the keychain (see [Passwords and API keys](#passwords-and-api-keys))
 - Filters: your filters at a glance, the **Run filters on new mail** switch, and buttons to open **Manage filters**, build a filter by hand, or describe one in English (see [Filters](#filters)); and **Retention**, which moves old mail out of a folder on a schedule, with its own **Run retention policies** switch (see [Retention](#retention))
 - Advanced: logs and feed max body size
-- Support: an animated neon café scene with a midnight blue and violet backdrop, cyan buttons, and pink and lilac lights (swaying string lights, a steaming mug, Pac-Man chasing a coffee cup). On the first pass, he catches the coffee near the center of the counter in a slow, expanding neon explosion whose dots fade to white, hops upward, and falls into smaller gravity-driven bounces until he settles. A broom sweeps him off the right edge and the counter stays empty until you reopen the page. Choose the Buy me a coffee or Copy link button with Up/Down and press Enter; Ctrl+C also copies the link, and Esc returns to Settings sections. Beside them (under them in a narrow pane), **Star on GitHub** opens the repository for people who are not able to sponsor: a star is free and helps other people find TideMail
 - About: Support Tidemail, repository, and issue links, shown over an animated night-sea scene (stars, moon, a self-drawing TIDEMAIL wordmark, and rolling waves). The animation settles after about 40 seconds
-- Plain (VT52) themes keep the original static About and Support pages instead of the animated scenes
+- Plain (VT52) themes keep the original static About page instead of the animated scene
 
-Open the command palette with `:` or `Ctrl+P` and choose **Support Tidemail**
-to go directly to the same Support page. Browser-launch failures leave the URL
-in the status line so it can still be copied. Tidemail does not show donation
-prompts during normal email use. A Pac-Man and coffee cup circle the page's
-white dotted border only while Support is open.
+**Support Tidemail** on the About page opens GitHub Sponsors in your browser,
+set to a one-time amount. The command palette (`:` or `Ctrl+P`) has it too, as
+**Support Tidemail**. Browser-launch failures leave the URL in the status line
+so it can still be copied. Tidemail does not show donation prompts during normal
+email use.
 
 ### Pending read/unread changes
 

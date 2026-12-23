@@ -2,6 +2,14 @@ package ui
 
 const githubSponsorsURL = "https://github.com/sponsors/allisonhere"
 
+// sponsorOnceURL opens GitHub Sponsors on its one-time amounts. Support on the
+// About page leads there.
+const sponsorOnceURL = githubSponsorsURL + "?frequency=one-time&sponsor=allisonhere"
+
+// showSupportPage lists the Support page in Settings. While it is off the page
+// is only hidden: About and the Support command open sponsorOnceURL instead.
+var showSupportPage = false
+
 // SupportLink is the single source of truth for support providers shown in the
 // app.
 type SupportLink struct {

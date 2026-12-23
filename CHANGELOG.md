@@ -51,6 +51,9 @@ All notable changes to TideMail are documented in this file.
 - In compose with Vim keys, `Ctrl+D` and `Ctrl+R` in the body belong to the
   editor (`Ctrl+R` redoes), so they no longer send the message or remove an
   attachment. `Ctrl+S` and `:w` still send.
+- Settings no longer has a **Support** page. **Support Tidemail** on the About
+  page and in the command palette opens GitHub Sponsors in your browser, set to
+  a one-time amount.
 
 ### Fixed
 

@@ -316,6 +316,9 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		m.overlay = overlaySettings
 		return m, cmd
 	case "support":
+		if !showSupportPage {
+			return m, m.openBrowserCmd(sponsorOnceURL)
+		}
 		cmd := m.rescanCustomThemes()
 		m.settings = m.newSettingsPanel()
 		m.settings.pluginsAvailable = m.pluginsVisible()

@@ -175,6 +175,7 @@ const (
 	settingsActionNewRetention
 	settingsActionOpenSupport
 	settingsActionCopySupport
+	settingsActionSponsor
 )
 
 const (
@@ -864,15 +865,28 @@ func (s *Settings) setActiveSection(section settingsSection) {
 	s.applyFocus()
 }
 
+// sectionListed reports whether a section is in the list on the left.
+func sectionListed(section settingsSection) bool {
+	return section != ssSupport || showSupportPage
+}
+
 func (s *Settings) nextSection() settingsSection {
-	return (s.activeSection + 1) % settingsSectionCount
+	next := (s.activeSection + 1) % settingsSectionCount
+	if !sectionListed(next) {
+		next++ // About always follows
+	}
+	return next
 }
 
 func (s *Settings) prevSection() settingsSection {
 	if s.activeSection == 0 {
 		return settingsSectionCount - 1
 	}
-	return s.activeSection - 1
+	prev := s.activeSection - 1
+	if !sectionListed(prev) {
+		prev--
+	}
+	return prev
 }
 
 func (s *Settings) ensureSectionFieldVisible(section settingsSection) {
@@ -1086,6 +1100,8 @@ func settingsActionURL(action settingsAction) string {
 		return tideRepoURL
 	case settingsActionOpenIssues:
 		return tideIssuesURL
+	case settingsActionSponsor:
+		return sponsorOnceURL
 	default:
 		return ""
 	}
@@ -2207,6 +2223,10 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 
 	case sfAboutSupport:
 		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
+			if !showSupportPage {
+				s.action = settingsActionSponsor
+				break
+			}
 			s.setActiveSection(ssSupport)
 			s.setFocusedPane(settingsPaneDetail)
 			if len(supportLinks) > 0 {
@@ -2438,6 +2458,9 @@ func (s Settings) viewSectionsPane(width, height int, chrome managerChrome) stri
 	blank := lipgloss.NewStyle().Background(chrome.baseBg).Width(width).Render("")
 	rows := make([]string, 0, settingsSectionCount*2)
 	for i, label := range settingsSectionLabels {
+		if !sectionListed(settingsSection(i)) {
+			continue
+		}
 		selected := settingsSection(i) == s.activeSection
 		subtitle := ""
 		if settingsSection(i) == ssAI && s.providerIdx > 0 {
