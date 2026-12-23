@@ -306,13 +306,16 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 // sync, using the already-connected client. newMsgs may lack DB ids (they come
 // straight off the wire), so it re-reads the mailbox to recover ids by UID.
 //
+// Folders that hold filed mail are left alone: a message moved there looks new,
+// and a delete rule would erase it from Trash for good.
+//
 // It returns the messages that should still count as new arrivals in this
 // mailbox — i.e. those NOT acted on by a rule. A message that was moved,
 // archived, sent to spam, deleted, or marked read is filtered out so the caller
 // does not report it in NewCount or raise a "new mail" notification for it. One that
 // was only tagged is still new mail.
 func applyRulesOnArrival(ctx context.Context, database *db.DB, client *imapClient.Client, mailbox db.Mailbox, newMsgs []db.Message, deferPluginTags bool) ([]db.Message, error) {
-	if len(newMsgs) == 0 {
+	if len(newMsgs) == 0 || !db.ReceivesMail(mailbox) {
 		return newMsgs, nil
 	}
 	records, err := database.ListRules()

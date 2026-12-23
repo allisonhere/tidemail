@@ -72,6 +72,10 @@ All notable changes to TideMail are documented in this file.
   Trash folder. It now asks first, names the account, and suggests adding a
   Trash folder.
 
+- Filters no longer act on mail in Sent, Drafts, Trash, Spam or Archive. An
+  unread message moved to one of these folders was taken for new mail there. A
+  filter could then move it out again, and a filter that deletes mail could
+  erase it from Trash for good.
 - Mail sent while offline now goes out by itself once there is a connection.
   Before, TideMail gave up after three tries, a minute apart, and the message
   stayed in the Outbox as failed until you retried it. Scheduled mail that came

@@ -542,6 +542,10 @@ computer; an AI provider is only ever used to help write them. Find them under
 **Settings → Filters** (the section after AI) or **Manage filters** in the
 command palette.
 
+Filters run on new mail in the Inbox and in folders of your own. They leave Sent,
+Drafts, Trash, Spam and Archive alone, with the folders inside them, so mail you
+have filed or deleted stays where you put it.
+
 **Settings → Filters** shows your rules at a glance, starts a new one, and has the
 **Run filters on new mail** switch. Off pauses every filter on arriving mail
 (`filters_enabled = false` in `config.toml`); testing and running a filter by

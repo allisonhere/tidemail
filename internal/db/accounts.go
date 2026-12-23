@@ -523,6 +523,31 @@ func (db *DB) FindSentMailbox(accountID int64) (Mailbox, error) {
 	return Mailbox{}, fmt.Errorf("sent mailbox not found")
 }
 
+// ReceivesMail reports whether mail arrives in mb. It is false for the folders
+// that hold mail someone has already dealt with or written: Sent, Drafts,
+// Trash, Junk, Archive, any folder inside one of them, and views of mail kept
+// elsewhere, such as Gmail's Starred. A message moved there is new to the
+// folder, but has not just arrived.
+func ReceivesMail(mb Mailbox) bool {
+	for _, flag := range mb.Flags {
+		switch strings.ToLower(flag) {
+		case `\sent`, `\drafts`, `\trash`, `\junk`, `\archive`, `\all`, `\flagged`, `\important`:
+			return false
+		}
+	}
+	names := []string{mb.Name, mb.DisplayName}
+	if mb.Delimiter != "" {
+		names = append(names, strings.Split(mb.Name, mb.Delimiter)...)
+	}
+	for _, name := range names {
+		if isCommonSentMailboxName(name) || isCommonDraftsMailboxName(name) || isCommonTrashMailboxName(name) ||
+			isCommonJunkMailboxName(name) || isCommonArchiveMailboxName(name) {
+			return false
+		}
+	}
+	return true
+}
+
 // isCommonSentMailboxName covers both hierarchy delimiters, since a dot-
 // delimited server yields "INBOX.Sent" where Gmail yields "[Gmail]/Sent Mail".
 func isCommonSentMailboxName(name string) bool {
