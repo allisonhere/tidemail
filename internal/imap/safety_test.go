@@ -3,6 +3,7 @@ package imap
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/allisonhere/tidemail/internal/config"
+	"github.com/emersion/go-imap/v2"
 )
 
 func TestFetchSincePagePreservesReadState(t *testing.T) {
@@ -155,9 +157,9 @@ func TestIncrementalPagesIncludeOldDatedMoves(t *testing.T) {
 	}
 }
 
-// sinceRejectingProxy forwards IMAP traffic to port but answers any command
-// using SINCE with NO, as Seznam's server does for go-imap's quoted dates.
-func sinceRejectingProxy(t *testing.T, port int) (int, *atomic.Int32) {
+// searchRejectingProxy forwards IMAP traffic to port but answers any command
+// containing match with reply, counting how many searches were rejected.
+func searchRejectingProxy(t *testing.T, port int, match, reply string) (int, *atomic.Int32) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -200,11 +202,11 @@ func sinceRejectingProxy(t *testing.T, port int) (int, *atomic.Int32) {
 					if err != nil {
 						return
 					}
-					if strings.Contains(line, " SINCE ") {
+					if strings.Contains(line, match) {
 						rejected.Add(1)
 						tag := strings.Fields(line)[0]
 						mu.Lock()
-						_, _ = client.Write([]byte(tag + " NO SEARCH: mtd: internal error: Bad token (expecting date specification)\r\n"))
+						_, _ = client.Write([]byte(tag + " " + reply + "\r\n"))
 						mu.Unlock()
 						continue
 					}
@@ -216,6 +218,20 @@ func sinceRejectingProxy(t *testing.T, port int) (int, *atomic.Int32) {
 		}
 	}()
 	return ln.Addr().(*net.TCPAddr).Port, &rejected
+}
+
+// sinceRejectingProxy answers any command using SINCE with NO, as Seznam's
+// server does for go-imap's quoted dates.
+func sinceRejectingProxy(t *testing.T, port int) (int, *atomic.Int32) {
+	t.Helper()
+	return searchRejectingProxy(t, port, " SINCE ", "NO SEARCH: mtd: internal error: Bad token (expecting date specification)")
+}
+
+// orRejectingProxy answers go-imap's parenthesized OR search key with the BAD
+// reply azet.sk returns, as reported in #310.
+func orRejectingProxy(t *testing.T, port int) (int, *atomic.Int32) {
+	t.Helper()
+	return searchRejectingProxy(t, port, " OR ", "BAD Server error: sequence item 1: expected string, list found")
 }
 
 func TestIncrementalSyncFallsBackWhenServerRejectsSince(t *testing.T) {
@@ -257,5 +273,139 @@ func TestIncrementalSyncFallsBackWhenServerRejectsSince(t *testing.T) {
 	}
 	if got := rejected.Load(); got != 1 {
 		t.Fatalf("server saw %d SINCE searches, want 1 before falling back", got)
+	}
+}
+
+func TestIncrementalSyncFallsBackWhenServerRejectsOrSearch(t *testing.T) {
+	port, cleanup := startTestServer(t)
+	defer cleanup()
+	for range 5 {
+		appendTestMessage(t, port, "INBOX", false)
+	}
+	proxyPort, rejected := orRejectingProxy(t, port)
+	c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: proxyPort, User: "testuser", Password: "testpass"})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	since := time.Now().Add(-24 * time.Hour)
+	// No cache yet: this sync uses SINCE alone, which the proxy accepts. It
+	// warms the cache so the next sync sends the fused SINCE/UID OR criteria.
+	msgs, more, err := c.FetchSincePage(ctx, "INBOX", since, 3, nil)
+	if err != nil || !more || len(msgs) != 3 {
+		t.Fatalf("first page: %d messages, more=%v, err=%v", len(msgs), more, err)
+	}
+	known := map[uint32]bool{}
+	for _, m := range msgs {
+		known[m.UID] = true
+	}
+	appendTestMessage(t, port, "INBOX", false)
+	appendTestMessage(t, port, "INBOX", false)
+	msgs, more, err = c.FetchSincePage(ctx, "INBOX", since, 3, known)
+	if err != nil || more || len(msgs) != 2 {
+		t.Fatalf("second page: %d messages, more=%v, err=%v", len(msgs), more, err)
+	}
+	for _, m := range msgs {
+		if known[m.UID] {
+			t.Fatalf("UID %d fetched twice", m.UID)
+		}
+	}
+	if got := rejected.Load(); got != 1 {
+		t.Fatalf("server saw %d OR searches, want 1 before falling back", got)
+	}
+}
+
+func TestFetchSincePageDoesNotRetryUIDOnlySearch(t *testing.T) {
+	port, cleanup := startTestServer(t)
+	defer cleanup()
+	appendTestMessage(t, port, "INBOX", false)
+	proxyPort, rejected := searchRejectingProxy(t, port, "UID SEARCH", "BAD Server error: search failed")
+	c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: proxyPort, User: "testuser", Password: "testpass"})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	// A previous SINCE rejection left the connection on the UID-only search.
+	// If that search itself fails, retrying the same criterion would only
+	// duplicate the request.
+	c.sinceRejected = true
+	if _, _, err := c.FetchSincePage(ctx, "INBOX", time.Now().Add(-24*time.Hour), 3, nil); err == nil {
+		t.Fatal("expected the rejected UID search to fail")
+	}
+	if got := rejected.Load(); got != 1 {
+		t.Fatalf("server saw %d UID SEARCH commands, want 1 (no retry after a failed UID-only search)", got)
+	}
+}
+
+func TestFetchSincePageLimitZero(t *testing.T) {
+	t.Run("initial sync fetches all messages", func(t *testing.T) {
+		port, cleanup := startTestServer(t)
+		defer cleanup()
+		for range 3 {
+			appendTestMessage(t, port, "INBOX", false)
+		}
+		c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: port, User: "testuser", Password: "testpass"})
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := c.Connect(ctx); err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+
+		msgs, more, err := c.FetchSincePage(ctx, "INBOX", time.Time{}, 0, nil)
+		if err != nil || more || len(msgs) != 3 {
+			t.Fatalf("got %d messages, more=%v, err=%v; want all 3", len(msgs), more, err)
+		}
+	})
+
+	t.Run("incremental sync uses the default page size", func(t *testing.T) {
+		port, cleanup := startTestServer(t)
+		defer cleanup()
+		for range MessagesPerInitialSync + 1 {
+			appendTestMessage(t, port, "INBOX", false)
+		}
+		c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: port, User: "testuser", Password: "testpass"})
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := c.Connect(ctx); err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+
+		msgs, more, err := c.FetchSincePage(ctx, "INBOX", time.Now().Add(-24*time.Hour), 0, nil)
+		if err != nil || !more || len(msgs) != MessagesPerInitialSync {
+			t.Fatalf("got %d messages, more=%v, err=%v; want default page of %d from %d", len(msgs), more, err, MessagesPerInitialSync, MessagesPerInitialSync+1)
+		}
+	})
+}
+
+func TestIncrementalSyncFetchErrorIsNotMasked(t *testing.T) {
+	port, cleanup := startTestServer(t)
+	defer cleanup()
+	for range 5 {
+		appendTestMessage(t, port, "INBOX", false)
+	}
+	proxyPort, _ := searchRejectingProxy(t, port, " FETCH ", "NO FETCH failed")
+	c := New(config.AccountConfig{IMAPHost: "127.0.0.1", IMAPPort: proxyPort, User: "testuser", Password: "testpass"})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	// The search finds more than the page limit and then the FETCH fails:
+	// the server error must reach the caller, not be replaced by the
+	// "incremental page made no progress" diagnostic.
+	msgs, _, err := c.FetchSincePage(ctx, "INBOX", time.Now().Add(-24*time.Hour), 3, nil)
+	var imapErr *imap.Error
+	if !errors.As(err, &imapErr) || imapErr.Type != imap.StatusResponseTypeNo || imapErr.Text != "FETCH failed" {
+		t.Fatalf("got %d messages, err=%v; want *imap.Error type NO with text %q", len(msgs), err, "FETCH failed")
 	}
 }
