@@ -4,7 +4,7 @@ TideMail is a keyboard-first TUI email client for the terminal, built in Go with
 Bubble Tea. It supports multiple IMAP/SMTP accounts, a unified inbox, AI summaries,
 and push or interval sync. See `docs/architecture.md` for the architecture map.
 
-Current release: **v1.13.0**. Changes on `main` since then are listed under
+Current release: **v1.14.0**. Changes on `main` since then are listed under
 `## Unreleased` in `CHANGELOG.md`.
 
 - **IMAP UID safety**: message fetches and read/star/move/delete actions reject

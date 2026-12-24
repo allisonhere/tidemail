@@ -51,7 +51,7 @@
 | `Ctrl+Z` | Cancel a send still in its delay; in Needs You or Waiting on Them, undo the latest dismiss or stop; otherwise undo the latest pending delete, archive, or move |
 | `Ctrl+G` in message search | Search the mail servers for the current query |
 | `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list. In a filter description, a new `#name` offers **+ create tag** |
-| `n`, `e`, `E`, `d` `d`, `a` `a` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels); run every enabled rule on all cached mail (a second `a` confirms, any other key cancels) |
+| `n`, `e`, `E`, `d` `d`, `a` `a` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels); run every enabled rule on all cached mail outside Trash (a second `a` confirms, any other key cancels) |
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
 | `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |
 | `O` | Open the Outbox |

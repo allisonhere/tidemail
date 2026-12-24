@@ -544,7 +544,9 @@ command palette.
 
 Filters run on new mail in the Inbox and in folders of your own. They leave Sent,
 Drafts, Trash, Spam and Archive alone, with the folders inside them, so mail you
-have filed or deleted stays where you put it.
+have filed or deleted stays where you put it. Running every filter by hand
+(`a` `a` in **Manage filters**) covers all folders except Trash, where a filter
+that deletes mail would erase it for good.
 
 **Settings → Filters** shows your rules at a glance, starts a new one, and has the
 **Run filters on new mail** switch. Off pauses every filter on arriving mail
@@ -2061,7 +2063,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Ctrl+Z` | Cancel a send still in its delay; in Needs You or Waiting on Them, undo the latest dismiss or stop; otherwise undo the latest pending delete, archive, or move |
 | `Ctrl+G` in message search | Search the mail servers for the current query |
 | `#` / `!` while typing a search or a filter description | `#` opens the tag list (search and filter boxes), `!` the folder list (filter box); `↑`/`↓` choose, `Tab` or `Enter` insert, `Esc` closes the list. In a filter description, a new `#name` offers **+ create tag** |
-| `n`, `e`, `E`, `d` `d`, `a` `a` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels); run every enabled rule on all cached mail (a second `a` confirms, any other key cancels) |
+| `n`, `e`, `E`, `d` `d`, `a` `a` in Manage filters | New rule (build by hand or describe it); edit the selected rule in the form; reword it with the AI; delete it (a second `d` confirms, any other key cancels); run every enabled rule on all cached mail outside Trash (a second `a` confirms, any other key cancels) |
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
 | `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |
 | `O` | Open the Outbox |

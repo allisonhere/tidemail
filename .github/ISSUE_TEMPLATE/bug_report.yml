@@ -12,7 +12,7 @@ body:
     attributes:
       label: TideMail version
       description: Run `tidemail --version`.
-      placeholder: v1.13.0
+      placeholder: v1.14.0
     validations:
       required: true
   - type: input

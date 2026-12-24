@@ -64,7 +64,7 @@ type filterManager struct {
 	// deleteArmed is the rule the first press of delete is waiting to confirm.
 	deleteArmed int64
 	// runAllArmed says the first press of "a" is waiting for a second press
-	// before every enabled rule runs on all cached mail.
+	// before every enabled rule runs on all cached mail outside Trash.
 	runAllArmed bool
 }
 
@@ -241,11 +241,11 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if enabled == 1 {
 				noun = "rule"
 			}
-			m.filterManager.status = fmt.Sprintf("press a again to run %d enabled %s on all cached mail in every folder; any other key cancels", enabled, noun)
+			m.filterManager.status = fmt.Sprintf("press a again to run %d enabled %s on all cached mail outside Trash; any other key cancels", enabled, noun)
 			return m, nil
 		}
-		m.filterManager.status = "running all rules on all mail…"
-		return m, m.applyRulesCmd(m.allMailboxIDs(), false, 0)
+		m.filterManager.status = "running all rules on mail outside Trash…"
+		return m, m.applyRulesCmd(m.runAllMailboxIDs(), false, 0)
 	}
 	return m, nil
 }
@@ -505,8 +505,8 @@ func (m Model) finishSaveDraftRule(intent filterSaveIntent) (tea.Model, tea.Cmd)
 		}
 		m.filterManager.status = "saved"
 	case filterSaveRunAll:
-		m.filterManager.status = "saved, running on all mail…"
-		return m, m.applyRulesCmd(m.allMailboxIDs(), false, 0)
+		m.filterManager.status = "saved, running on mail outside Trash…"
+		return m, m.applyRulesCmd(m.runAllMailboxIDs(), false, 0)
 	default:
 		m.filterManager.status = "saved"
 	}
@@ -672,7 +672,7 @@ func (m Model) runSelectedRule(dryRun bool) (tea.Model, tea.Cmd) {
 // Within each in-scope account we run the inboxes only. That is what a filter
 // means: it processes arriving mail. Sweeping every folder would drag messages
 // back out of Sent, Archive, and Trash into the rule's target. "a" remains the
-// deliberate run-over-all-mail escape hatch.
+// deliberate escape hatch that covers the other folders too.
 func (m Model) filterRunMailboxIDs(rule *db.RuleRecord) []int64 {
 	if rule == nil {
 		return nil
@@ -689,10 +689,14 @@ func (m Model) filterRunMailboxIDs(rule *db.RuleRecord) []int64 {
 	return ids
 }
 
-func (m Model) allMailboxIDs() []int64 {
+// runAllMailboxIDs returns the mailboxes "a" covers: every one except Trash,
+// where a delete rule would erase mail for good.
+func (m Model) runAllMailboxIDs() []int64 {
 	ids := make([]int64, 0, len(m.mailboxes))
 	for _, mb := range m.mailboxes {
-		ids = append(ids, mb.ID)
+		if !db.InTrash(mb) {
+			ids = append(ids, mb.ID)
+		}
 	}
 	return ids
 }

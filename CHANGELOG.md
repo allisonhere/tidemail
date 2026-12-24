@@ -4,7 +4,7 @@ Please report bugs ;)
 
 All notable changes to TideMail are documented in this file.
 
-## Unreleased
+## v1.14.0
 
 ### Added
 
@@ -13,7 +13,8 @@ All notable changes to TideMail are documented in this file.
   use `<img src="logo.png">` with `logo.png` beside the signature HTML file.
   Remote URLs stay remote. For an unsupported local image, set
   `data-remote-src="https://example.com/logo.svg"` on the image to use that URL
-  instead. This setting is off by default.
+  instead. This setting is off by default. Contributed by @nathansizemore.
+  ([#289](https://github.com/allisonhere/tidemail/pull/289))
 - Help has guides. Press `?`, then `g` (or choose **Guides** at the bottom of
   the list) to read the TideMail guides without an internet connection. `/`
   searches all guides, `Tab` and `Enter` follow links, `Backspace` goes back,
@@ -57,27 +58,18 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
-- Clicking **Read** or the notification body now brings TideMail to the front on
-  KDE Plasma 6 too, not only on Hyprland, so the notified message opens in a
-  visible window. KDE activation only raises a terminal process with a single
-  window; ambiguous multi-window terminals report an error, and TideMail
-  reports an error unless the window actually becomes active. KWin's activation
-  policy still decides whether another virtual desktop switches. Contributed
-  by @sgmakgg. ([#303](https://github.com/allisonhere/tidemail/pull/303))
+- Filters no longer act on mail in Sent, Drafts, Trash, Spam or Archive. An
+  unread message moved to one of these folders was taken for new mail there. A
+  filter could then move it out again, and a filter that deletes mail could
+  erase it from Trash for good. Running every filter by hand (`a` `a` in Manage
+  filters) still covers the other folders, but now skips Trash too.
+- `d` no longer deletes mail for good without warning when the account has no
+  Trash folder. It now asks first, names the account, and suggests adding a
+  Trash folder.
 - A retention age with an enormous number, such as a 19-digit count of weeks,
   is now refused. Before, the number could wrap around and be read as a few
   days or months, so the policy would move mail far sooner than intended.
   Contributed by @baimocn. ([#305](https://github.com/allisonhere/tidemail/pull/305))
-- `d` no longer deletes mail for good without warning when the account has no
-  Trash folder. It now asks first, names the account, and suggests adding a
-  Trash folder.
-
-- Mail that arrives while the Inbox is syncing now shows up right after that
-  sync. Before, it could take until the next new message or up to 30 minutes.
-- Filters no longer act on mail in Sent, Drafts, Trash, Spam or Archive. An
-  unread message moved to one of these folders was taken for new mail there. A
-  filter could then move it out again, and a filter that deletes mail could
-  erase it from Trash for good.
 - Mail sent while offline now goes out by itself once there is a connection.
   Before, TideMail gave up after three tries, a minute apart, and the message
   stayed in the Outbox as failed until you retried it. Scheduled mail that came
@@ -88,19 +80,30 @@ All notable changes to TideMail are documented in this file.
   gives the computer's IP address, for example `[192.168.1.20]`, as the mail
   standard asks. Reported by @stemberajan, diagnosed by @sgmakgg.
   ([#309](https://github.com/allisonhere/tidemail/issues/309))
-- Sync no longer fails with "uid search: … Bad token (expecting date
-  specification)" on mail servers that reject date searches, such as
-  Seznam's. TideMail now looks for new mail by message number on those
-  servers.
+- Sync no longer fails with "uid search: …" on mail servers that reject date
+  searches, such as Seznam's and azet.sk's. TideMail now looks for new mail by
+  message number on those servers. Reported by @stemberajan, with the azet.sk
+  cause traced by @sgmakgg.
+  ([#292](https://github.com/allisonhere/tidemail/issues/292),
+  [#310](https://github.com/allisonhere/tidemail/issues/310))
 - One message with an incomplete sender or recipient address no longer stops a
   whole folder from syncing with "in envelope: … in address: … expected SP".
   When the server describes such a message in a form TideMail can't read,
   TideMail connects again and reads the messages' own headers instead. Reported
   by @stemberajan. ([#312](https://github.com/allisonhere/tidemail/issues/312))
-
+- Mail that arrives while the Inbox is syncing now shows up right after that
+  sync. Before, it could take until the next new message or up to 30 minutes.
 - Input methods such as Mozc, fcitx and ibus now show uncommitted text and
   their candidate list at the cursor in text fields, including compose's
-  Subject and message body, instead of in the bottom-left corner.
+  Subject and message body, instead of in the bottom-left corner. Reported by
+  @norik1931. ([#293](https://github.com/allisonhere/tidemail/issues/293))
+- Clicking **Read** or the notification body now brings TideMail to the front on
+  KDE Plasma 6 too, not only on Hyprland, so the notified message opens in a
+  visible window. KDE activation only raises a terminal process with a single
+  window; ambiguous multi-window terminals report an error, and TideMail
+  reports an error unless the window actually becomes active. KWin's activation
+  policy still decides whether another virtual desktop switches. Contributed
+  by @sgmakgg. ([#303](https://github.com/allisonhere/tidemail/pull/303))
 
 ## v1.13.0
 

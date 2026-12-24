@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -535,17 +536,30 @@ func ReceivesMail(mb Mailbox) bool {
 			return false
 		}
 	}
-	names := []string{mb.Name, mb.DisplayName}
-	if mb.Delimiter != "" {
-		names = append(names, strings.Split(mb.Name, mb.Delimiter)...)
-	}
-	for _, name := range names {
+	for _, name := range pathNames(mb) {
 		if isCommonSentMailboxName(name) || isCommonDraftsMailboxName(name) || isCommonTrashMailboxName(name) ||
 			isCommonJunkMailboxName(name) || isCommonArchiveMailboxName(name) {
 			return false
 		}
 	}
 	return true
+}
+
+// InTrash reports whether mb is a Trash folder or a folder inside one, where
+// deleting a message erases it.
+func InTrash(mb Mailbox) bool {
+	return slices.ContainsFunc(mb.Flags, func(flag string) bool { return strings.EqualFold(flag, `\Trash`) }) ||
+		slices.ContainsFunc(pathNames(mb), isCommonTrashMailboxName)
+}
+
+// pathNames lists the names a folder can be recognized by: its own, and that of
+// each folder it is inside.
+func pathNames(mb Mailbox) []string {
+	names := []string{mb.Name, mb.DisplayName}
+	if mb.Delimiter != "" {
+		names = append(names, strings.Split(mb.Name, mb.Delimiter)...)
+	}
+	return names
 }
 
 // isCommonSentMailboxName covers both hierarchy delimiters, since a dot-

@@ -329,7 +329,9 @@ command palette.
 
 Filters run on new mail in the Inbox and in folders of your own. They leave Sent,
 Drafts, Trash, Spam and Archive alone, with the folders inside them, so mail you
-have filed or deleted stays where you put it.
+have filed or deleted stays where you put it. Running every filter by hand
+(`a` `a` in **Manage filters**) covers all folders except Trash, where a filter
+that deletes mail would erase it for good.
 
 **Settings → Filters** shows your rules at a glance, starts a new one, and has the
 **Run filters on new mail** switch. Off pauses every filter on arriving mail

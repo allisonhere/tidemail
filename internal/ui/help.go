@@ -330,7 +330,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Delete.Help().Key, "delete selected rule (press twice; any other key cancels)"},
 				{"t", "test selected rule on its accounts' inboxes without changing mail"},
 				{"r", "run selected rule on its accounts' inboxes"},
-				{"a a", "run every enabled rule on all cached mail (a second a confirms; any other key cancels)"},
+				{"a a", "run every enabled rule on all cached mail outside Trash (a second a confirms; any other key cancels)"},
 				{"move", "new destination folders are created when the rule is saved"},
 				{"Add tag", "tags matching mail on the server; type a new name after # (or in the form's Tag row) and choose + create tag; rules after it still run on the same mail"},
 				{"J/K", "move selected rule down/up in priority"},

@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/filter"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -47,6 +50,69 @@ func TestRunAllAsksBeforeRunning(t *testing.T) {
 	}
 	if m.filterManager.runAllArmed {
 		t.Fatal("run-all stayed armed after running")
+	}
+}
+
+// Mail in Trash is erased by a second delete, so a delete rule run over
+// everything must not reach it.
+func TestRunAllLeavesTrashAlone(t *testing.T) {
+	m, database, accA, accB := modelWithTwoAccounts(t)
+	left := map[string]int64{}
+	gone := map[string]int64{}
+	add := func(into map[string]int64, mb db.Mailbox) {
+		t.Helper()
+		id, err := database.UpsertMailbox(mb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := database.UpsertMessage(db.Message{MailboxID: id, UID: 1, From: "newsletter@substack.com", Subject: "Weekly"}); err != nil {
+			t.Fatal(err)
+		}
+		into[mb.Name] = id
+	}
+	add(left, db.Mailbox{AccountID: accA, Name: "INBOX.Trash", DisplayName: "Trash", Delimiter: "."})
+	add(left, db.Mailbox{AccountID: accA, Name: "INBOX.Trash.Old", DisplayName: "Old", Delimiter: "."})
+	add(left, db.Mailbox{AccountID: accB, Name: "Papierkorb", DisplayName: "Papierkorb", Delimiter: "/", Flags: []string{`\Trash`}})
+	add(gone, db.Mailbox{AccountID: accB, Name: "Lists", DisplayName: "Lists", Delimiter: "/"})
+	add(gone, db.Mailbox{AccountID: accB, Name: "Archive", DisplayName: "Archive", Delimiter: "/"})
+	m.mailboxes = append(mustListMailboxes(t, database, accA), mustListMailboxes(t, database, accB)...)
+
+	rule, err := json.Marshal(filter.Rule{
+		Match:      filter.MatchAll,
+		Conditions: []filter.Condition{{Field: filter.FieldFrom, Op: filter.OpContains, Value: "substack.com"}},
+		Action:     filter.Action{Type: filter.ActionDelete},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.UpsertRule(db.RuleRecord{Enabled: true, Name: "delete", JSON: string(rule)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.reloadFilterRules(); err != nil {
+		t.Fatal(err)
+	}
+	m.overlay = overlayFilterManager
+	m.filterManager.mode = fmList
+
+	m, _ = pressRunAllKey(t, m, keyA)
+	if !strings.Contains(m.filterManager.status, "outside Trash") {
+		t.Errorf("question does not say Trash is skipped: %q", m.filterManager.status)
+	}
+	_, cmd := pressRunAllKey(t, m, keyA)
+	run := cmd().(FilterRunMsg)
+	// Both inboxes, Lists and Archive.
+	if run.Err != nil || run.Matched != 4 || run.Applied != 4 {
+		t.Fatalf("run = %+v, want 4 matched and applied", run)
+	}
+	for name, id := range left {
+		if msgs, err := database.ListMessages(id); err != nil || len(msgs) != 1 {
+			t.Errorf("%s: %d messages (%v), want its mail left alone", name, len(msgs), err)
+		}
+	}
+	for name, id := range gone {
+		if msgs, err := database.ListMessages(id); err != nil || len(msgs) != 0 {
+			t.Errorf("%s: %d messages (%v), want the rule applied", name, len(msgs), err)
+		}
 	}
 }
 

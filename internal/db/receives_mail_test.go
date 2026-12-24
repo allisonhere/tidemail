@@ -27,3 +27,23 @@ func TestReceivesMail(t *testing.T) {
 		}
 	}
 }
+
+func TestInTrash(t *testing.T) {
+	for _, tt := range []struct {
+		mb   Mailbox
+		want bool
+	}{
+		{Mailbox{Name: "Trash"}, true},
+		{Mailbox{Name: "INBOX.Trash", DisplayName: "Trash", Delimiter: "."}, true},
+		{Mailbox{Name: "Trash/Old", DisplayName: "Old", Delimiter: "/"}, true},
+		{Mailbox{Name: "Deleted Items", Delimiter: "/"}, true},
+		{Mailbox{Name: "[Gmail]/Papierkorb", Delimiter: "/", Flags: []string{`\HasNoChildren`, `\Trash`}}, true},
+		{Mailbox{Name: "INBOX", Delimiter: "/"}, false},
+		{Mailbox{Name: "Archive", Delimiter: "/", Flags: []string{`\Archive`}}, false},
+		{Mailbox{Name: "Work/Trashy novels", Delimiter: "/"}, false},
+	} {
+		if got := InTrash(tt.mb); got != tt.want {
+			t.Errorf("InTrash(%q, %v) = %v, want %v", tt.mb.Name, tt.mb.Flags, got, tt.want)
+		}
+	}
+}
