@@ -330,8 +330,11 @@ command palette.
 Filters run on new mail in the Inbox and in folders of your own. They leave Sent,
 Drafts, Trash, Spam and Archive alone, with the folders inside them, so mail you
 have filed or deleted stays where you put it. Running every filter by hand
-(`a` `a` in **Manage filters**) covers all folders except Trash, where a filter
-that deletes mail would erase it for good.
+(`a` `a` in **Manage filters**) covers all folders except Trash.
+
+A filter that deletes moves mail to Trash; it never erases it. If the account has
+no Trash folder, TideMail creates one. If the server won't allow that, the mail
+stays where it is and TideMail shows the error.
 
 **Settings → Filters** shows your rules at a glance, starts a new one, and has the
 **Run filters on new mail** switch. Off pauses every filter on arriving mail

@@ -15,13 +15,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-type remoteDeleteAction int
-
-const (
-	remoteDeleteExpunge remoteDeleteAction = iota
-	remoteDeleteMoveToTrash
-)
-
 func (m *Model) renderMessagesPane() string {
 	w := m.messagesPaneContentWidth()
 	h := m.articlesPaneContentHeight()
@@ -487,13 +480,6 @@ func (m *Model) setMessageStarredCmd(msg db.Message, starred bool) tea.Cmd {
 		}
 		return MessageStarredUpdatedMsg{MessageID: msg.ID, MailboxID: msg.MailboxID, Starred: starred}
 	}
-}
-
-func remoteDeletePlan(source db.Mailbox, trash *db.Mailbox) (remoteDeleteAction, *db.Mailbox) {
-	if trash == nil || source.ID == trash.ID || source.Name == trash.Name {
-		return remoteDeleteExpunge, nil
-	}
-	return remoteDeleteMoveToTrash, trash
 }
 
 func (m *Model) openedMessageCmd(msg db.Message) tea.Cmd {

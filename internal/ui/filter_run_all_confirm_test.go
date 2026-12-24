@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,19 +54,21 @@ func TestRunAllAsksBeforeRunning(t *testing.T) {
 	}
 }
 
-// Mail in Trash is erased by a second delete, so a delete rule run over
-// everything must not reach it.
+// Mail in Trash was thrown away on purpose, so a run over everything must not
+// reach it.
 func TestRunAllLeavesTrashAlone(t *testing.T) {
 	m, database, accA, accB := modelWithTwoAccounts(t)
 	left := map[string]int64{}
 	gone := map[string]int64{}
+	uid := uint32(100)
 	add := func(into map[string]int64, mb db.Mailbox) {
 		t.Helper()
 		id, err := database.UpsertMailbox(mb)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := database.UpsertMessage(db.Message{MailboxID: id, UID: 1, From: "newsletter@substack.com", Subject: "Weekly"}); err != nil {
+		uid++
+		if err := database.UpsertMessage(db.Message{MailboxID: id, UID: uid, From: "newsletter@substack.com", Subject: "in " + mb.Name}); err != nil {
 			t.Fatal(err)
 		}
 		into[mb.Name] = id
@@ -105,8 +108,9 @@ func TestRunAllLeavesTrashAlone(t *testing.T) {
 		t.Fatalf("run = %+v, want 4 matched and applied", run)
 	}
 	for name, id := range left {
-		if msgs, err := database.ListMessages(id); err != nil || len(msgs) != 1 {
-			t.Errorf("%s: %d messages (%v), want its mail left alone", name, len(msgs), err)
+		msgs, err := database.ListMessages(id)
+		if err != nil || !slices.ContainsFunc(msgs, func(msg db.Message) bool { return msg.Subject == "in "+name }) {
+			t.Errorf("%s: its own mail is gone from %d messages (%v)", name, len(msgs), err)
 		}
 	}
 	for name, id := range gone {

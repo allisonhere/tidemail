@@ -763,7 +763,7 @@ func (m Model) formPreview(width int, chrome managerChrome) []string {
 		count = "Counting matches…"
 	}
 	if rule.Action.Type == filter.ActionDelete {
-		count += ". Delete removes the mail from the folder."
+		count += ". Delete moves the mail to Trash."
 	}
 	return append(lines, row(muted, count))
 }

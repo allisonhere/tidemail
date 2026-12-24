@@ -690,7 +690,7 @@ func (m Model) filterRunMailboxIDs(rule *db.RuleRecord) []int64 {
 }
 
 // runAllMailboxIDs returns the mailboxes "a" covers: every one except Trash,
-// where a delete rule would erase mail for good.
+// so mail the reader threw away stays there.
 func (m Model) runAllMailboxIDs() []int64 {
 	ids := make([]int64, 0, len(m.mailboxes))
 	for _, mb := range m.mailboxes {

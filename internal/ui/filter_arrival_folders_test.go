@@ -16,8 +16,8 @@ import (
 )
 
 // Moving an unread message gives it a new UID, so the folder it lands in sees
-// it as new. Filters must not take that for arriving mail: a delete rule would
-// erase it from Trash for good, and a move rule would undo the reader's filing.
+// it as new. Filters must not take that for arriving mail: a rule would undo the
+// reader's filing.
 func TestFiltersLeaveFiledMailAlone(t *testing.T) {
 	folders := []string{"INBOX", "Trash", "Archive", "Sent", "Drafts", "Junk", "Lists", "Target"}
 	for _, tt := range []struct {
@@ -25,22 +25,28 @@ func TestFiltersLeaveFiledMailAlone(t *testing.T) {
 		action filter.Action
 		folder string // where the message turns up
 		want   string // where it is after that folder has synced
+		// noTrash starts the account without a Trash folder.
+		noTrash bool
 	}{
-		{"delete rule, mail in Trash", filter.Action{Type: filter.ActionDelete}, "Trash", "Trash"},
-		{"move rule, mail in Trash", filter.Action{Type: filter.ActionMove, Target: "Target"}, "Trash", "Trash"},
-		{"move rule, archived mail", filter.Action{Type: filter.ActionMove, Target: "Target"}, "Archive", "Archive"},
-		{"delete rule, sent mail", filter.Action{Type: filter.ActionDelete}, "Sent", "Sent"},
-		{"delete rule, draft", filter.Action{Type: filter.ActionDelete}, "Drafts", "Drafts"},
-		{"archive rule, spam", filter.Action{Type: filter.ActionArchive}, "Junk", "Junk"},
-		{"move rule, new mail", filter.Action{Type: filter.ActionMove, Target: "Target"}, "INBOX", "Target"},
-		{"delete rule, new mail", filter.Action{Type: filter.ActionDelete}, "INBOX", "Trash"},
-		{"move rule, own folder", filter.Action{Type: filter.ActionMove, Target: "Target"}, "Lists", "Target"},
+		{"delete rule, mail in Trash", filter.Action{Type: filter.ActionDelete}, "Trash", "Trash", false},
+		{"move rule, mail in Trash", filter.Action{Type: filter.ActionMove, Target: "Target"}, "Trash", "Trash", false},
+		{"move rule, archived mail", filter.Action{Type: filter.ActionMove, Target: "Target"}, "Archive", "Archive", false},
+		{"delete rule, sent mail", filter.Action{Type: filter.ActionDelete}, "Sent", "Sent", false},
+		{"delete rule, draft", filter.Action{Type: filter.ActionDelete}, "Drafts", "Drafts", false},
+		{"archive rule, spam", filter.Action{Type: filter.ActionArchive}, "Junk", "Junk", false},
+		{"move rule, new mail", filter.Action{Type: filter.ActionMove, Target: "Target"}, "INBOX", "Target", false},
+		{"delete rule, new mail", filter.Action{Type: filter.ActionDelete}, "INBOX", "Trash", false},
+		{"delete rule, no Trash folder", filter.Action{Type: filter.ActionDelete}, "INBOX", "Trash", true},
+		{"move rule, own folder", filter.Action{Type: filter.ActionMove, Target: "Target"}, "Lists", "Target", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			backend := imapmemserver.New()
 			user := imapmemserver.NewUser("test", "password")
 			backend.AddUser(user)
 			for _, name := range folders {
+				if tt.noTrash && name == "Trash" {
+					continue
+				}
 				if err := user.Create(name, nil); err != nil {
 					t.Fatal(err)
 				}
@@ -63,6 +69,9 @@ func TestFiltersLeaveFiledMailAlone(t *testing.T) {
 			m.cfg.Display.FiltersEnabled = true
 			ids := map[string]int64{"INBOX": inbox.ID}
 			for _, name := range folders[1:] {
+				if tt.noTrash && name == "Trash" {
+					continue
+				}
 				if ids[name], err = database.UpsertMailbox(db.Mailbox{AccountID: inbox.AccountID, Name: name, DisplayName: name, Delimiter: "/"}); err != nil {
 					t.Fatal(err)
 				}
@@ -92,6 +101,13 @@ func TestFiltersLeaveFiledMailAlone(t *testing.T) {
 
 			// The folder it is in, then the one a rule may have moved it to.
 			for _, name := range []string{tt.folder, "Trash", "Target"} {
+				if ids[name] == 0 {
+					trash, err := database.FindTrashMailbox(inbox.AccountID)
+					if err != nil {
+						t.Fatalf("the rule made no Trash folder: %v", err)
+					}
+					ids[name] = trash.ID
+				}
 				m.syncing[ids[name]] = false
 				if result := syncResultOf(t, m.syncMailboxCmd(ids[name], false)); result.Err != nil || result.Warning != nil {
 					t.Fatalf("sync %s: %v / %v", name, result.Err, result.Warning)

@@ -508,33 +508,6 @@ func TestMessageRowCollapsesFoldedHeadersToOneLine(t *testing.T) {
 	}
 }
 
-func TestRemoteDeletePlanMovesToTrashWhenAvailable(t *testing.T) {
-	source := db.Mailbox{ID: 1, AccountID: 10, Name: "INBOX"}
-	trash := db.Mailbox{ID: 2, AccountID: 10, Name: "[Gmail]/Trash", Flags: []string{"\\Trash"}}
-
-	action, target := remoteDeletePlan(source, &trash)
-
-	if action != remoteDeleteMoveToTrash {
-		t.Fatalf("expected move-to-trash delete plan, got %v", action)
-	}
-	if target == nil || target.ID != trash.ID {
-		t.Fatalf("expected trash target, got %+v", target)
-	}
-}
-
-func TestRemoteDeletePlanExpungesWhenAlreadyInTrash(t *testing.T) {
-	source := db.Mailbox{ID: 2, AccountID: 10, Name: "[Gmail]/Trash", Flags: []string{"\\Trash"}}
-
-	action, target := remoteDeletePlan(source, &source)
-
-	if action != remoteDeleteExpunge {
-		t.Fatalf("expected expunge delete plan, got %v", action)
-	}
-	if target != nil {
-		t.Fatalf("expected no target for expunge, got %+v", target)
-	}
-}
-
 func TestMessageRowStylesKeepReverseVideoSelectedColorWithAccountAccent(t *testing.T) {
 	styles := BuildStyles(BuiltinThemes[0], "compact", "square")
 	m := Model{

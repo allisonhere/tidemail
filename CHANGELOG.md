@@ -4,6 +4,15 @@ Please report bugs ;)
 
 All notable changes to TideMail are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- A filter that deletes mail no longer erases it for good when the account has
+  no Trash folder. TideMail now creates the folder and moves the mail there. If
+  the server won't allow that, the mail stays where it is and the error is
+  shown.
+
 ## v1.14.0
 
 ### Added

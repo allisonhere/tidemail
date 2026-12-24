@@ -14,11 +14,11 @@ import (
 
 // applyFilterAction performs a rule's action on msg, mutating both the IMAP
 // server (when client != nil and the message has a UID) and the local database.
-// It resolves — and for move/spam creates — the destination folder as needed.
+// It resolves — and for move/spam/delete creates — the destination folder as needed.
 // client may be nil for local-only accounts (no IMAPHost) and dry tests.
 //
-// It returns acted=true when the message was actually changed (moved, deleted,
-// marked, ...). acted=false with a nil error means the action was a no-op.
+// It returns acted=true when the message was actually changed (moved, marked,
+// tagged). acted=false with a nil error means the action was a no-op.
 func applyFilterAction(ctx context.Context, database *db.DB, client *imapClient.Client, source db.Mailbox, msg db.Message, action filter.Action) (bool, error) {
 	// Every remote write below acts on msg.UID in source.
 	ctx = uidWriteContext(ctx, database, source.ID, source.Name)
@@ -62,24 +62,16 @@ func applyFilterAction(ctx context.Context, database *db.DB, client *imapClient.
 		return moveMessage(ctx, database, client, source, msg, target)
 
 	case filter.ActionDelete:
-		var trash *db.Mailbox
-		if t, err := database.FindTrashMailbox(source.AccountID); err == nil {
-			trash = &t
-		}
-		if client != nil && msg.UID != 0 {
-			plan, target := remoteDeletePlan(source, trash)
-			if plan == remoteDeleteMoveToTrash {
-				if err := client.MoveMessage(ctx, source.Name, msg.UID, target.Name); err != nil {
-					return false, err
-				}
-			} else if err := client.DeleteMessage(ctx, source.Name, msg.UID); err != nil {
-				return false, err
+		// Nobody is asked before a rule acts, so it never erases mail: without a
+		// Trash folder one is created, and if that fails the message stays.
+		target, err := database.FindTrashMailbox(source.AccountID)
+		if err != nil {
+			target, err = resolveOrCreateFolder(ctx, database, client, source.AccountID, "Trash")
+			if err != nil {
+				return false, fmt.Errorf("no Trash folder, and creating one failed: %w", err)
 			}
 		}
-		if err := database.DeleteMessage(msg.ID); err != nil {
-			return false, err
-		}
-		return true, nil
+		return moveMessage(ctx, database, client, source, msg, target)
 
 	default:
 		return false, fmt.Errorf("unknown filter action %q", action.Type)

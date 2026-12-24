@@ -307,7 +307,7 @@ func (m *Model) applyRulesCmd(mailboxIDs []int64, dryRun bool, onlyRuleID int64)
 // straight off the wire), so it re-reads the mailbox to recover ids by UID.
 //
 // Folders that hold filed mail are left alone: a message moved there looks new,
-// and a delete rule would erase it from Trash for good.
+// and a rule would undo the reader's filing.
 //
 // It returns the messages that should still count as new arrivals in this
 // mailbox — i.e. those NOT acted on by a rule. A message that was moved,
