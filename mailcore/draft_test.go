@@ -1,6 +1,9 @@
 package mailcore
 
 import (
+	"bytes"
+	"io"
+	"net/mail"
 	"strings"
 	"testing"
 )
@@ -16,6 +19,28 @@ func TestBuildDraftCarriesMessageIDAndAllowsNoRecipients(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("draft missing %q:\n%s", want, text)
 		}
+	}
+}
+
+// A reply copies the original's Message-ID and References. A line break in one
+// must not become a header of its own.
+func TestReplyHeadersCannotAddHeaders(t *testing.T) {
+	raw, _ := BuildDraft(Account{User: "me@example.com"}, OutgoingMessage{
+		From: "me@example.com", To: []string{"a@x.com"}, BCC: []string{"hidden@x.com"}, Subject: "S", Body: "B",
+		InReplyTo: "<a@b>\r\nBcc: evil@example.com", References: "<a@b>\r\n <c@d>\n\r\nInjected body",
+	})
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := msg.Header["Bcc"]; len(got) != 1 || got[0] != "hidden@x.com" {
+		t.Errorf("Bcc = %q, want only the draft's own", got)
+	}
+	if got := strings.Join(strings.Fields(msg.Header.Get("References")), " "); got != "<a@b> <c@d> Injected body" {
+		t.Errorf("References = %q", got)
+	}
+	if body, _ := io.ReadAll(msg.Body); strings.Contains(string(body), "Injected") {
+		t.Errorf("a header broke into the body: %q", body)
 	}
 }
 

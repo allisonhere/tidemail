@@ -495,33 +495,46 @@ func encodeAddressHeader(value string) string {
 	return value
 }
 
+// headerLine writes one header. A line break inside a value would end the
+// header and start another, so breaks and NULs become spaces: values such as
+// References come from the message being answered. That also unfolds a header
+// that was folded over several lines.
+func headerLine(name, value string) string {
+	if strings.ContainsAny(value, "\r\n\x00") {
+		value = strings.Join(strings.FieldsFunc(value, func(r rune) bool {
+			return r == '\r' || r == '\n' || r == 0
+		}), " ")
+	}
+	return name + ": " + value + "\r\n"
+}
+
 func buildRaw(from string, msg OutgoingMessage) []byte {
 	var hdr strings.Builder
 	// Header values must be ASCII: a non-ASCII subject or display name goes out
 	// as an RFC 2047 encoded-word, or strict servers reject it and clients show
 	// it garbled. ASCII text passes through unchanged.
-	hdr.WriteString("From: " + encodeAddressHeader(from) + "\r\n")
+	hdr.WriteString(headerLine("From", encodeAddressHeader(from)))
 	if !msg.Draft || len(msg.To) > 0 {
-		hdr.WriteString("To: " + strings.Join(msg.To, ", ") + "\r\n")
+		hdr.WriteString(headerLine("To", strings.Join(msg.To, ", ")))
 	}
 	if len(msg.CC) > 0 {
-		hdr.WriteString("Cc: " + strings.Join(msg.CC, ", ") + "\r\n")
+		hdr.WriteString(headerLine("Cc", strings.Join(msg.CC, ", ")))
 	}
 	if msg.Draft && len(msg.BCC) > 0 {
-		hdr.WriteString("Bcc: " + strings.Join(msg.BCC, ", ") + "\r\n")
+		hdr.WriteString(headerLine("Bcc", strings.Join(msg.BCC, ", ")))
 	}
-	hdr.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", msg.Subject) + "\r\n")
+	hdr.WriteString(headerLine("Subject", mime.QEncoding.Encode("utf-8", msg.Subject)))
 	// RFC 5322 requires Date and an originator. A submission server stamps
 	// these when they are missing, but a copy we APPEND to Sent is our own
 	// bytes — without them it would have no date, and nothing for threading or
 	// duplicate detection to key on.
 	hdr.WriteString("Date: " + msg.sentAt().Format(time.RFC1123Z) + "\r\n")
-	hdr.WriteString("Message-ID: " + msg.messageID(from) + "\r\n")
+	hdr.WriteString(headerLine("Message-ID", msg.messageID(from)))
 	if msg.InReplyTo != "" {
-		hdr.WriteString("In-Reply-To: " + msg.InReplyTo + "\r\n")
+		hdr.WriteString(headerLine("In-Reply-To", msg.InReplyTo))
 	}
 	if msg.References != "" {
-		hdr.WriteString("References: " + msg.References + "\r\n")
+		hdr.WriteString(headerLine("References", msg.References))
 	}
 	hdr.WriteString("MIME-Version: 1.0\r\n")
 	if msg.Protected != nil {
@@ -537,6 +550,13 @@ func buildRaw(from string, msg OutgoingMessage) []byte {
 // text properly, and stops a mail server re-encoding it in transit and breaking
 // a signature that covers it.
 func BuildEntity(msg OutgoingMessage) []byte {
+	// Part boundaries come from the Message-ID, so building a message again
+	// gives the same bytes. Mail that is signed or encrypted is built before it
+	// has one: use a random stand-in, because text quoting a boundary that can
+	// be guessed would add or replace parts.
+	if msg.MessageID == "" {
+		msg.MessageID = newMessageID("")
+	}
 	msg.Body = crlf(msg.Body)
 	msg.HTMLBody = crlf(msg.HTMLBody)
 	var hdr strings.Builder

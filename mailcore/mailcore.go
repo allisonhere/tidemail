@@ -352,6 +352,7 @@ func SendWithCopy(ctx context.Context, account Account, message OutgoingMessage)
 // carries, for saving to the Drafts folder.
 func BuildDraft(account Account, message OutgoingMessage) (raw []byte, messageID string) {
 	outgoing := toSMTP(message)
+	outgoing.Draft = true // keeps Bcc, which a sent message never carries
 	outgoing.EnsureIdentity(message.From)
 	return smtp.BuildRaw(account.config(), outgoing), outgoing.MessageID
 }
