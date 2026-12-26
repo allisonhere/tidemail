@@ -43,6 +43,20 @@ sudo_rm() {
   [ ! -e "$1" ]
 }
 
+# Download $2 to the file $1, over HTTPS only, redirects included.
+fetch() { curl --proto '=https' --tlsv1.2 -fsSL -o "$1" "$2"; }
+
+# Print the SHA-256 of a file with whichever tool this system has.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 -r "$1" | cut -d ' ' -f 1
+  fi
+}
+
 # Detect OS
 case "$(uname -s)" in
   Linux*)  OS="linux" ;;
@@ -66,7 +80,8 @@ info "Platform: ${OS}/${ARCH}"
 # ── Download ──────────────────────────────────────────────────────────────
 # Use GitHub's /latest/download/ redirect URL — no API call needed, so no
 # rate limiting and no fragile grep/sed parsing of the releases JSON.
-URL="https://github.com/${REPO}/releases/latest/download/${ASSET}.tar.gz"
+RELEASE_URL="https://github.com/${REPO}/releases/latest/download"
+URL="${RELEASE_URL}/${ASSET}.tar.gz"
 TMP=$(mktemp -d)
 INSTALL_TMP=""
 cleanup() {
@@ -80,7 +95,7 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 info "Downloading latest release..."
-if ! curl -fsSL -o "${TMP}/${ASSET}.tar.gz" "$URL"; then
+if ! fetch "${TMP}/${ASSET}.tar.gz" "$URL"; then
   rm -rf "$TMP"
   error "Download failed — no release asset at ${URL}\n         Check that a release exists: https://github.com/${REPO}/releases"
 fi
@@ -90,6 +105,24 @@ if ! gzip -t "${TMP}/${ASSET}.tar.gz" 2>/dev/null; then
   rm -rf "$TMP"
   error "Downloaded file is not a valid archive. The latest release may be missing ${OS}/${ARCH} assets.\n         See: https://github.com/${REPO}/releases"
 fi
+
+# Check the archive against the release's published SHA-256 before anything in
+# it is unpacked or run. Without a match, stop.
+if ! fetch "${TMP}/SHA256SUMS" "${RELEASE_URL}/SHA256SUMS"; then
+  error "Could not download the release checksums, so the download can't be verified. Nothing was installed."
+fi
+WANT=$(awk -v name="${ASSET}.tar.gz" '$2 == name || $2 == "*" name { print $1; exit }' "${TMP}/SHA256SUMS")
+if [ -z "$WANT" ]; then
+  error "The release lists no checksum for ${ASSET}.tar.gz. Nothing was installed."
+fi
+GOT=$(sha256_of "${TMP}/${ASSET}.tar.gz")
+if [ -z "$GOT" ]; then
+  error "Can't verify the download: install sha256sum, shasum or openssl and try again."
+fi
+if [ "$GOT" != "$WANT" ]; then
+  error "The download does not match the release checksum. Nothing was installed.\n         A new release may have just been published; try again in a minute."
+fi
+success "Checksum verified"
 
 # ── Extract ───────────────────────────────────────────────────────────────
 info "Extracting..."
@@ -170,7 +203,7 @@ if [ "$OS" = "linux" ] && { [ -n "${XDG_DATA_HOME:-}" ] || [ -n "${HOME:-}" ]; }
   ICON_DIR="${DATA_DIR}/icons"
   ICON_OK=""
   if mkdir -p "$APP_DIR" "$ICON_DIR" 2>/dev/null \
-    && curl -fsSL -o "${TMP}/${BINARY}.png" "$ICON_URL" 2>/dev/null \
+    && fetch "${TMP}/${BINARY}.png" "$ICON_URL" 2>/dev/null \
     && [ -s "${TMP}/${BINARY}.png" ] \
     && install -m 0644 "${TMP}/${BINARY}.png" "${ICON_DIR}/${BINARY}.png" 2>/dev/null; then
     ICON_OK=1

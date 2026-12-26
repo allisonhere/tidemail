@@ -12,6 +12,22 @@ All notable changes to TideMail are documented in this file.
   no Trash folder. TideMail now creates the folder and moves the mail there. If
   the server won't allow that, the mail stays where it is and the error is
   shown.
+- A crafted attachment name can no longer send commands to your terminal, such
+  as changing the clipboard, when you open the email. Reported by @sgmakgg.
+- One-click unsubscribe refuses links that lead to your own computer or network,
+  and no longer opens them in the browser. It is only used for secure (HTTPS)
+  links; others open in the browser. Reported by @sgmakgg.
+- Testing a Gemini API key no longer shows the key when the connection fails,
+  and API keys are never sent on if an AI service redirects to another site.
+  Reported by @sgmakgg.
+- Text pasted into a signed or encrypted message can no longer replace its
+  attachments. Reported by @sgmakgg.
+- A line break in an address or reply header can no longer add headers to a
+  message you send. Reported by @sgmakgg.
+- `install.sh` checks the download against the release's published checksum
+  before running it, and stops if it doesn't match. Reported by @sgmakgg.
+- Updates are only downloaded from GitHub, even when a download is redirected.
+  Reported by @sgmakgg.
 
 ## v1.14.0
 

@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,11 +221,15 @@ func writeInstallTestArchive(t *testing.T, dir, version string, exitCode int) st
 // chosen shell body for "tidemail man".
 func writeInstallTestArchiveWithMan(t *testing.T, dir, version string, exitCode int, manBody string) string {
 	t.Helper()
+	return writeInstallTestArchiveWithBody(t, dir, "#!/bin/sh\nif [ \"${1:-}\" = \"--version\" ]; then echo "+shellQuote(version)+"; exit "+strconv.Itoa(exitCode)+"; fi\nif [ \"${1:-}\" = \"man\" ]; then "+manBody+"; fi\n")
+}
+
+func writeInstallTestArchiveWithBody(t *testing.T, dir, body string) string {
+	t.Helper()
 	path := filepath.Join(dir, "tidemail-linux-x86_64.tar.gz")
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	body := "#!/bin/sh\nif [ \"${1:-}\" = \"--version\" ]; then echo " + shellQuote(version) + "; exit " + strconv.Itoa(exitCode) + "; fi\nif [ \"${1:-}\" = \"man\" ]; then " + manBody + "; fi\n"
 	if err := tw.WriteHeader(&tar.Header{Name: "tidemail-linux-x86_64", Mode: 0o755, Size: int64(len(body))}); err != nil {
 		t.Fatal(err)
 	}
@@ -248,10 +254,66 @@ func writeInstallTestTools(t *testing.T, dir, archive, installScript string) {
 		t.Fatal(err)
 	}
 	writeExecutable(t, filepath.Join(dir, "uname"), "#!/bin/sh\ncase \"$1\" in -s) echo Linux;; -m) echo x86_64;; *) exit 1;; esac\n")
-	writeExecutable(t, filepath.Join(dir, "curl"), "#!/bin/sh\nout=''\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = '-o' ]; then shift; out=\"$1\"; fi\n  shift || break\ndone\ncp "+shellQuote(archive)+" \"$out\"\n")
+	data, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeInstallTestSums(t, archive, fmt.Sprintf("%x  tidemail-linux-x86_64.tar.gz\n", sha256.Sum256(data)))
+	// The address is the last argument. A missing file fails like a 404.
+	writeExecutable(t, filepath.Join(dir, "curl"), "#!/bin/sh\nout=''\nurl=''\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = '-o' ]; then shift; out=\"$1\"; else url=\"$1\"; fi\n  shift || break\ndone\ncase \"$url\" in\n  */SHA256SUMS) cp "+shellQuote(archive+".sums")+" \"$out\" ;;\n  *) cp "+shellQuote(archive)+" \"$out\" ;;\nesac\n")
 	writeExecutable(t, filepath.Join(dir, "sudo"), "#!/bin/sh\necho 'sudo should not be called' >&2\nexit 99\n")
 	if installScript != "" {
 		writeExecutable(t, filepath.Join(dir, "install"), installScript)
+	}
+}
+
+// writeInstallTestSums sets the SHA256SUMS file the fake release publishes.
+func writeInstallTestSums(t *testing.T, archive, sums string) {
+	t.Helper()
+	if err := os.WriteFile(archive+".sums", []byte(sums), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A download that can't be checked, or doesn't match, must be neither run nor
+// installed.
+func TestInstallScriptVerifiesTheChecksumFirst(t *testing.T) {
+	other := strings.Repeat("0", 64)
+	for name, tc := range map[string]struct {
+		sums, want string
+		missing    bool
+	}{
+		"mismatch":     {sums: other + "  tidemail-linux-x86_64.tar.gz\n", want: "does not match the release checksum"},
+		"not listed":   {sums: other + "  tidemail-darwin-x86_64.tar.gz\n", want: "lists no checksum"},
+		"no checksums": {missing: true, want: "Could not download the release checksums"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tmp := t.TempDir()
+			ran := filepath.Join(tmp, "ran")
+			// The fake binary leaves a mark whenever it is started.
+			archive := writeInstallTestArchiveWithBody(t, tmp, "#!/bin/sh\ntouch "+shellQuote(ran)+"\n")
+			bin := filepath.Join(tmp, "fakebin")
+			writeInstallTestTools(t, bin, archive, "")
+			if tc.missing {
+				if err := os.Remove(archive + ".sums"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeInstallTestSums(t, archive, tc.sums)
+			}
+			cmd := exec.Command("sh", "install.sh")
+			cmd.Env = append(installBaseEnv(), "HOME="+tmp, "PATH="+installTestPath(t, bin))
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), tc.want) {
+				t.Errorf("err = %v, want failure saying %q, got:\n%s", err, tc.want, out)
+			}
+			if _, err := os.Stat(ran); err == nil {
+				t.Error("the unverified program was run")
+			}
+			if _, err := os.Stat(filepath.Join(tmp, ".local", "bin", "tidemail")); err == nil {
+				t.Error("the unverified program was installed")
+			}
+		})
 	}
 }
 
