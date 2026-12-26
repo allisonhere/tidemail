@@ -65,24 +65,7 @@ func (o RemoteOptions) Fetch(ctx context.Context, rawURL string) ([]byte, string
 		return nil, "", err
 	}
 
-	client := &http.Client{
-		Timeout: o.Timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= o.MaxRedirects {
-				return ErrRemoteRedirect
-			}
-			return ValidateRemoteURL(req.URL)
-		},
-		Transport: &http.Transport{
-			Proxy:                 nil, // do not inherit HTTP_PROXY: it can point anywhere
-			DialContext:           safeDialContext(o.Timeout),
-			ForceAttemptHTTP2:     false,
-			MaxIdleConns:          2,
-			IdleConnTimeout:       10 * time.Second,
-			TLSHandshakeTimeout:   o.Timeout,
-			ResponseHeaderTimeout: o.Timeout,
-		},
-	}
+	client := SafeClient(o.Timeout, o.MaxRedirects)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -124,6 +107,41 @@ func (o RemoteOptions) Fetch(ctx context.Context, rawURL string) ([]byte, string
 		return nil, "", ErrRemoteTooLarge
 	}
 	return data, ct, nil
+}
+
+// SafeClient returns an HTTP client for addresses that come from an email. It
+// refuses private and local ones with ErrRemoteBlocked, for the first request
+// and every redirect, and checks again when the name has been resolved.
+func SafeClient(timeout time.Duration, maxRedirects int) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+			if len(via) >= maxRedirects {
+				return ErrRemoteRedirect
+			}
+			return nil
+		},
+		Transport: guardedTransport{&http.Transport{
+			Proxy:                 nil, // do not inherit HTTP_PROXY: it can point anywhere
+			DialContext:           safeDialContext(timeout),
+			ForceAttemptHTTP2:     false,
+			MaxIdleConns:          2,
+			IdleConnTimeout:       10 * time.Second,
+			TLSHandshakeTimeout:   timeout,
+			ResponseHeaderTimeout: timeout,
+		}},
+	}
+}
+
+// guardedTransport applies ValidateRemoteURL to every request, redirects
+// included.
+type guardedTransport struct{ next http.RoundTripper }
+
+func (t guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := ValidateRemoteURL(req.URL); err != nil {
+		return nil, err
+	}
+	return t.next.RoundTrip(req)
 }
 
 func (o RemoteOptions) withDefaults() RemoteOptions {

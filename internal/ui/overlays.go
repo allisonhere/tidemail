@@ -118,7 +118,7 @@ func (m Model) renderOverlay(base string) string {
 		winW := 52
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
 		method := "opens the list's page in your browser"
-		if supportsOneClickUnsubscribe(m.pendingUnsubscribe.Headers) {
+		if usesOneClick(m.pendingUnsubscribe) {
 			method = "one-click, handled by tidemail"
 		}
 		text := fmt.Sprintf("Unsubscribe via %s?\n(%s)", unsubscribeHost(m.pendingUnsubscribe), method)

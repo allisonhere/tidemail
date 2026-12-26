@@ -2189,6 +2189,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case UnsubscribeResultMsg:
+		if msg.Err != nil && msg.FallbackURL == "" {
+			m.setStatus("unsubscribe stopped: "+msg.Err.Error(), true)
+			return m, m.clearStatusCmd()
+		}
 		if msg.Err != nil {
 			// One-click failed; hand the confirmation page to the browser so
 			// the user can still finish the unsubscribe.

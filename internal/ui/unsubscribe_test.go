@@ -171,7 +171,62 @@ func TestSupportsOneClickUnsubscribe(t *testing.T) {
 	}
 }
 
+// allowLoopbackUnsubscribe lets a test's own server be reached.
+func allowLoopbackUnsubscribe(t *testing.T) {
+	t.Helper()
+	old := unsubscribeClient
+	unsubscribeClient = func() *http.Client { return http.DefaultClient }
+	t.Cleanup(func() { unsubscribeClient = old })
+}
+
+// The sender picks the unsubscribe address, so it must not reach the user's own
+// machine or network, and must not be opened in the browser instead.
+func TestOneClickUnsubscribeRefusesPrivateAddresses(t *testing.T) {
+	hit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
+	defer srv.Close()
+	for _, target := range []string{
+		srv.URL,
+		strings.Replace(srv.URL, "127.0.0.1", "localhost", 1),
+		"https://192.168.1.1/reboot",
+		"https://[::1]/",
+		"https://169.254.169.254/latest/meta-data/",
+		"https://router.local/",
+	} {
+		res := oneClickUnsubscribeCmd(target)().(UnsubscribeResultMsg)
+		if res.Err == nil || res.FallbackURL != "" {
+			t.Errorf("%s: result = %+v, want a refusal with nothing to open", target, res)
+		}
+		next, _ := NewModel(nil, config.DefaultConfig(), "dev", false).Update(res)
+		if got := next.(Model).statusMsg; !strings.Contains(got, "private network") || strings.Contains(got, "browser") {
+			t.Errorf("%s: status = %q", target, got)
+		}
+	}
+	if hit {
+		t.Error("the local server was contacted")
+	}
+}
+
+func TestOneClickNeedsHTTPS(t *testing.T) {
+	const post = "List-Unsubscribe-Post\nList-Unsubscribe=One-Click\n"
+	for target, want := range map[string]bool{
+		"https://list.example.com/u": true,
+		"HTTPS://list.example.com/u": true,
+		"http://list.example.com/u":  false,
+		"mailto:leave@example.com":   false,
+	} {
+		msg := db.Message{Headers: "List-Unsubscribe\n<" + target + ">\n" + post}
+		if got := usesOneClick(msg); got != want {
+			t.Errorf("usesOneClick(%s) = %v, want %v", target, got, want)
+		}
+	}
+	if got := listUnsubscribeTarget("List-Unsubscribe\n<https:///nohost>, <mailto:leave@example.com>\n"); got != "mailto:leave@example.com" {
+		t.Errorf("a URL without a host was chosen: %q", got)
+	}
+}
+
 func TestOneClickUnsubscribeCmdPostsHandshake(t *testing.T) {
+	allowLoopbackUnsubscribe(t)
 	var gotBody, gotType string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -194,6 +249,7 @@ func TestOneClickUnsubscribeCmdPostsHandshake(t *testing.T) {
 }
 
 func TestOneClickUnsubscribeCmdReportsServerError(t *testing.T) {
+	allowLoopbackUnsubscribe(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))

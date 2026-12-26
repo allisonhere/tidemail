@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/richmail"
 )
 
 // storedHeaderValue finds a header in a message's stored headers
@@ -47,10 +49,14 @@ func listUnsubscribeTarget(headers string) string {
 		}
 		uri := strings.TrimSpace(value[open+1 : open+close])
 		value = value[open+close+1:]
+		u, err := url.Parse(uri)
+		if err != nil {
+			continue
+		}
 		switch {
-		case strings.HasPrefix(uri, "https:"), strings.HasPrefix(uri, "http:"):
+		case (u.Scheme == "https" || u.Scheme == "http") && u.Host != "":
 			return uri
-		case strings.HasPrefix(uri, "mailto:") && mailto == "":
+		case u.Scheme == "mailto" && mailto == "":
 			mailto = uri
 		}
 	}
@@ -185,15 +191,30 @@ func parseMailtoURI(uri string) (addr, subject string) {
 	return addr, subject
 }
 
+// usesOneClick reports whether msg is unsubscribed by a background POST. RFC
+// 8058 allows that over HTTPS only; other links open in the browser.
+func usesOneClick(msg db.Message) bool {
+	return supportsOneClickUnsubscribe(msg.Headers) &&
+		strings.HasPrefix(strings.ToLower(messageUnsubscribeTarget(msg)), "https://")
+}
+
 // UnsubscribeResultMsg reports the outcome of a one-click unsubscribe POST.
-// FallbackURL lets the model open the browser when the POST didn't work.
+// FallbackURL lets the model open the browser when the POST didn't work; it is
+// empty when the link must not be opened at all.
 type UnsubscribeResultMsg struct {
 	Err         error
 	FallbackURL string
 }
 
+var errUnsubscribePrivate = errors.New("the link leads to a private network address")
+
+// unsubscribeClient is replaced in tests, whose servers are on loopback.
+var unsubscribeClient = func() *http.Client { return richmail.SafeClient(15*time.Second, 4) }
+
 // oneClickUnsubscribeCmd performs the RFC 8058 POST. The fixed form body is
 // the spec's anti-abuse handshake proving a user action, not a crawled link.
+// The sender chose the address, so one on the user's own network is refused,
+// and is not handed to the browser either.
 func oneClickUnsubscribeCmd(target string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -204,7 +225,10 @@ func oneClickUnsubscribeCmd(target string) tea.Cmd {
 			return UnsubscribeResultMsg{Err: err, FallbackURL: target}
 		}
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := unsubscribeClient().Do(req)
+		if errors.Is(err, richmail.ErrRemoteBlocked) {
+			return UnsubscribeResultMsg{Err: errUnsubscribePrivate}
+		}
 		if err != nil {
 			return UnsubscribeResultMsg{Err: err, FallbackURL: target}
 		}
@@ -260,7 +284,7 @@ func (m Model) performUnsubscribe(cur db.Message) (tea.Model, tea.Cmd) {
 	if target == "" {
 		return m, nil
 	}
-	if supportsOneClickUnsubscribe(cur.Headers) {
+	if usesOneClick(cur) {
 		m.setStatus("unsubscribing...", false)
 		return m, oneClickUnsubscribeCmd(target)
 	}
