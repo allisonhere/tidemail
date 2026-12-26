@@ -56,7 +56,7 @@ func (c *claude) chat(ctx context.Context, prompt string, maxTokens int) (string
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("x-api-key", c.key)
 	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	resp, err := http.DefaultClient.Do(httpReq)
+	resp, err := httpClient.Do(httpReq)
 	if err != nil {
 		return "", fmt.Errorf("claude: %w", err)
 	}

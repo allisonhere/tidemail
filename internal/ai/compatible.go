@@ -146,7 +146,7 @@ func CompatModels(ctx context.Context, rawURL, key string) ([]string, error) {
 		return nil, err
 	}
 	setBearer(req, key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", compatHostLabel(base), err)
 	}

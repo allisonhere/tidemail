@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/allisonhere/tidemail/internal/config"
@@ -51,7 +50,7 @@ func validateOpenAI(ctx context.Context, key string) error {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return providerRequestError("openai", err)
 	}
@@ -99,7 +98,7 @@ func validateClaude(ctx context.Context, key, model string) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-key", key)
 	req.Header.Set("anthropic-version", "2023-06-01")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("claude: %w", err)
 	}
@@ -131,21 +130,15 @@ func validateGemini(ctx context.Context, key string) error {
 	if key == "" {
 		return fmt.Errorf("empty Gemini API key")
 	}
-	u, err := url.Parse(geminiListModelsURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, geminiListModelsURL+"?pageSize=1", nil)
 	if err != nil {
 		return err
 	}
-	q := u.Query()
-	q.Set("key", key)
-	q.Set("pageSize", "1")
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	// In a header, not the address: request errors print the address.
+	req.Header.Set("x-goog-api-key", key)
+	resp, err := httpClient.Do(req)
 	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("gemini: %w", err)
+		return fmt.Errorf("gemini: %w", redactKey(err, key))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {

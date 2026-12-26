@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 )
 
@@ -44,7 +45,7 @@ func (o *openAI) Summarize(ctx context.Context, title, content string) (string, 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+o.key)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", providerRequestError("openai", err)
 	}
@@ -60,7 +61,7 @@ func (o *openAI) Summarize(ctx context.Context, title, content string) (string, 
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&result); err != nil {
 		return "", err
 	}
 	if result.Error != nil {
@@ -98,7 +99,7 @@ func (o *openAI) chat(ctx context.Context, prompt string, maxTokens int) (string
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+o.key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", providerRequestError("openai", err)
 	}
@@ -113,7 +114,7 @@ func (o *openAI) chat(ctx context.Context, prompt string, maxTokens int) (string
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&result); err != nil {
 		return "", err
 	}
 	if result.Error != nil {

@@ -153,7 +153,7 @@ func localGetJSON(ctx context.Context, url string, out any) error {
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func chatCompletion(ctx context.Context, endpoint, key, model, prompt string, ma
 	}
 	req.Header.Set("Content-Type", "application/json")
 	setBearer(req, key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", label, err)
 	}

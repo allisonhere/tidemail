@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 )
@@ -48,7 +49,7 @@ func (g *gemini) Summarize(ctx context.Context, title, content string) (string, 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", g.key)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", redactKey(err, g.key)
 	}
@@ -66,7 +67,7 @@ func (g *gemini) Summarize(ctx context.Context, title, content string) (string, 
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&result); err != nil {
 		return "", err
 	}
 	if result.Error != nil {
@@ -121,7 +122,7 @@ func (g *gemini) generate(ctx context.Context, prompt string, maxOutputTokens in
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", g.key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", redactKey(err, g.key)
 	}
@@ -138,7 +139,7 @@ func (g *gemini) generate(ctx context.Context, prompt string, maxOutputTokens in
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&result); err != nil {
 		return "", err
 	}
 	if result.Error != nil {

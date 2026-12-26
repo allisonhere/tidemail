@@ -91,8 +91,8 @@ func TestValidateClaude_OK(t *testing.T) {
 
 func TestValidateGemini_OK(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("key") != "AIzatest" {
-			t.Fatalf("missing key query")
+		if r.Header.Get("x-goog-api-key") != "AIzatest" || strings.Contains(r.URL.String(), "AIzatest") {
+			t.Errorf("the key belongs in the header only: %s %v", r.URL, r.Header)
 		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"models":[]}`))
