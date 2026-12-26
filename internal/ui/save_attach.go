@@ -170,12 +170,12 @@ func saveAttachmentsCmdTo(database *db.DB, atts []db.Attachment, dir string) tea
 			if len(a.Data) == 0 && database != nil && a.ID != 0 {
 				data, err := database.GetAttachmentData(a.ID)
 				if err != nil {
-					return AttachmentsSavedMsg{Err: fmt.Errorf("read %s: %w", a.Filename, err)}
+					return AttachmentsSavedMsg{Err: fmt.Errorf("read %s: %w", sanitizePluginLine(a.Filename), err)}
 				}
 				a.Data = data
 			}
 			if err := saveAttachmentFile(dir, a); err != nil {
-				return AttachmentsSavedMsg{Err: fmt.Errorf("write %s: %w", a.Filename, err)}
+				return AttachmentsSavedMsg{Err: fmt.Errorf("write %s: %w", sanitizePluginLine(a.Filename), err)}
 			}
 			saved++
 		}

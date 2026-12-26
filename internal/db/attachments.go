@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mime"
 	"strings"
+	"unicode"
 
 	"github.com/emersion/go-message/charset"
 )
@@ -195,15 +196,46 @@ func deleteAttachmentsForMessage(x execer, msgID int64) error {
 // parser decoded them are fixed here, when read.
 var filenameDecoder = &mime.WordDecoder{CharsetReader: charset.Reader}
 
-// DecodeFilename returns name with any RFC 2047 encoded words decoded.
+// maxFilenameDecodes bounds the work a deeply nested name can cause.
+const maxFilenameDecodes = 8
+
+// DecodeFilename returns name with any RFC 2047 encoded words decoded and
+// control characters removed. A name is decoded when it is parsed and again
+// when it is read from the cache, so words nested inside words are decoded here
+// too: otherwise the second pass would produce a name nothing had cleaned, and
+// the reader prints names to the terminal.
 func DecodeFilename(name string) string {
-	if !strings.Contains(name, "=?") {
-		return name
-	}
-	if decoded, err := filenameDecoder.DecodeHeader(name); err == nil {
-		return decoded
+	name = cleanFilename(name)
+	for range maxFilenameDecodes {
+		if !strings.Contains(name, "=?") {
+			break
+		}
+		decoded, err := filenameDecoder.DecodeHeader(name)
+		if err != nil {
+			break
+		}
+		decoded = cleanFilename(decoded)
+		if decoded == name {
+			break
+		}
+		name = decoded
 	}
 	return name
+}
+
+// cleanFilename removes C0 and C1 control characters, which a terminal may act
+// on, and turns tabs and line breaks into spaces. Format characters such as
+// bidi overrides stay, so opening a disguised file can still warn about them.
+func cleanFilename(name string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n':
+			return ' '
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, name)
 }
 
 // signatureContentTypes are parts that sign or wrap a message rather than

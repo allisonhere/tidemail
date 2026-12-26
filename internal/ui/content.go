@@ -172,7 +172,7 @@ func (m Model) renderAttachmentListFor(atts []db.Attachment, width int) string {
 		// Truncate the filename so a long name can't overflow the pane and shove
 		// the size column off-screen; leave room for the icon, size, and gap.
 		nameW := max(1, width-ansi.StringWidth(iconStyled)-maxSizeLen-3)
-		name := truncate(a.Filename, nameW)
+		name := truncate(sanitizePluginLine(a.Filename), nameW)
 		paddedSize := fmt.Sprintf("%*s", maxSizeLen, sizeStr)
 		// Right-align size by padding to column end
 		used := ansi.StringWidth(iconStyled) + ansi.StringWidth(name)
@@ -516,7 +516,7 @@ func (m Model) renderDraftContent(d db.Draft) string {
 	if len(d.Attachments) > 0 {
 		names := make([]string, 0, len(d.Attachments))
 		for _, a := range d.Attachments {
-			names = append(names, a.Filename)
+			names = append(names, sanitizePluginLine(a.Filename))
 		}
 		body += "\n\n" + m.styles.ContentBody.Width(m.contentBodyWidth()).
 			Render("  Attachments: "+strings.Join(names, ", "))

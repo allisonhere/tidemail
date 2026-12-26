@@ -9,9 +9,22 @@ func TestDecodeFilename(t *testing.T) {
 		"report.pdf":                   "report.pdf",
 		"报告.pdf":                       "报告.pdf",
 		"=?bogus":                      "=?bogus",
+		"":                             "",
+		// An encoded word inside an encoded word, hiding ESC.
+		"=?utf-8?B?PT91dGYtOD9RPz0xQj89?=": "",
+		"a\x1b[2Jb\x7f\u009bc.pdf":         "a[2Jbc.pdf",
+		"two\r\nlines.pdf":                 "two lines.pdf",
+		// Removing a control character can complete an encoded word.
+		"=\x01?utf-8?Q?=1Bx?=": "x",
+		// Kept, so opening the file can warn about it.
+		"photo\u202egpj.exe": "photo\u202egpj.exe",
 	} {
-		if got := DecodeFilename(in); got != want {
+		got := DecodeFilename(in)
+		if got != want {
 			t.Errorf("DecodeFilename(%q) = %q, want %q", in, got, want)
+		}
+		if again := DecodeFilename(got); again != got {
+			t.Errorf("decoding %q twice gives %q, then %q", in, got, again)
 		}
 	}
 }

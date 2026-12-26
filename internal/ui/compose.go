@@ -713,7 +713,7 @@ func (c *ComposeModel) pickerAttachSelected() {
 		Path: path,
 		Data: data,
 	})
-	c.statusMsg = fmt.Sprintf("attached: %s (%s)", entry.name, humanSize(len(data)))
+	c.statusMsg = fmt.Sprintf("attached: %s (%s)", sanitizePluginLine(entry.name), humanSize(len(data)))
 	c.isErr = false
 	c.picker.active = false
 }
@@ -945,7 +945,7 @@ func (c ComposeModel) Update(msg tea.Msg, keys KeyMap) (ComposeModel, tea.Cmd, b
 		if len(c.attachments) > 0 {
 			removed := c.attachments[len(c.attachments)-1].Name
 			c.attachments = c.attachments[:len(c.attachments)-1]
-			c.statusMsg = fmt.Sprintf("removed: %s", removed)
+			c.statusMsg = fmt.Sprintf("removed: %s", sanitizePluginLine(removed))
 			c.isErr = false
 		}
 		return c, nil, false
@@ -1764,7 +1764,7 @@ func (c ComposeModel) viewWithBodyTop(width, height int, styles Styles) (string,
 		rows = append(rows, renderSoftGroupTitle("attachments", width, chrome))
 		rows = append(rows, blankRow(chrome.baseBg))
 		for _, af := range c.attachments {
-			txt := fmt.Sprintf("  %s%s  %s", fileIcon(af.Name), af.Name, humanSize(len(af.Data)))
+			txt := fmt.Sprintf("  %s%s  %s", fileIcon(af.Name), sanitizePluginLine(af.Name), humanSize(len(af.Data)))
 			line := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.text).Render(txt)
 			rows = append(rows, padStyled(line, width, chrome.baseBg))
 		}

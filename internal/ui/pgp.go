@@ -80,7 +80,7 @@ func (m Model) pgpOverlay(msg db.Message) db.Message {
 	if n := len(body.AttachmentData); n > 0 {
 		names := make([]string, 0, n)
 		for _, a := range body.AttachmentData {
-			names = append(names, a.Filename)
+			names = append(names, sanitizePluginLine(a.Filename))
 		}
 		msg.BodyText += "\n\n[Attachments inside the protected message are not available yet: " + strings.Join(names, ", ") + "]"
 	}
