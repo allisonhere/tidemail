@@ -44,6 +44,7 @@ const (
 	sfFocusLine
 	sfSupportReminder
 	sfShowSender
+	sfAccountColorHighlight
 	sfThreadedConversations
 	sfConversationNewestParent
 	sfConversationsOpen
@@ -378,6 +379,7 @@ type Settings struct {
 	shadow                   bool
 	transparent              bool
 	showSender               bool
+	accountColorHighlight    bool
 	threadedConversations    bool
 	conversationNewestParent bool
 	conversationsOpen        bool
@@ -553,6 +555,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		shadow:                   cfg.Display.Shadow,
 		transparent:              cfg.Display.Transparent,
 		showSender:               cfg.Display.ShowSender,
+		accountColorHighlight:    cfg.Display.AccountColorHighlight,
 		threadedConversations:    cfg.Display.ThreadedConversations,
 		conversationNewestParent: cfg.Display.ConversationNewestParent,
 		conversationsOpen:        cfg.Display.ConversationsOpen,
@@ -692,6 +695,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	cfg.Display.Shadow = s.shadow
 	cfg.Display.Transparent = s.transparent
 	cfg.Display.ShowSender = s.showSender
+	cfg.Display.AccountColorHighlight = s.accountColorHighlight
 	cfg.Display.ThreadedConversations = s.threadedConversations
 	cfg.Display.ConversationNewestParent = s.conversationNewestParent
 	cfg.Display.ConversationsOpen = s.conversationsOpen
@@ -1007,7 +1011,7 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		if config.IsRetroTerminalTheme(s.themeName) {
 			fields = append(fields, sfRetroBg, sfRetroFg, sfRetroAccent)
 		}
-		fields = append(fields, sfShowSender, sfThreadedConversations, sfConversationsOpen, sfConversationNewestParent, sfDefaultUnreadOnly, sfUnreadFirst, sfStarredFirst)
+		fields = append(fields, sfShowSender, sfAccountColorHighlight, sfThreadedConversations, sfConversationsOpen, sfConversationNewestParent, sfDefaultUnreadOnly, sfUnreadFirst, sfStarredFirst)
 		fields = append(fields, sfReadingWidth, sfShowHeaders, sfMarkReadOnOpen, sfMarkReadOnFocus, sfActionableLinks, sfFilterLinks, sfImages)
 		return fields
 	case ssGeneral:
@@ -1936,6 +1940,15 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 			s.setFocusedField(s.prevField())
 		}
 
+	case sfAccountColorHighlight:
+		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
+			s.accountColorHighlight = !s.accountColorHighlight
+		} else if keyMatches(key, keys.Down) {
+			s.setFocusedField(s.nextField())
+		} else if keyMatches(key, keys.Up) {
+			s.setFocusedField(s.prevField())
+		}
+
 	case sfShowSender:
 		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
 			s.showSender = !s.showSender
@@ -2596,6 +2609,7 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		}
 		b.addGroup("Message list")
 		b.addToggle("Show sender", s.showSender, sfShowSender)
+		b.addToggle("Highlight in account color", s.accountColorHighlight, sfAccountColorHighlight)
 		b.addToggle("Threaded conversations", s.threadedConversations, sfThreadedConversations)
 		b.addToggle("Conversations start open", s.conversationsOpen, sfConversationsOpen)
 		b.addFieldHint(sfConversationsOpen, "Show every message of a conversation in the list. Enter on its first row closes or opens one.")
@@ -4068,6 +4082,8 @@ func (s Settings) fieldHint(field settingsField) string {
 		return "← → to compare Pills (Square/Round/None), Compact, Plain, Glyph Pills (Round), and Tag icons; Round and Tag icons need a Nerd Font"
 	case sfShowSender:
 		return "show the sender's name in a column before the subject in the message list"
+	case sfAccountColorHighlight:
+		return "in views that mix accounts, highlight the current message in its account's color; accounts with no color keep the theme's highlight"
 	case sfThreadedConversations:
 		return "group related replies into one optional conversation row"
 	case sfNotifications:

@@ -46,6 +46,8 @@ func (m *Model) renderMessagesPane() string {
 		rowCount := m.activeMessageRowCount()
 		end := min(m.listOffset+m.articleRowsVisible(), rowCount)
 		mixedAccounts := m.selectedUnifiedInbox() || m.selectedNeedsYou() || m.selectedWaiting() || m.selectedSnoozed()
+		// Search results come from every account, whichever folder is selected.
+		accountHighlight := m.cfg.Display.AccountColorHighlight && (mixedAccounts || m.searchActive())
 		for i := m.listOffset; i < end; i++ {
 			msg2 := *m.rowMessage(i)
 			threadUnread := 0
@@ -138,7 +140,11 @@ func (m *Model) renderMessagesPane() string {
 				dot = m.pendingReadIndicator() + " "
 			}
 			subject := m.messageRowTitle(msg2)
-			style = applyMessageRowState(style, msgSelected, msg2.Starred, cursor, m.styles.Theme)
+			rowSelected, accountRow := msgSelected, false
+			if cursor && accountHighlight {
+				rowSelected, accountRow = m.accountSelectedStyle(msgSelected, msg2)
+			}
+			style = applyMessageRowState(style, rowSelected, msg2.Starred, cursor, m.styles.Theme)
 			star := m.messageRowStar(msg2.Starred)
 			if chevron != "" {
 				// Use the existing spacer after the star, not a new status gutter.
@@ -167,7 +173,7 @@ func (m *Model) renderMessagesPane() string {
 				}
 				age = m.withFolderLabel(m.mixedViewFolderLabel(msg2), age, style, w, fixed)
 			}
-			rows = append(rows, m.renderMessageRow(style, dot, star, sender, m.cfg.Display.ShowSender, senderW, subject, tags, age, w, tree))
+			rows = append(rows, m.renderMessageRow(style, dot, star, sender, m.cfg.Display.ShowSender, senderW, subject, tags, age, w, tree, accountRow))
 		}
 
 		if len(m.filteredMessages) == 0 {
@@ -710,6 +716,30 @@ func starColor(t Theme) lipgloss.Color {
 
 func starredRowBackground(t Theme) lipgloss.Color {
 	return mixColors(t.Bg, starColor(t), 0.12)
+}
+
+// accountSelectedStyle is the cursor row's style in msg's account color, moved
+// along lightness until it stands out from the pane as much as the theme's own
+// highlight does. It returns selected and false when the account has no color
+// or the theme draws none.
+func (m *Model) accountSelectedStyle(selected lipgloss.Style, msg db.Message) (lipgloss.Style, bool) {
+	accent := m.messageAccountColor(msg)
+	if accent == "" {
+		return selected, false
+	}
+	t := m.styles.Theme
+	bg := accentReadableOn(accent, t.Bg, selectedBgMinContrast)
+	// The theme's own light or dark, not its text color pushed until it reads:
+	// that turns a pale tinted text color into a strong hue on a pastel row.
+	fg := t.Fg
+	if contrastRatio(t.Bg, bg) > contrastRatio(t.Fg, bg) {
+		fg = t.Bg
+	}
+	style := selected.Background(bg).Foreground(readableText(fg, bg, 4.5))
+	if m.focused == paneMessages && m.flashing() {
+		style = m.flashStyle(style)
+	}
+	return style, true
 }
 
 func applyMessageRowState(style, selected lipgloss.Style, starred, cursor bool, t Theme) lipgloss.Style {

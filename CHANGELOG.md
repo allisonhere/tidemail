@@ -6,6 +6,13 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- **Settings → Display → Highlight in account color** draws the highlighted
+  message in its account's color in Unified Inbox, Needs You, Waiting on Them,
+  Snoozed and search results. It is off by default. Requested by @norik1931
+  ([#313](https://github.com/allisonhere/tidemail/issues/313)).
+
 ## v1.14.1
 
 This release fixes security problems, so please update soon. The first one

@@ -440,6 +440,13 @@ func (m Model) tagEnds() string {
 // padding or width). Every segment carries its own background, so the row
 // color continues across and after the tags.
 func (m Model) renderChips(chips []tagChip, row lipgloss.Style) string {
+	return m.renderRowChips(chips, row, false)
+}
+
+// renderRowChips is renderChips; with fit, the theme's tag colors are adjusted
+// to stand out from the row as the user's own are. Rows in an account color
+// need it: that color can be any hue, including a tag's.
+func (m Model) renderRowChips(chips []tagChip, row lipgloss.Style, fit bool) string {
 	rowBg := terminalColorAsColor(row.GetBackground())
 	if rowBg == "" {
 		rowBg = m.styles.Theme.Bg
@@ -462,6 +469,8 @@ func (m Model) renderChips(chips []tagChip, row lipgloss.Style) string {
 			// A tonal chip can land on the same gray as an inverse selection
 			// bar; flip it to the row's own text color.
 			return tagColor{bg: rowFg, fg: rowBg}
+		case fit:
+			return fitTagColor(c, rowBg)
 		}
 		return c
 	}
@@ -598,11 +607,16 @@ func tagBudget(titleSpace int) int {
 
 // renderMessageRow lays out one message row: prefix, star, optional sender
 // column, subject, tags, and the age column, styled with style. Rows without
-// tags are exactly the classic layout.
-func (m *Model) renderMessageRow(style lipgloss.Style, prefix, star, sender string, showSender bool, senderW int, title string, tags []annotationTag, age string, width int, tree string) string {
+// tags are exactly the classic layout. accountRow says style's background is an
+// account color, so tags and tree lines are adjusted to show on it.
+func (m *Model) renderMessageRow(style lipgloss.Style, prefix, star, sender string, showSender bool, senderW int, title string, tags []annotationTag, age string, width int, tree string, accountRow bool) string {
 	inline := style.UnsetWidth().UnsetMaxWidth().UnsetPadding()
 	if tree != "" {
-		connector := inline.Foreground(messageMutedColor(m.styles.Theme)).Bold(false)
+		muted := messageMutedColor(m.styles.Theme)
+		if accountRow {
+			muted = accentReadableOn(muted, terminalColorAsColor(style.GetBackground()), 3)
+		}
+		connector := inline.Foreground(muted).Bold(false)
 		title = connector.Render(tree) + title
 		if showSender {
 			// Keep the sender column's origin and width; indent only its text.
@@ -666,7 +680,7 @@ func (m *Model) renderMessageRow(style lipgloss.Style, prefix, star, sender stri
 	if age != "" {
 		right = "  " + age + "  "
 	}
-	line := inline.Render(left) + m.renderChips(chips, inline)
+	line := inline.Render(left) + m.renderRowChips(chips, inline, accountRow)
 	if rest := width - lipgloss.Width(left) - chipsW; rest > 0 {
 		line += inline.Render(padRight(right, rest))
 	}

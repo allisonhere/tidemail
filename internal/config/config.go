@@ -257,7 +257,10 @@ type DisplayConfig struct {
 	MouseSupport            bool   `toml:"mouse_support"`
 	FilterLinks             bool   `toml:"filter_links"`
 	ShowSender              bool   `toml:"show_sender"`
-	ThreadedConversations   bool   `toml:"threaded_conversations"`
+	// AccountColorHighlight draws the message list's cursor row in the message's
+	// account color in views that mix accounts. Off uses the theme's highlight.
+	AccountColorHighlight bool `toml:"account_color_highlight"`
+	ThreadedConversations bool `toml:"threaded_conversations"`
 	// ConversationNewestParent makes a conversation's newest message its
 	// parent, with children newest to oldest; by default the oldest is the parent.
 	ConversationNewestParent bool `toml:"conversation_newest_parent"`

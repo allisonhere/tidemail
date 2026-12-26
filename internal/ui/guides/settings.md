@@ -90,7 +90,7 @@ selection while it's enabled.
 
 ## Settings by section
 
-- Display: theme, icons, support reminder, tag style and colors, message tags (header row, tag names and colors), Needs You and Waiting on Them sidebar rows, date format, mark-read behavior, focus line, show sender, unread-first ordering, actionable links, reading width, browser command, density, show email headers, desktop notifications, mouse support, and quit confirmation. On Linux, a notification for new mail includes **Mark Read**, **Delete**, and **Read** actions. Mark Read and Delete cover every message when more than one arrives at once; Delete uses the normal six-second undo window. Read opens the first unread message in TideMail. Dismiss the notification to ignore it.
+- Display: theme, icons, support reminder, tag style and colors, message tags (header row, tag names and colors), Needs You and Waiting on Them sidebar rows, date format, mark-read behavior, focus line, show sender, highlight in account color, unread-first ordering, actionable links, reading width, browser command, density, show email headers, desktop notifications, mouse support, and quit confirmation. On Linux, a notification for new mail includes **Mark Read**, **Delete**, and **Read** actions. Mark Read and Delete cover every message when more than one arrives at once; Delete uses the normal six-second undo window. Read opens the first unread message in TideMail. Dismiss the notification to ignore it.
 
   The Read button or clicking the notification body opens the first unread notified message in the reader,
   clears search and unread-only filters, and follows **Mark read on open**. On
@@ -144,7 +144,12 @@ selection while it's enabled.
   each of its messages in mixed views — Unified Inbox, Needs You, Waiting on
   Them, and Snoozed — so you can still tell accounts apart at a glance when
   browsing across all of them. (The folder a message comes from is shown on
-  its row when it is not the Inbox; see "Include in Unified Inbox".)
+  its row when it is not the Inbox; see "Include in Unified Inbox".) The
+  highlighted message uses the theme's highlight; to use its account's color
+  there too, and in search results, turn on **Settings → Display → Highlight in
+  account color** (`account_color_highlight = true` under `[display]`).
+  Accounts with no color keep the theme's highlight, and so do the monochrome
+  themes and the retro `vt100` and `vt52`.
 - Updates: check, install, restart, or copy a manual install command. On a
   packaged install, the package manager owns updates, so this page names the
   package manager and shows its update command instead.
