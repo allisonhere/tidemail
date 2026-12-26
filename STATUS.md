@@ -343,7 +343,7 @@ Current release: **v1.14.1**. Changes on `main` since then are listed under
   click outside a dialog does not dismiss it. Action hints on the bottom status
   bar and in the Compose footer are clickable. Search editing shows a
   search-specific action bar, and short terminals reserve the status row.
-- **Update checker**: GitHub-releases check with checksum-verified self-update,
+- **Update checker**: GitHub-releases check with signature- and checksum-verified self-update,
   user-local install fallback, and an in-app progress popup. `U` offers an
   update whatever way TideMail was installed: it installs in place where it can,
   and where a distro package owns the binary it opens a window naming that

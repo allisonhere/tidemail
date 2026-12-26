@@ -17,6 +17,11 @@ you prefer another writable directory, set `INSTALL_DIR` before running it:
 curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | INSTALL_DIR="$HOME/bin" sh
 ```
 
+Every release is signed. The installer and TideMail's own updater check the
+signature and the download's checksum first, and install nothing if either is
+wrong. Checking the signature takes OpenSSH 8.0 or newer (`ssh-keygen`); without
+it, the installer says so and checks only the checksum.
+
 You can also download a binary from the
 [latest release](https://github.com/allisonhere/tidemail/releases/latest).
 

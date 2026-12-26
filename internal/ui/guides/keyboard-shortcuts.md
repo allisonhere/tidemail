@@ -67,7 +67,7 @@
 | `Ctrl+F` | Find in message; Find/Replace when composing in the body |
 | `v` / `V` | Visual select line range / whole message |
 | `` ` `` | AI summary |
-| In the summary overlay | `C` copies, `M` saves a `.md` file to the AI save path, `z` toggles quoted text, `Esc` closes |
+| In the summary overlay | `C` copies, `M` saves a `.md` file only you can read to the AI save path (never replacing one that is there), `z` toggles quoted text, `Esc` closes |
 | `S` | Settings |
 | `T` | Theme picker |
 | `Alt+F` in compose | Attach a file (opens the file picker) |
@@ -135,7 +135,8 @@ fetches that one message, hands the encrypted or signed part to the plugin,
 and shows the result in the reading pane with a line such as
 `PGP: decrypted · good signature from Ann <ann@example.com>`. The line says
 `BAD SIGNATURE` if the message was changed after it was signed, tells you when
-it is signed with a key you don't have, and shows the plugin's reason if it
+it is signed with a key you don't have, warns `SIGNATURE NOT CHECKED` if the
+plugin gives no result for a signed message, and shows the plugin's reason if it
 can't decrypt (for example, you don't have the secret key). Decrypted text is
 kept in memory only: it is not saved to TideMail's database or search index and
 is gone when you quit, so encrypted mail is not searchable and you press `D`

@@ -34,6 +34,11 @@ you prefer another writable directory, set `INSTALL_DIR` before running it:
 curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | INSTALL_DIR="$HOME/bin" sh
 ```
 
+Every release is signed. The installer and TideMail's own updater check the
+signature and the download's checksum first, and install nothing if either is
+wrong. Checking the signature takes OpenSSH 8.0 or newer (`ssh-keygen`); without
+it, the installer says so and checks only the checksum.
+
 You can also download a binary from the
 [latest release](https://github.com/allisonhere/tidemail/releases/latest).
 
@@ -485,15 +490,18 @@ View in Browser (`Ctrl+B`) works from the message list or reading pane. It fetch
 the original message without marking it read and opens its HTML as a private local
 `.html` file in your browser: the **Browser command** from Settings → General when
 one is set, otherwise the system default (`xdg-open` on Linux). Messages without
-HTML show a status message. Links are preserved. Remote content is blocked so
+HTML show a status message. Web and email links are preserved. Remote content is blocked so
 opening a message does not load tracking pixels: remote images, scripts, frames,
 stylesheets, and web fonts are left out, and the status line reports how many
 remote images were dropped. Press `Ctrl+B` again right away to reopen the message
 with remote images loaded; this tells the sender the message was opened, so it only
 happens when you ask. Embedded CID images are not exported. Exports are
-written to a private per-user folder in the system temporary directory and
-deleted automatically after an hour (older ones are also pruned when TideMail
-starts).
+written to a private folder in your own cache directory and deleted
+automatically after an hour (older ones are also pruned when TideMail starts).
+
+A message over 100 MB is not downloaded. It is listed as usual, but only the
+start of its text is shown, with a note saying so, and its attachments are left
+out. Open it in your mail provider's own app or website to see the rest.
 
 When **Actionable links** is enabled in Display settings, the **LINKS** section
 near the end of the message uses links from the displayed representation: HTML
@@ -1025,7 +1033,8 @@ list are unaffected: their remote images stay blocked until you press `i`.
 
 Images supplied as MIME parts stay local even when their Content-Location is
 an HTTPS URL. If a previously loaded remote image has left the image cache,
-press `i` again when prompted to reload it.
+press `i` again when prompted to reload it. One message loads at most 100 remote
+images, or 32 MB of them; the status line says how many could not be loaded.
 
 Choose **Settings → Display → Reading → Images** (`Auto` or `Off`) and press
 `Ctrl+S` to save. The change takes effect immediately; remote images still require
@@ -1450,8 +1459,8 @@ to clear it.
 
 ## Passwords and API keys
 
-TideMail stores IMAP and SMTP passwords, AI API keys, and OAuth refresh tokens
-in the system keychain. It uses `secret-tool` on Linux and the `security`
+TideMail stores IMAP and SMTP passwords, AI API keys, OAuth refresh tokens, and
+the secret of your own Google client, if you set one up, in the system keychain. It uses `secret-tool` on Linux and the `security`
 command (Keychain) on macOS. When TideMail starts, it loads any blank
 password, API key, or refresh token from the keychain. If the keychain asks you
 to unlock it or to allow the read, TideMail waits up to a minute for your answer
@@ -2082,7 +2091,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Ctrl+F` | Find in message; Find/Replace when composing in the body |
 | `v` / `V` | Visual select line range / whole message |
 | `` ` `` | AI summary |
-| In the summary overlay | `C` copies, `M` saves a `.md` file to the AI save path, `z` toggles quoted text, `Esc` closes |
+| In the summary overlay | `C` copies, `M` saves a `.md` file only you can read to the AI save path (never replacing one that is there), `z` toggles quoted text, `Esc` closes |
 | `S` | Settings |
 | `T` | Theme picker |
 | `Alt+F` in compose | Attach a file (opens the file picker) |
@@ -2147,7 +2156,8 @@ fetches that one message, hands the encrypted or signed part to the plugin,
 and shows the result in the reading pane with a line such as
 `PGP: decrypted · good signature from Ann <ann@example.com>`. The line says
 `BAD SIGNATURE` if the message was changed after it was signed, tells you when
-it is signed with a key you don't have, and shows the plugin's reason if it
+it is signed with a key you don't have, warns `SIGNATURE NOT CHECKED` if the
+plugin gives no result for a signed message, and shows the plugin's reason if it
 can't decrypt (for example, you don't have the secret key). Decrypted text is
 kept in memory only: it is not saved to TideMail's database or search index and
 is gone when you quit, so encrypted mail is not searchable and you press `D`

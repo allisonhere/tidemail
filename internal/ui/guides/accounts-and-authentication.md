@@ -1,7 +1,7 @@
 # Accounts and authentication
 
-TideMail stores IMAP and SMTP passwords, AI API keys, and OAuth refresh tokens
-in the system keychain. It uses `secret-tool` on Linux and the `security`
+TideMail stores IMAP and SMTP passwords, AI API keys, OAuth refresh tokens, and
+the secret of your own Google client, if you set one up, in the system keychain. It uses `secret-tool` on Linux and the `security`
 command (Keychain) on macOS. When TideMail starts, it loads any blank
 password, API key, or refresh token from the keychain. If the keychain asks you
 to unlock it or to allow the read, TideMail waits up to a minute for your answer

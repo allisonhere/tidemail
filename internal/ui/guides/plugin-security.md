@@ -104,7 +104,9 @@ redacted from surfaced process diagnostics and JSON reports.
 - **Terminal programs are not filtered.** A `ui.terminal` program runs on the
   real terminal with the user's privileges and the allowlisted environment;
   TideMail approves it once per file content (a SHA-256 fingerprint), asks again
-  when it changes, and cannot limit what it does. Permissions and approvals are
+  when it changes, and cannot limit what it does. The TideContacts app that ships
+  inside its plugin needs the same approval; one you installed yourself, on your
+  `PATH`, does not. Permissions and approvals are
   not an operating-system sandbox.
 
 ## Advice for plugin authors

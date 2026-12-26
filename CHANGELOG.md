@@ -13,6 +13,38 @@ All notable changes to TideMail are documented in this file.
   Snoozed and search results. It is off by default. Requested by @norik1931
   ([#313](https://github.com/allisonhere/tidemail/issues/313)).
 
+### Security
+
+- Releases are now signed. The updater and `install.sh` check the signature and
+  install nothing if it is missing or wrong, so a swapped download can't get in.
+  Reported by @sgmakgg.
+- Huge messages and mailboxes full of large ones no longer use up the memory. A
+  message over 100 MB shows the start of its text and a note, without its
+  attachments, and one message loads at most 100 remote images. Reported by
+  @sgmakgg.
+- A plugin can only run a program inside its own folder. If a plugin stopped
+  loading because its command is a link to somewhere else, copy the file into the
+  plugin's folder. Reported by @sgmakgg.
+- The TideContacts app that comes with its plugin asks for your approval before
+  it runs the first time and after it changes. Plugins you install are readable
+  only by you. Reported by @sgmakgg.
+- Messages opened in the browser are kept in your own cache folder instead of the
+  shared temporary one, and only web and email links in them work. Reported by
+  @sgmakgg.
+- TideMail opens only web and email links in the browser. Reported by @sgmakgg.
+- A signed PGP message shows a warning when the plugin gives no result for its
+  signature. It used to say "not signed". Reported by @sgmakgg.
+- Saved AI summaries are readable only by you and never replace another file.
+  Reported by @sgmakgg.
+- The secret of your own Google client is kept in the system keychain instead of
+  the settings file, the next time settings are saved. Reported by @sgmakgg.
+- Saved attachments no longer get names that Windows can't open, such as
+  `con.txt`. Reported by @sgmakgg.
+
+### Fixed
+
+- `install.sh` no longer prints a stray `\n` in its error messages.
+
 ## v1.14.1
 
 This release fixes security problems, so please update soon. The first one

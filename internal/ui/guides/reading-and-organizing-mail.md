@@ -270,15 +270,18 @@ View in Browser (`Ctrl+B`) works from the message list or reading pane. It fetch
 the original message without marking it read and opens its HTML as a private local
 `.html` file in your browser: the **Browser command** from Settings → General when
 one is set, otherwise the system default (`xdg-open` on Linux). Messages without
-HTML show a status message. Links are preserved. Remote content is blocked so
+HTML show a status message. Web and email links are preserved. Remote content is blocked so
 opening a message does not load tracking pixels: remote images, scripts, frames,
 stylesheets, and web fonts are left out, and the status line reports how many
 remote images were dropped. Press `Ctrl+B` again right away to reopen the message
 with remote images loaded; this tells the sender the message was opened, so it only
 happens when you ask. Embedded CID images are not exported. Exports are
-written to a private per-user folder in the system temporary directory and
-deleted automatically after an hour (older ones are also pruned when TideMail
-starts).
+written to a private folder in your own cache directory and deleted
+automatically after an hour (older ones are also pruned when TideMail starts).
+
+A message over 100 MB is not downloaded. It is listed as usual, but only the
+start of its text is shown, with a note saying so, and its attachments are left
+out. Open it in your mail provider's own app or website to see the rest.
 
 When **Actionable links** is enabled in Display settings, the **LINKS** section
 near the end of the message uses links from the displayed representation: HTML
@@ -816,7 +819,8 @@ list are unaffected: their remote images stay blocked until you press `i`.
 
 Images supplied as MIME parts stay local even when their Content-Location is
 an HTTPS URL. If a previously loaded remote image has left the image cache,
-press `i` again when prompted to reload it.
+press `i` again when prompted to reload it. One message loads at most 100 remote
+images, or 32 MB of them; the status line says how many could not be loaded.
 
 Choose **Settings → Display → Reading → Images** (`Auto` or `Off`) and press
 `Ctrl+S` to save. The change takes effect immediately; remote images still require
