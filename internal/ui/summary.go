@@ -75,12 +75,9 @@ func saveSummaryMDCmd(msg db.Message, summary, savePath string) tea.Cmd {
 			home, _ := os.UserHomeDir()
 			savePath = filepath.Join(home, savePath[2:])
 		}
-		if err := os.MkdirAll(savePath, 0o755); err != nil {
+		if err := os.MkdirAll(savePath, 0o700); err != nil {
 			return SummarySavedMsg{Err: err}
 		}
-
-		filename := summaryFilename(msg.Subject)
-		fullPath := filepath.Join(savePath, filename)
 
 		content := fmt.Sprintf("# %s\n\n**From:** %s\n**Date:** %s\n\n---\n\n%s\n",
 			msg.Subject,
@@ -88,10 +85,9 @@ func saveSummaryMDCmd(msg db.Message, summary, savePath string) tea.Cmd {
 			msg.Date.Format("Mon, 02 Jan 2006"),
 			summary,
 		)
-		if err := os.WriteFile(fullPath, []byte(content), 0o644); err != nil {
-			return SummarySavedMsg{Err: err}
-		}
-		return SummarySavedMsg{Path: fullPath}
+		// A summary is as private as the mail it came from.
+		path, err := writeNewFile(savePath, summaryFilename(msg.Subject), []byte(content), 0o600)
+		return SummarySavedMsg{Path: path, Err: err}
 	}
 }
 

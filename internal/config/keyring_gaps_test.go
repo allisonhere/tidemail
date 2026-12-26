@@ -443,6 +443,53 @@ func TestStoreOAuth2SecretValidation(t *testing.T) {
 	}
 }
 
+// The secret of a user's own Google client goes to the keychain like every
+// other secret, and stays in the file only when there is no keychain.
+func TestCustomGoogleClientSecretIsKeptInTheKeychain(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses the fake secret-tool")
+	}
+	for _, name := range []string{"TIDEMAIL_GOOGLE_CLIENT_ID", "TIDEMAIL_GOOGLE_CLIENT_SECRET"} {
+		t.Setenv(name, "")
+	}
+	for _, keychain := range []bool{true, false} {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		fakeSecretTool(t)
+		if !keychain {
+			t.Setenv("TIDEMAIL_DISABLE_KEYRING", "1")
+		}
+		cfg := DefaultConfig()
+		cfg.OAuth.GoogleClientID, cfg.OAuth.GoogleClientSecret = "my-client", "my-client-secret"
+		if err := Save(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.OAuth.GoogleClientSecret != "my-client-secret" {
+			t.Fatal("saving cleared the secret in use")
+		}
+		path, err := configPath()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if inFile := strings.Contains(string(data), "my-client-secret"); inFile == keychain {
+			t.Errorf("keychain %v: secret in the config file = %v", keychain, inFile)
+		}
+		loaded, err := Load()
+		if err != nil || loaded.OAuth.GoogleClientSecret != "my-client-secret" {
+			t.Errorf("keychain %v: loaded secret %q, %v", keychain, loaded.OAuth.GoogleClientSecret, err)
+		}
+		// Another client must not get it.
+		other := &Config{OAuth: OAuthConfig{GoogleClientID: "other-client"}}
+		fillSecrets(other, newSecretPass(keyringOpTimeout))
+		if other.OAuth.GoogleClientSecret != "" {
+			t.Errorf("another client got the secret %q", other.OAuth.GoogleClientSecret)
+		}
+	}
+}
+
 func TestDeleteOAuth2SecretsClearsBothGenerations(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("uses the fake secret-tool")

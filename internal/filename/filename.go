@@ -31,8 +31,11 @@ func Message(date time.Time, subject string) string {
 // '.', '_' and '-', keeping non-ASCII letters, digits and marks. Only the last
 // element of a path is kept, under either slash convention. Whitespace runs
 // become one '-'; other characters are dropped, and so are leading dots, so a
-// name never creates a hidden file. It never returns "", and cuts long names to
-// 100 bytes on a UTF-8 boundary, keeping an extension of up to 10 bytes.
+// name never creates a hidden file. Trailing dots go too, and a name Windows
+// reserves for a device, such as "con.txt", gets a leading "_": the file may end
+// up on a Windows disk whatever system saved it. It never returns "", and cuts
+// long names to 100 bytes on a UTF-8 boundary, keeping an extension of up to 10
+// bytes.
 func Safe(name string) string {
 	name = name[strings.LastIndexAny(name, `/\`)+1:]
 	var b strings.Builder
@@ -57,7 +60,7 @@ func Safe(name string) string {
 			b.WriteRune(unicode.ToLower(r))
 		}
 	}
-	s := strings.TrimRight(strings.TrimLeft(b.String(), ".-"), "-")
+	s := strings.Trim(b.String(), ".-")
 	if s == "" {
 		s = "attachment"
 	}
@@ -72,7 +75,20 @@ func Safe(name string) string {
 		for limit > 0 && !utf8.RuneStart(stem[limit]) {
 			limit--
 		}
-		s = stem[:limit] + ext
+		s = strings.TrimRight(stem[:limit]+ext, ".-")
+	}
+	if stem, _, _ := strings.Cut(s, "."); isWindowsDevice(stem) {
+		s = "_" + s
 	}
 	return s
+}
+
+// isWindowsDevice reports whether Windows takes the lowercase name stem to mean
+// a device, with any extension.
+func isWindowsDevice(stem string) bool {
+	switch stem {
+	case "con", "prn", "aux", "nul":
+		return true
+	}
+	return len(stem) == 4 && (strings.HasPrefix(stem, "com") || strings.HasPrefix(stem, "lpt")) && stem[3] >= '1' && stem[3] <= '9'
 }

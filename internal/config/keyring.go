@@ -778,6 +778,12 @@ func oauth2RefreshKey(id string) string {
 	return "oauth2_refresh:" + id
 }
 
+// googleClientSecretID names the secret of the user's own Google client in the
+// keychain. It holds the client ID, so another client never gets this secret.
+func googleClientSecretID(clientID string) string {
+	return "google-client:" + clientID
+}
+
 // StoreOAuth2Secret saves an OAuth2 client secret to the keychain.
 func StoreOAuth2Secret(id, secret string) bool {
 	if id == "" || secret == "" || !keyringAvailable() {
@@ -870,6 +876,12 @@ func stripSecrets(cfg *Config) int {
 			stored++
 		}
 	}
+	// Only a client the user configured: Save has already removed a bundled one.
+	if o := &cfg.OAuth; o.GoogleClientID != "" && o.GoogleClientSecret != "" &&
+		StoreOAuth2Secret(googleClientSecretID(o.GoogleClientID), o.GoogleClientSecret) {
+		o.GoogleClientSecret = ""
+		stored++
+	}
 	if cfg.AI.OpenAIKey != "" && StoreAIKey("openai", cfg.AI.OpenAIKey) {
 		cfg.AI.OpenAIKey = ""
 		stored++
@@ -893,6 +905,9 @@ func stripSecrets(cfg *Config) int {
 // from the system keychain through r. This is called after loading from TOML so
 // that in-memory usage (IMAP/SMTP login, AI calls) has the real values.
 func fillSecrets(cfg *Config, r *secretReader) {
+	if o := &cfg.OAuth; o.GoogleClientID != "" && o.GoogleClientSecret == "" {
+		o.GoogleClientSecret = r.read(oauth2SecretKey(googleClientSecretID(o.GoogleClientID)))
+	}
 	for i := range cfg.Accounts {
 		if cfg.Accounts[i].Password == "" && cfg.Accounts[i].PasswordCommand == "" {
 			if pw := r.accountPassword(cfg.Accounts[i].ID, cfg.Accounts[i].Name); pw != "" {

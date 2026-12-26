@@ -44,6 +44,14 @@ func TestSafeKeepsUnicode(t *testing.T) {
 		". - .bashrc":      "bashrc",
 		"..":               "attachment",
 		"?":                "attachment",
+		"CON":              "_con",
+		"nul.tar.gz":       "_nul.tar.gz",
+		"Com1.txt":         "_com1.txt",
+		"lpt9":             "_lpt9",
+		"com0.txt":         "com0.txt",
+		"console.txt":      "console.txt",
+		"report.pdf...":    "report.pdf",
+		"notes. . .":       "notes",
 	} {
 		if got := Safe(in); got != want {
 			t.Errorf("Safe(%q) = %q, want %q", in, got, want)
