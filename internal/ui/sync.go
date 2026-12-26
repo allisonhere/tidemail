@@ -767,7 +767,7 @@ func (m *Model) loadOlderMessagesCmd(mailboxID int64) tea.Cmd {
 		ctx = uidWriteContext(ctx, database, mailboxID, mailbox.Name)
 		var result tea.Msg
 		err := sessions.Do(ctx, acfg, func(client *imapClient.Client) error {
-			msgs, fetchErr := client.FetchOlderThan(ctx, mailbox.Name, oldestUID, backfillPageSize)
+			msgs, more, fetchErr := client.FetchOlderThan(ctx, mailbox.Name, oldestUID, backfillPageSize)
 			if fetchErr != nil {
 				result = OlderMessagesLoadedMsg{MailboxID: mailboxID, Err: fetchErr}
 				return nil
@@ -776,12 +776,12 @@ func (m *Model) loadOlderMessagesCmd(mailboxID int64) tea.Cmd {
 				result = OlderMessagesLoadedMsg{MailboxID: mailboxID, Err: storeErr}
 				return nil
 			}
-			// A short page means the server had less than we asked for, so this
-			// was the last one. An empty page means we were already at the end.
+			// A page can be short because its messages are large, so the server's
+			// answer decides, not the count. An empty page could never advance.
 			result = OlderMessagesLoadedMsg{
 				MailboxID: mailboxID,
 				Count:     len(msgs),
-				Exhausted: len(msgs) < backfillPageSize,
+				Exhausted: !more || len(msgs) == 0,
 			}
 			return nil
 		})

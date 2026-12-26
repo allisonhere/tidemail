@@ -920,7 +920,7 @@ func TestUIDReadsRefuseAChangedUIDValidity(t *testing.T) {
 	for name, read := range map[string]func() error{
 		"raw":   func() error { _, err := client.FetchRaw(stale, "INBOX", uid); return err },
 		"byuid": func() error { _, err := client.FetchByUID(stale, "INBOX", uid); return err },
-		"older": func() error { _, err := client.FetchOlderThan(stale, "INBOX", uid+2, 10); return err },
+		"older": func() error { _, _, err := client.FetchOlderThan(stale, "INBOX", uid+2, 10); return err },
 	} {
 		if err := read(); !errors.Is(err, ErrUIDValidityChanged) {
 			t.Fatalf("%s with a stale UIDVALIDITY: %v", name, err)

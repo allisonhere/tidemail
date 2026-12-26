@@ -36,9 +36,9 @@ func TestFetchOlderThanPagesBackwards(t *testing.T) {
 	client := backfillTestClient(t, port)
 
 	// Pretend only the newest two are cached, so the cursor sits at uids[3].
-	msgs, err := client.FetchOlderThan(context.Background(), "INBOX", uids[3], 10)
-	if err != nil {
-		t.Fatalf("FetchOlderThan: %v", err)
+	msgs, more, err := client.FetchOlderThan(context.Background(), "INBOX", uids[3], 10)
+	if err != nil || more {
+		t.Fatalf("FetchOlderThan: more=%v %v", more, err)
 	}
 	if len(msgs) != 3 {
 		t.Fatalf("expected the 3 messages older than the cursor, got %d", len(msgs))
@@ -62,9 +62,9 @@ func TestFetchOlderThanHonoursLimitFromTheTail(t *testing.T) {
 	}
 	client := backfillTestClient(t, port)
 
-	msgs, err := client.FetchOlderThan(context.Background(), "INBOX", uids[4], 2)
-	if err != nil {
-		t.Fatalf("FetchOlderThan: %v", err)
+	msgs, more, err := client.FetchOlderThan(context.Background(), "INBOX", uids[4], 2)
+	if err != nil || !more {
+		t.Fatalf("FetchOlderThan: more=%v %v", more, err)
 	}
 	if len(msgs) != 2 {
 		t.Fatalf("expected the limit to cap the page at 2, got %d", len(msgs))
@@ -87,19 +87,19 @@ func TestFetchOlderThanAtStartOfMailbox(t *testing.T) {
 	first := appendTestMessage(t, port, "INBOX", false)
 	client := backfillTestClient(t, port)
 
-	msgs, err := client.FetchOlderThan(context.Background(), "INBOX", first, 10)
-	if err != nil {
-		t.Fatalf("FetchOlderThan at start: %v", err)
+	msgs, more, err := client.FetchOlderThan(context.Background(), "INBOX", first, 10)
+	if err != nil || more {
+		t.Fatalf("FetchOlderThan at start: more=%v %v", more, err)
 	}
 	if len(msgs) != 0 {
 		t.Fatalf("expected nothing older than the first message, got %d", len(msgs))
 	}
 
 	// A cursor of 1 (or 0) has nothing below it and must not hit the network.
-	if msgs, err = client.FetchOlderThan(context.Background(), "INBOX", 1, 10); err != nil || msgs != nil {
+	if msgs, _, err = client.FetchOlderThan(context.Background(), "INBOX", 1, 10); err != nil || msgs != nil {
 		t.Fatalf("expected UID cursor 1 to short-circuit, got %d msgs, err %v", len(msgs), err)
 	}
-	if msgs, err = client.FetchOlderThan(context.Background(), "INBOX", 100, 0); err != nil || msgs != nil {
+	if msgs, _, err = client.FetchOlderThan(context.Background(), "INBOX", 100, 0); err != nil || msgs != nil {
 		t.Fatalf("expected a zero limit to short-circuit, got %d msgs, err %v", len(msgs), err)
 	}
 }

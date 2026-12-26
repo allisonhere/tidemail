@@ -118,7 +118,8 @@ func TestUnreadableEnvelopeDoesNotFailTheFetch(t *testing.T) {
 			return msgs, err
 		},
 		"older mail": func(ctx context.Context, c *Client) ([]db.Message, error) {
-			return c.FetchOlderThan(ctx, "INBOX", 100, 50)
+			msgs, _, err := c.FetchOlderThan(ctx, "INBOX", 100, 50)
+			return msgs, err
 		},
 		"summaries": func(ctx context.Context, c *Client) ([]db.Message, error) {
 			return c.FetchSummaries(ctx, "INBOX", 50)

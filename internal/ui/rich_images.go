@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -180,6 +181,15 @@ const maxRemoteCacheBytes = 32 << 20
 // maxRemoteCacheEntries bounds the remote map when payloads are tiny or fail
 // (a failed fetch stores an error entry with no bytes).
 const maxRemoteCacheEntries = 256
+
+// One load of remote images stops at maxRemoteBatchImages images,
+// maxRemoteCacheBytes in total (more would be evicted before it is shown), or
+// remoteBatchTimeout. remoteBatchTimeout is a variable so tests can shorten it.
+const maxRemoteBatchImages = 100
+
+var remoteBatchTimeout = 2 * time.Minute
+
+var errRemoteBatchLimit = errors.New("too many or too large remote images in one message")
 
 func newUIImageStore(imagesSetting string) *uiImageStore {
 	caps := termimage.DetectFromEnv()
@@ -1018,10 +1028,20 @@ func fetchRemoteImagesCmd(store *uiImageStore, messageID int64, urls []string) t
 	}
 	opts := store.remoteOpts
 	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), remoteBatchTimeout)
+		defer cancel()
 		results := make([]remoteFetchResult, 0, len(pending))
-		for _, u := range pending {
-			data, ctype, err := opts.Fetch(context.Background(), u)
-			results = append(results, remoteFetchResult{url: u, data: data, ctype: ctype, err: err})
+		left := int64(maxRemoteCacheBytes)
+		for i, u := range pending {
+			// Every URL gets a result, or it would stay pending for good.
+			r := remoteFetchResult{url: u, err: errRemoteBatchLimit}
+			if i < maxRemoteBatchImages && left > 0 && ctx.Err() == nil {
+				one := opts
+				one.MaxBytes = min(one.MaxBytes, left)
+				r.data, r.ctype, r.err = one.Fetch(ctx, u)
+				left -= int64(len(r.data))
+			}
+			results = append(results, r)
 		}
 		return remoteImagesLoadedMsg{messageID: messageID, results: results}
 	}

@@ -137,7 +137,10 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 		numSet = seqSet
 	}
 
-	msgs, err := c.fetchNumSet(ctx, mailboxName, numSet)
+	msgs, cut, err := c.fetchNumSet(ctx, mailboxName, numSet)
+	// A first page that was cut is still a complete newest page: what it left
+	// out is older, and paging back through history reaches it.
+	more = more || cut && !since.IsZero()
 	if err == nil && more && len(msgs) == 0 {
 		err = fmt.Errorf("incremental page made no progress")
 	}
@@ -147,34 +150,42 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 // FetchOlderThan fetches up to limit messages immediately below beforeUID, used
 // to page further back into a mailbox than the initial sync reached. Callers
 // pass the oldest UID they already hold, so the result is the next page of
-// history rather than anything already cached.
+// history rather than anything already cached. more reports whether the server
+// holds messages older still.
 //
 // The mailbox must already be selected by the caller's connection or this
 // selects it read-only itself.
-func (c *Client) FetchOlderThan(ctx context.Context, mailboxName string, beforeUID uint32, limit int) ([]db.Message, error) {
+func (c *Client) FetchOlderThan(ctx context.Context, mailboxName string, beforeUID uint32, limit int) (msgs []db.Message, more bool, err error) {
 	return c.fetchOlder(ctx, mailboxName, beforeUID, limit, c.fetchNumSet)
 }
 
 // FetchOlderSummaries is FetchOlderThan for a list view: it pages back the same
 // way but downloads what FetchSummaries does, not the bodies.
 func (c *Client) FetchOlderSummaries(ctx context.Context, mailboxName string, beforeUID uint32, limit int) ([]db.Message, error) {
-	return c.fetchOlder(ctx, mailboxName, beforeUID, limit, c.fetchSummaryNumSet)
+	msgs, _, err := c.fetchOlder(ctx, mailboxName, beforeUID, limit, c.fetchSummaryPage)
+	return msgs, err
 }
 
-// fetchSet is fetchNumSet or fetchSummaryNumSet.
-type fetchSet func(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, error)
+// fetchSet is fetchNumSet or fetchSummaryPage. cut reports that the oldest
+// messages asked for were left out to keep the download within bounds.
+type fetchSet func(ctx context.Context, mailboxName string, numSet imap.NumSet) (msgs []db.Message, cut bool, err error)
 
-func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID uint32, limit int, fetch fetchSet) ([]db.Message, error) {
+func (c *Client) fetchSummaryPage(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, bool, error) {
+	msgs, err := c.fetchSummaryNumSet(ctx, mailboxName, numSet)
+	return msgs, false, err
+}
+
+func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID uint32, limit int, fetch fetchSet) ([]db.Message, bool, error) {
 	if c.conn == nil {
-		return nil, fmt.Errorf("not connected")
+		return nil, false, fmt.Errorf("not connected")
 	}
 	if beforeUID <= 1 || limit <= 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	defer c.applyDeadline(ctx)()
 
 	if err := c.selectForUIDRead(ctx, mailboxName); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// Ask which UIDs actually exist below the cutoff rather than assuming a
@@ -184,18 +195,20 @@ func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID u
 		UID: []imap.UIDSet{{imap.UIDRange{Start: 1, Stop: imap.UID(beforeUID - 1)}}},
 	}, nil).Wait()
 	if err != nil {
-		return nil, fmt.Errorf("uid search: %w", err)
+		return nil, false, fmt.Errorf("uid search: %w", err)
 	}
 	uids := searchData.AllUIDs()
 	if len(uids) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	// AllUIDs is ascending; the newest of the older messages are the ones the
 	// user is about to scroll into, so take from the tail.
-	if len(uids) > limit {
+	more := len(uids) > limit
+	if more {
 		uids = uids[len(uids)-limit:]
 	}
-	return fetch(ctx, mailboxName, imap.UIDSetNum(uids...))
+	msgs, cut, err := fetch(ctx, mailboxName, imap.UIDSetNum(uids...))
+	return msgs, more || cut, err
 }
 
 // FetchByUID fetches one message for a detail view without downloading a
@@ -212,7 +225,7 @@ func (c *Client) FetchByUID(ctx context.Context, mailboxName string, uid uint32)
 	if err := c.selectForUIDRead(ctx, mailboxName); err != nil {
 		return db.Message{}, err
 	}
-	msgs, err := c.fetchNumSet(ctx, mailboxName, imap.UIDSetNum(imap.UID(uid)))
+	msgs, _, err := c.fetchNumSet(ctx, mailboxName, imap.UIDSetNum(imap.UID(uid)))
 	if err != nil {
 		return db.Message{}, err
 	}
@@ -224,7 +237,8 @@ func (c *Client) FetchByUID(ctx context.Context, mailboxName string, uid uint32)
 
 // FetchRaw returns one message's complete RFC 822 bytes without marking it
 // read. It is for features that need the exact bytes, such as verifying a
-// signature; the caller must not store the result.
+// signature; the caller must not store the result. A message over
+// maxMessageBytes is refused with ErrMessageTooLarge.
 func (c *Client) FetchRaw(ctx context.Context, mailboxName string, uid uint32) ([]byte, error) {
 	if err := validateUIDs([]uint32{uid}); err != nil {
 		return nil, err
@@ -236,6 +250,13 @@ func (c *Client) FetchRaw(ctx context.Context, mailboxName string, uid uint32) (
 
 	if err := c.selectForUIDRead(ctx, mailboxName); err != nil {
 		return nil, err
+	}
+	sizes, err := c.messageSizes(imap.UIDSetNum(imap.UID(uid)))
+	if err != nil {
+		return nil, err
+	}
+	if len(sizes) > 0 && sizes[0].size > maxMessageBytes {
+		return nil, tooLarge("this message", sizes[0].size)
 	}
 	section := &imap.FetchItemBodySection{Peek: true}
 	msgs, err := c.conn.Fetch(imap.UIDSetNum(imap.UID(uid)), &imap.FetchOptions{
@@ -258,7 +279,34 @@ func (c *Client) FetchRaw(ctx context.Context, mailboxName string, uid uint32) (
 // fetchNumSet fetches and parses a set of messages. Parse failures skip the
 // individual message rather than failing the batch — one malformed message
 // must not cost the user the whole page.
-func (c *Client) fetchNumSet(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, error) {
+//
+// It asks for the sizes first. A message over maxMessageBytes comes back
+// without most of its body (see fetchOversized), and once maxPageBytes is
+// reached the older messages are left out and cut is true.
+func (c *Client) fetchNumSet(ctx context.Context, mailboxName string, numSet imap.NumSet) (results []db.Message, cut bool, err error) {
+	sizes, err := c.messageSizes(numSet)
+	if err != nil {
+		return nil, false, err
+	}
+	whole, oversized, cut := planPage(sizes)
+	if len(whole) > 0 {
+		if results, err = c.fetchWhole(ctx, mailboxName, imap.UIDSetNum(whole...)); err != nil {
+			return nil, false, err
+		}
+	}
+	if len(oversized) > 0 {
+		large, err := c.fetchOversized(ctx, mailboxName, oversized, sizes)
+		if err != nil {
+			return nil, false, err
+		}
+		results = append(results, large...)
+	}
+	sort.Slice(results, func(i, j int) bool { return results[i].UID < results[j].UID })
+	return results, cut, nil
+}
+
+// fetchWhole downloads and parses complete messages.
+func (c *Client) fetchWhole(ctx context.Context, mailboxName string, numSet imap.NumSet) ([]db.Message, error) {
 	bodySection := &imap.FetchItemBodySection{Peek: true}
 	headerSection := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true}
 	// No BODYSTRUCTURE: the body is parsed from BodySection, and iCloud sends
@@ -763,17 +811,30 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 		if err != nil && !message.IsUnknownCharset(err) {
 			break
 		}
-		ordinal++
+		if ordinal++; ordinal >= maxBodyParts {
+			break
+		}
 		ct, params, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
 		if ct == "" {
 			ct = "text/plain"
 		}
-		data, readErr := io.ReadAll(part.Body)
+		disposition := contentDisposition(part)
+		// The message was bounded when it was fetched. What is shown as text is
+		// bounded further, because rendering it costs far more than keeping it.
+		body := part.Body
+		isText := (ct == "text/plain" || ct == "text/html") && disposition != "attachment"
+		if isText {
+			body = io.LimitReader(body, maxBodyTextBytes)
+		}
+		data, readErr := io.ReadAll(body)
 		if readErr != nil {
 			continue
 		}
+		if isText && int64(len(data)) == maxBodyTextBytes {
+			// The cut can land inside a character; drop the broken tail.
+			data = bytes.ToValidUTF8(data, nil)
+		}
 		contentID := normalizeCID(part.Header.Get("Content-ID"))
-		disposition := contentDisposition(part)
 		addAttachment := func() {
 			attachments = append(attachments, bodyAttachment{
 				Filename:        filenameFromPart(part, params, ct),
@@ -1044,7 +1105,7 @@ func (c *Client) SearchTextWithValidity(ctx context.Context, mailboxName string,
 // SearchTextSummaries is SearchTextWithValidity for a list view: the matches come back as
 // FetchSummaries returns them, without their bodies.
 func (c *Client) SearchTextSummaries(ctx context.Context, mailboxName string, text string, limit int) ([]db.Message, error) {
-	messages, _, err := c.searchText(ctx, mailboxName, text, limit, c.fetchSummaryNumSet)
+	messages, _, err := c.searchText(ctx, mailboxName, text, limit, c.fetchSummaryPage)
 	return messages, err
 }
 
@@ -1085,7 +1146,7 @@ func (c *Client) searchText(ctx context.Context, mailboxName string, text string
 		return nil, 0, fmt.Errorf("uid search returned a zero UID")
 	}
 	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
-	messages, err := fetch(ctx, mailboxName, imap.UIDSetNum(uids[:min(len(uids), limit)]...))
+	messages, _, err := fetch(ctx, mailboxName, imap.UIDSetNum(uids[:min(len(uids), limit)]...))
 	sort.Slice(messages, func(i, j int) bool { return messages[i].UID > messages[j].UID })
 	return messages, validity, err
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,7 +97,7 @@ func (c *Client) FetchReadable(ctx context.Context, mailboxName string, uid uint
 		rest, err := c.conn.Fetch(uidSet, &imap.FetchOptions{
 			UID: true,
 			BodySection: []*imap.FetchItemBodySection{
-				{Specifier: imap.PartSpecifierText, Partial: &imap.SectionPartial{Offset: readablePrefixBytes, Size: math.MaxInt32}, Peek: true},
+				{Specifier: imap.PartSpecifierText, Partial: &imap.SectionPartial{Offset: readablePrefixBytes, Size: maxMessageBytes}, Peek: true},
 			},
 		}).Collect()
 		if err != nil {
@@ -107,7 +106,11 @@ func (c *Client) FetchReadable(ctx context.Context, mailboxName string, uid uint
 		if len(rest) == 0 {
 			return db.Message{}, fmt.Errorf("message uid %d not found", uid)
 		}
-		applyBody(&m, slices.Concat(header, prefix, sectionBytes(rest[0], imap.PartSpecifierText)))
+		tail := sectionBytes(rest[0], imap.PartSpecifierText)
+		if int64(len(tail)) >= maxMessageBytes {
+			return db.Message{}, tooLarge("this message", int64(len(prefix)+len(tail)))
+		}
+		applyBody(&m, slices.Concat(header, prefix, tail))
 		return m, nil
 	}
 
@@ -115,11 +118,16 @@ func (c *Client) FetchReadable(ctx context.Context, mailboxName string, uid uint
 	if err != nil {
 		return db.Message{}, err
 	}
-	var skippable int64
+	var skippable, wanted int64
 	for _, leaf := range leaves {
-		if !leaf.wanted {
+		if leaf.wanted {
+			wanted += int64(leaf.part.Size)
+		} else {
 			skippable += int64(leaf.part.Size)
 		}
+	}
+	if wanted > maxMessageBytes {
+		return db.Message{}, tooLarge("this message", wanted)
 	}
 	if skippable < readableSkipBytes {
 		return whole()
@@ -180,7 +188,7 @@ func (c *Client) FetchAttachment(ctx context.Context, mailboxName string, uid ui
 		UID: true,
 		BodySection: []*imap.FetchItemBodySection{
 			{Specifier: imap.PartSpecifierMIME, Part: path, Peek: true},
-			{Part: path, Peek: true},
+			{Part: path, Partial: &imap.SectionPartial{Size: maxMessageBytes}, Peek: true},
 		},
 	}).Collect()
 	if err != nil {
@@ -194,9 +202,13 @@ func (c *Client) FetchAttachment(ctx context.Context, mailboxName string, uid ui
 	if len(header) == 0 {
 		return nil, fmt.Errorf("attachment part %s not found", part)
 	}
+	content := got[sectionKey(path, imap.PartSpecifierNone)]
+	if int64(len(content)) >= maxMessageBytes {
+		return nil, tooLarge("this attachment", int64(len(content)))
+	}
 	// The part with its own header is a complete MIME entity, so it decodes
 	// the way it would inside the message.
-	raw := slices.Concat(bytes.TrimRight(header, "\r\n"), []byte("\r\n\r\n"), got[sectionKey(path, imap.PartSpecifierNone)])
+	raw := slices.Concat(bytes.TrimRight(header, "\r\n"), []byte("\r\n\r\n"), content)
 	_, _, atts := parseBody(raw)
 	if len(atts) == 0 {
 		return nil, fmt.Errorf("part %s is not an attachment", part)
