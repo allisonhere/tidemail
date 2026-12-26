@@ -62,6 +62,54 @@ func TestSanitizeEmailHTMLFragment(t *testing.T) {
 	}
 }
 
+func TestSanitizeEmailHTMLKeepsOnlyWebAndMailLinks(t *testing.T) {
+	for href, keep := range map[string]bool{
+		"https://example.com/a":       true,
+		"HTTP://example.com":          true,
+		"mailto:a@example.com":        true,
+		"#top":                        true,
+		"javascript:alert(1)":         false,
+		"java&#9;script:alert(1)":     false,
+		"&#1; javascript:alert(1)":    false,
+		"file:///etc/passwd":          false,
+		"data:text/html,<b>x</b>":     false,
+		"//evil.example/x":            false,
+		"vbscript:x":                  false,
+		"ht&#10;tps://example.com/nl": true,
+	} {
+		out, _, err := sanitizeEmailHTML(`<a href="`+href+`">Go</a>`, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out, "href="); got != keep || !strings.Contains(out, ">Go</a>") {
+			t.Errorf("href %q kept = %v, want %v: %s", href, got, keep, out)
+		}
+	}
+	out, _, err := sanitizeEmailHTML(`<form action="https://evil.example/f"><button formaction="https://evil.example/g">x</button></form><svg><image href="https://evil.example/i.png"/><image xlink:href="https://evil.example/j.png"/></svg>`, false)
+	if err != nil || strings.Contains(out, "evil.example") {
+		t.Fatalf("remote address survived: %v\n%s", err, out)
+	}
+}
+
+func TestSanitizeEmailHTMLDropsEscapedCSS(t *testing.T) {
+	for _, css := range []string{
+		`background:u\72l(https://evil.example/a.png)`,
+		`background:\75 rl(https://evil.example/a.png)`,
+		`background:\000075\000072\00006c(https://evil.example/a.png)`,
+		`@\69mport "https://evil.example/a.css";`,
+		`background:u\rl(https://evil.example/a.png)`,
+	} {
+		if out := stripCSSRemote(css, false); strings.Contains(out, "evil.example") {
+			t.Errorf("%s survived as %s", css, out)
+		}
+	}
+	// Escapes that hide nothing are left alone.
+	const plain = `p{content:"\201C";background:url(data:image/png;base64,AAAA)}`
+	if out := stripCSSRemote(plain, false); out != plain {
+		t.Errorf("harmless CSS changed to %s", out)
+	}
+}
+
 func TestPruneEmailExports(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
@@ -90,7 +138,7 @@ func TestPruneEmailExports(t *testing.T) {
 }
 
 func TestOpenEmailHTMLUsesConfiguredBrowser(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	original := openEmailBrowser
 	t.Cleanup(func() { openEmailBrowser = original })
 	var got string
@@ -102,19 +150,23 @@ func TestOpenEmailHTMLUsesConfiguredBrowser(t *testing.T) {
 }
 
 func TestEmailExportDirIsPrivate(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
-	dir, err := emailExportDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
-		t.Fatalf("dir mode = %v, err %v", info, err)
-	}
-	if err := os.Chmod(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := emailExportDir(); err == nil {
-		t.Fatal("world-readable export dir must be rejected")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	shared := t.TempDir()
+	t.Setenv("TMPDIR", shared)
+	for _, loosened := range []bool{false, true} {
+		dir, err := emailExportDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+			t.Fatalf("loosened=%v: dir mode = %v, err %v", loosened, info, err)
+		}
+		if strings.HasPrefix(dir, shared) {
+			t.Fatalf("exports go to the shared temporary directory: %s", dir)
+		}
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

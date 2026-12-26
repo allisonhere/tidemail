@@ -21,6 +21,9 @@ type View struct {
 	Encrypted bool
 	// Signature is the verdict on the message's signature, or status none.
 	Signature plugin.Signature
+	// Unchecked says part of the message carries a signature that the plugin
+	// gave no verdict on.
+	Unchecked bool
 	// Message carries the displayable body fields (text, HTML, attachments).
 	Message db.Message
 }
@@ -53,6 +56,7 @@ func Decode(raw []byte, id int64, decode DecodeFunc) (View, error) {
 			if err != nil {
 				return View{}, err
 			}
+			view.Unchecked = view.Unchecked || res.Signature.Status == plugin.SignatureNone
 			view.noteSignature(res.Signature)
 			cur = p.Entity
 		case KindInline:
@@ -61,6 +65,7 @@ func Decode(raw []byte, id int64, decode DecodeFunc) (View, error) {
 				return View{}, err
 			}
 			view.Encrypted = !p.ClearSigned()
+			view.Unchecked = view.Unchecked || p.ClearSigned() && res.Signature.Status == plugin.SignatureNone
 			view.noteSignature(res.Signature)
 			view.Message = db.Message{BodyText: imap.DecodeBody(textEntity(res.Data)).BodyText}
 			return view, nil

@@ -5,6 +5,7 @@ package browser
 import (
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -36,8 +37,13 @@ func Command(goos, configured, target string) (string, []string, error) {
 	}
 }
 
-// Open opens target without waiting for the browser process to exit.
+// Open opens a web address or a mailto link without waiting for the browser
+// process to exit. Anything else is refused: the platform opener would start
+// whatever program handles it, or read a leading dash as an option.
 func Open(configured, target string) error {
+	if !isWebTarget(target) {
+		return fmt.Errorf("refusing to open %q: only http, https and mailto links can be opened", target)
+	}
 	name, args, err := Command(runtime.GOOS, configured, target)
 	if err != nil {
 		return err
@@ -45,10 +51,23 @@ func Open(configured, target string) error {
 	return startCommand(name, args...)
 }
 
-// OpenLocalFile opens target like Open, using the configured command when set,
+func isWebTarget(target string) bool {
+	target = strings.ToLower(strings.TrimSpace(target))
+	for _, prefix := range []string{"https://", "http://", "mailto:"} {
+		if strings.HasPrefix(target, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// OpenLocalFile opens the file at the absolute path target, using the configured command when set,
 // and also notices early launcher failures. It waits at most two seconds, even
 // if the browser process stays open.
 func OpenLocalFile(configured, target string) error {
+	if !filepath.IsAbs(target) {
+		return fmt.Errorf("refusing to open %q: not an absolute path", target)
+	}
 	name, args, err := Command(runtime.GOOS, configured, target)
 	if err != nil {
 		return err

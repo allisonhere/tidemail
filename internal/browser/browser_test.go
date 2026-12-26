@@ -57,6 +57,34 @@ func TestOpenReturnsLauncherFailureWithoutLaunchingBrowser(t *testing.T) {
 	}
 }
 
+func TestOpenRefusesAnythingButWebAndMailLinks(t *testing.T) {
+	original := startCommand
+	t.Cleanup(func() { startCommand = original })
+	var started []string
+	startCommand = func(_ string, args ...string) error { started = append(started, args...); return nil }
+
+	for _, target := range []string{"file:///etc/passwd", "javascript:alert(1)", "-a Calculator", "--help", "/tmp/x.desktop", "ms-settings:", "smb://host/x", ""} {
+		if err := Open("firefox", target); err == nil {
+			t.Errorf("Open(%q) was allowed", target)
+		}
+	}
+	if len(started) != 0 {
+		t.Fatalf("a refused target reached the browser: %q", started)
+	}
+	want := []string{"https://example.com/%zz", "HTTP://EXAMPLE.COM", "mailto:a@example.com"}
+	for _, target := range want {
+		if err := Open("firefox", target); err != nil {
+			t.Errorf("Open(%q): %v", target, err)
+		}
+	}
+	if !reflect.DeepEqual(started, want) {
+		t.Fatalf("opened %q, want %q", started, want)
+	}
+	if err := OpenLocalFile("firefox", "-a Calculator"); err == nil {
+		t.Error("OpenLocalFile accepted an option")
+	}
+}
+
 func TestOpenLocalFileLauncher(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("mocking the Linux platform opener")

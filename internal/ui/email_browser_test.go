@@ -14,7 +14,7 @@ import (
 )
 
 func TestOpenEmailInBrowser(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	originalFetch, originalOpen := fetchEmailSource, openEmailBrowser
 	t.Cleanup(func() { fetchEmailSource, openEmailBrowser = originalFetch, originalOpen })
 	html := "<html><a href=\"https://example.com/?a=1&amp;b=2\">Go</a>\r\n</html>"
@@ -74,8 +74,7 @@ func TestOpenEmailInBrowser(t *testing.T) {
 }
 
 func TestOpenEmailBrowserFailures(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("TMPDIR", dir)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	original := openEmailBrowser
 	t.Cleanup(func() { openEmailBrowser = original })
 	calls := 0
@@ -123,7 +122,16 @@ func TestOpenEmailBrowserFetchFailure(t *testing.T) {
 }
 
 func TestOpenEmailBrowserTempFailure(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir()+"/missing")
+	// A file where the cache directory should be; HOME decides on macOS.
+	file := t.TempDir() + "/file"
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CACHE_HOME", file)
+	t.Setenv("HOME", file)
+	original := openEmailBrowser
+	t.Cleanup(func() { openEmailBrowser = original })
+	openEmailBrowser = func(_, path string) error { t.Errorf("opened %s", path); return nil }
 	_, err := openEmailHTML([]byte("Content-Type: text/html\r\n\r\n<p>hello</p>"), "", false)
 	if err == nil || !strings.Contains(err.Error(), "export directory") {
 		t.Fatalf("error = %v", err)
@@ -131,7 +139,7 @@ func TestOpenEmailBrowserTempFailure(t *testing.T) {
 }
 
 func TestOpenEmailBrowserEncoding(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	original := openEmailBrowser
 	t.Cleanup(func() { openEmailBrowser = original })
 	for _, tc := range []struct{ name, charset, body, want string }{
@@ -171,7 +179,7 @@ func TestOpenEmailBrowserEncoding(t *testing.T) {
 }
 
 func TestOpenEmailBrowserReopenWithImages(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	originalFetch, originalOpen := fetchEmailSource, openEmailBrowser
 	t.Cleanup(func() { fetchEmailSource, openEmailBrowser = originalFetch, originalOpen })
 	raw := []byte("Content-Type: text/html\r\n\r\n<p>hi</p><img src=\"https://img.example/p.gif\">")

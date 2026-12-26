@@ -55,19 +55,19 @@ func (m Model) openEmailInBrowser(msg db.Message, allowImages bool) (tea.Model, 
 }
 
 // emailExportDir returns the private directory holding exported messages. It is
-// per-user and must stay owner-only, so other local users cannot read exports
-// or plant files for the browser to open.
+// in the user's own cache directory, where other local users cannot read the
+// exports, plant files for the browser to open, or take the name first.
 func emailExportDir() (string, error) {
-	dir := filepath.Join(os.TempDir(), fmt.Sprintf("tidemail-browser-%d", os.Getuid()))
-	if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("no cache directory: %w", err)
+	}
+	dir := filepath.Join(cache, "tidemail", "browser")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create export directory: %w", err)
 	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return "", fmt.Errorf("check export directory: %w", err)
-	}
-	if !info.IsDir() || (info.Mode().Perm()&0o077 != 0 && os.Getuid() >= 0) {
-		return "", fmt.Errorf("export directory %s is not private", dir)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", fmt.Errorf("make export directory private: %w", err)
 	}
 	return dir, nil
 }

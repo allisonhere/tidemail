@@ -2,6 +2,7 @@ package ui
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -9,9 +10,9 @@ import (
 )
 
 // emailExportCSP forbids every network fetch from an exported message while
-// leaving link navigation alone. It is the enforcement; the element and
-// attribute stripping below keeps the file tidy and lets us count what was
-// blocked.
+// leaving link navigation alone. It is the enforcement; the element, attribute
+// and CSS stripping below keeps the file tidy and lets us count what was
+// blocked, and is not a complete CSS parser.
 const emailExportCSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'"
 
 // emailExportCSPImages is the same policy with remote images allowed, for the
@@ -21,6 +22,8 @@ const emailExportCSPImages = "default-src 'none'; img-src data: https: http:; st
 var (
 	cssURL    = regexp.MustCompile(`(?i)url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\)`)
 	cssImport = regexp.MustCompile(`(?i)@import[^;{]*;?`)
+	cssLoads  = regexp.MustCompile(`(?i)url\(|@import|image-set\(`)
+	cssEscape = regexp.MustCompile(`\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f]))`)
 )
 
 // sanitizeEmailHTML returns src with remote content removed so a browser makes
@@ -103,6 +106,16 @@ func stripRemoteAttrs(n *html.Node, allowImages bool) (blocked int) {
 		switch {
 		case strings.HasPrefix(key, "on"):
 			continue
+		case key == "action" || key == "formaction":
+			continue
+		case key == "href":
+			if n.DataAtom == atom.A || n.DataAtom == atom.Area {
+				if !safeExportLink(a.Val) {
+					continue
+				}
+			} else if !isInlineSource(a.Val) && !strings.HasPrefix(strings.TrimSpace(a.Val), "#") {
+				continue // an SVG image or use element loads its href
+			}
 		case key == "srcset" || key == "imagesrcset":
 			if !isInlineSource(a.Val) && (!allowImages || n.DataAtom != atom.Img) {
 				removedImage = removedImage || n.DataAtom == atom.Img
@@ -145,7 +158,42 @@ func isInlineSource(v string) bool {
 	return v == "" || strings.HasPrefix(v, "data:") || strings.HasPrefix(v, "cid:")
 }
 
+// safeExportLink reports whether a link in an exported message goes to the web,
+// an email address or a place in the message itself. Browsers ignore tabs and
+// line breaks inside a link and control characters before it, so those are
+// dropped before its scheme is read.
+func safeExportLink(v string) bool {
+	v = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(v)
+	v = strings.ToLower(strings.TrimLeftFunc(v, func(r rune) bool { return r <= ' ' }))
+	for _, prefix := range []string{"https://", "http://", "mailto:", "#"} {
+		if strings.HasPrefix(v, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// unescapeCSS replaces CSS escapes such as \75 with the characters they mean.
+func unescapeCSS(css string) string {
+	return cssEscape.ReplaceAllStringFunc(css, func(m string) string {
+		g := cssEscape.FindStringSubmatch(m)
+		if g[1] == "" {
+			return g[2]
+		}
+		n, err := strconv.ParseUint(g[1], 16, 32)
+		if err != nil {
+			return ""
+		}
+		return string(rune(n))
+	})
+}
+
 func stripCSSRemote(css string, allowImages bool) string {
+	// CSS that spells a loading keyword with escapes is hiding it from the
+	// patterns below. No genuine mail does that, so drop all of it.
+	if strings.Contains(css, `\`) && len(cssLoads.FindAllString(unescapeCSS(css), -1)) > len(cssLoads.FindAllString(css, -1)) {
+		return ""
+	}
 	css = cssImport.ReplaceAllString(css, "")
 	return cssURL.ReplaceAllStringFunc(css, func(m string) string {
 		inner := strings.TrimSpace(m[strings.Index(m, "(")+1 : len(m)-1])

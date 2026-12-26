@@ -183,6 +183,9 @@ func describePGP(v pgpmail.View) (text string, bad bool) {
 	case plugin.SignatureExpired:
 		return prefix + "signature from an expired key" + suffixIf(who), true
 	}
+	if v.Unchecked {
+		return prefix + "SIGNATURE NOT CHECKED: the message is signed, but the plugin gave no result", true
+	}
 	return prefix + "not signed", false
 }
 

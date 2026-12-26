@@ -151,6 +151,33 @@ Content-Type: application/pgp-signature
 	}
 }
 
+func TestDecodeReportsASignatureThePluginDidNotCheck(t *testing.T) {
+	signed := crlf(`Content-Type: multipart/signed; protocol="application/pgp-signature"; boundary="II"
+
+--II
+` + signedEntity + `--II
+Content-Type: application/pgp-signature
+
+` + strings.ReplaceAll(sig, "\r\n", "\n") + `
+--II--
+`)
+	for status, want := range map[string]bool{plugin.SignatureNone: true, plugin.SignatureGood: false, plugin.SignatureUnknownKey: false} {
+		v, err := Decode(signed, 1, func(plugin.DecodeRequest) (plugin.DecodeResult, error) {
+			return plugin.DecodeResult{Signature: plugin.Signature{Status: status}}, nil
+		})
+		if err != nil || v.Unchecked != want {
+			t.Errorf("status %s: Unchecked = %v, want %v (%v)", status, v.Unchecked, want, err)
+		}
+	}
+	// Encrypted mail that was never signed is not a missing check.
+	v, err := Decode(pgpMIMEEncrypted, 1, func(plugin.DecodeRequest) (plugin.DecodeResult, error) {
+		return plugin.DecodeResult{Data: crlf("Content-Type: text/plain\n\nhi\n"), Signature: plugin.Signature{Status: plugin.SignatureNone}}, nil
+	})
+	if err != nil || v.Unchecked {
+		t.Errorf("encrypted, unsigned: Unchecked = %v (%v)", v.Unchecked, err)
+	}
+}
+
 func TestDecodeInlineAndErrors(t *testing.T) {
 	enc := crlf("Content-Type: text/plain\n\n" + strings.ReplaceAll(cipher, "\r\n", "\n") + "\n")
 	v, err := Decode(enc, 1, func(plugin.DecodeRequest) (plugin.DecodeResult, error) {

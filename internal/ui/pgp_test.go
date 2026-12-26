@@ -134,6 +134,16 @@ func TestPGPSignatureWordingForVerdicts(t *testing.T) {
 	}
 }
 
+func TestPGPSignedMessageWithoutAVerdictIsAWarning(t *testing.T) {
+	none := plugin.Signature{Status: plugin.SignatureNone}
+	if text, bad := describePGP(pgpmail.View{Signature: none, Unchecked: true}); !bad || !strings.Contains(text, "NOT CHECKED") {
+		t.Errorf("signed but unchecked: %q bad=%v", text, bad)
+	}
+	if text, bad := describePGP(pgpmail.View{Signature: none, Encrypted: true}); bad || !strings.Contains(text, "not signed") {
+		t.Errorf("encrypted and unsigned: %q bad=%v", text, bad)
+	}
+}
+
 // encryptedDBModel is a model on a real database holding one PGP/MIME
 // encrypted message (no text of its own, two attachments) and one ordinary
 // message with no body. withPlugin installs a PGP plugin.

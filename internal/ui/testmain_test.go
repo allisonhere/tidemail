@@ -31,12 +31,17 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	cacheDir, err := os.MkdirTemp("", "tide-ui-xdg-cache-*")
+	if err != nil {
+		panic(err)
+	}
 	homeDir, err := os.MkdirTemp("", "tide-ui-home-*")
 	if err != nil {
 		panic(err)
 	}
 	os.Setenv("XDG_CONFIG_HOME", cfgDir)
 	os.Setenv("XDG_DATA_HOME", dataDir)
+	os.Setenv("XDG_CACHE_HOME", cacheDir)
 	os.Setenv("HOME", homeDir)
 	// The downloads folder follows XDG_DOWNLOAD_DIR when it is set.
 	os.Unsetenv("XDG_DOWNLOAD_DIR")
@@ -69,6 +74,7 @@ func TestMain(m *testing.M) {
 
 	os.RemoveAll(cfgDir)
 	os.RemoveAll(dataDir)
+	os.RemoveAll(cacheDir)
 	os.RemoveAll(homeDir)
 	os.Exit(code)
 }
