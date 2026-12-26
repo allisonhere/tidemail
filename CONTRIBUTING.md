@@ -49,7 +49,8 @@ Thanks for helping out! A few quick notes:
   `go test ./... -race -timeout 20m`; there is no persistent state to clean up.
 - **UI preview flags**: see [`docs/flags.md`](docs/flags.md), including the
   App Password-only Gmail preview.
-- **Commits/releases**: releases are cut from `v*` tags via `deploy.sh`.
+- **Commits/releases**: releases are cut from `v*` tags via `deploy.sh`. The tag
+  builds a draft, which the maintainer signs and publishes from the same console.
 - **Packaged builds**: If you package TideMail for a package manager, set
   `UpdatesManagedExternally` to the update command users should run to perform
   updates. A non-empty value disables the GitHub update checker and is shown

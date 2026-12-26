@@ -1,0 +1,3 @@
+# Public keys TideMail releases are signed with, one per line; see signature.go.
+# install.sh lists the same ones.
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINDIjWpU/FUiA7kmGQuOZJefP0bzidB6YislMuwZVM62 tidemail-release

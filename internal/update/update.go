@@ -3,6 +3,7 @@ package update
 import (
 	"archive/tar"
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -22,9 +23,9 @@ import (
 )
 
 // checksumsAssetName is the release asset listing the SHA-256 of every archive.
-// The updater verifies a downloaded archive against it and refuses to install
-// on mismatch or if it is missing, so a tampered release asset can't be
-// auto-installed as arbitrary code.
+// The updater verifies its signature (see signature.go) and then the downloaded
+// archive against it, and refuses to install when either does not match or is
+// missing, so a tampered release can't be auto-installed as arbitrary code.
 const checksumsAssetName = "SHA256SUMS"
 
 // Limits keep a malicious or corrupt release from filling the disk or
@@ -54,6 +55,8 @@ type Updater struct {
 	HTTPClient  *http.Client
 	GOOS        string
 	GOARCH      string
+	// signers overrides releaseSigners in tests.
+	signers string
 }
 
 // ReleaseInfo is the normalized release and asset metadata the UI needs after a check. -allie
@@ -65,6 +68,7 @@ type ReleaseInfo struct {
 	AssetName    string
 	DownloadURL  string
 	ChecksumsURL string
+	SignatureURL string
 }
 
 // CheckResult reports whether a newer stable release is available for the running version. -allie
@@ -147,13 +151,15 @@ func (u *Updater) Check(currentVersion string) (CheckResult, error) {
 		return CheckResult{}, err
 	}
 
-	var downloadURL, checksumsURL string
+	var downloadURL, checksumsURL, signatureURL string
 	for _, asset := range release.Assets {
 		switch asset.Name {
 		case assetName + ".tar.gz":
 			downloadURL = asset.DownloadURL
 		case checksumsAssetName:
 			checksumsURL = asset.DownloadURL
+		case signatureAssetName:
+			signatureURL = asset.DownloadURL
 		}
 	}
 	if downloadURL == "" {
@@ -168,6 +174,7 @@ func (u *Updater) Check(currentVersion string) (CheckResult, error) {
 		AssetName:    assetName,
 		DownloadURL:  downloadURL,
 		ChecksumsURL: checksumsURL,
+		SignatureURL: signatureURL,
 	}
 	return CheckResult{
 		CurrentVersion: currentVersion,
@@ -178,14 +185,18 @@ func (u *Updater) Check(currentVersion string) (CheckResult, error) {
 
 func (u *Updater) Download(release ReleaseInfo) (DownloadedAsset, error) {
 	// Integrity is enforced before anything from the archive touches disk as an
-	// executable: the download host must be GitHub, and the archive's SHA-256
-	// must match the SHA256SUMS asset published with it. A release missing
-	// checksums is rejected rather than installed unverified.
+	// executable: the download host must be GitHub, the SHA256SUMS asset must
+	// carry a valid signature for this version, and the archive's SHA-256 must
+	// match it. A release missing either is rejected rather than installed
+	// unverified.
 	if !TrustedAssetHost(release.DownloadURL) {
 		return DownloadedAsset{}, fmt.Errorf("refusing to download update from untrusted host: %s", release.DownloadURL)
 	}
 	if release.ChecksumsURL == "" {
 		return DownloadedAsset{}, fmt.Errorf("release %s has no %s asset; refusing to install unverified update", release.Version, checksumsAssetName)
+	}
+	if release.SignatureURL == "" {
+		return DownloadedAsset{}, fmt.Errorf("release %s: %w", release.Version, ErrNotSigned)
 	}
 
 	// The archive is the one large transfer. The client's Timeout caps the
@@ -294,32 +305,55 @@ func (s stallReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// verifyArchiveChecksum downloads the release's SHA256SUMS asset and confirms
-// the on-disk archive's SHA-256 matches the entry for its filename. Any
-// problem — untrusted host, download failure, missing entry, or mismatch — is a
-// hard error so a tampered or corrupt archive is never extracted and installed.
-func (u *Updater) verifyArchiveChecksum(release ReleaseInfo, archivePath string) error {
-	if !TrustedAssetHost(release.ChecksumsURL) {
-		return fmt.Errorf("refusing to fetch checksums from untrusted host: %s", release.ChecksumsURL)
+// fetchSmallAsset downloads a release asset that describes the archives.
+func (u *Updater) fetchSmallAsset(what, address string) ([]byte, error) {
+	if !TrustedAssetHost(address) {
+		return nil, fmt.Errorf("refusing to fetch %s from untrusted host: %s", what, address)
 	}
-
-	client := u.assetClient()
-	req, err := http.NewRequest(http.MethodGet, release.ChecksumsURL, nil)
+	req, err := http.NewRequest(http.MethodGet, address, nil)
 	if err != nil {
-		return fmt.Errorf("build checksums request: %w", err)
+		return nil, fmt.Errorf("build %s request: %w", what, err)
 	}
 	req.Header.Set("User-Agent", "tide-update-checksums")
 
-	resp, err := client.Do(req)
+	resp, err := u.assetClient().Do(req)
 	if err != nil {
-		return fmt.Errorf("download checksums: %w", err)
+		return nil, fmt.Errorf("download %s: %w", what, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download checksums failed: HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("download %s failed: HTTP %d", what, resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("download %s: %w", what, err)
+	}
+	return data, nil
+}
+
+// verifyArchiveChecksum downloads the release's SHA256SUMS asset, verifies its
+// signature, and confirms the on-disk archive's SHA-256 matches the entry for
+// its filename. Any problem — untrusted host, download failure, bad signature,
+// missing entry, or mismatch — is a hard error so a tampered or corrupt archive
+// is never extracted and installed.
+func (u *Updater) verifyArchiveChecksum(release ReleaseInfo, archivePath string) error {
+	list, err := u.fetchSmallAsset("checksums", release.ChecksumsURL)
+	if err != nil {
+		return err
+	}
+	signature, err := u.fetchSmallAsset("signature", release.SignatureURL)
+	if err != nil {
+		return err
+	}
+	signers := u.signers
+	if signers == "" {
+		signers = releaseSigners
+	}
+	if err := verifySignature(signers, list, signature, release.Version); err != nil {
+		return fmt.Errorf("release %s: %w; nothing was installed", release.Version, err)
 	}
 
-	sums := parseChecksums(io.LimitReader(resp.Body, 1<<20))
+	sums := parseChecksums(bytes.NewReader(list))
 	want, ok := sums[release.AssetName+".tar.gz"]
 	if !ok {
 		return fmt.Errorf("%s does not list a checksum for %s.tar.gz", checksumsAssetName, release.AssetName)

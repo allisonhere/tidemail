@@ -7,6 +7,20 @@ they explicitly request it. They keep an older installed version to test the
 update flow. Build and test repository changes using a separate output path;
 release work does not authorize updating the installed binary.
 
+## Releases are signed by the maintainer
+
+Pushing a `vX.Y.Z` tag builds a **draft** release. The maintainer then signs it
+in their own terminal, with **Sign release** in `./deploy.sh` or with
+`scripts/sign-release.sh vX.Y.Z`. That asks for the passphrase of the release
+key, signs `SHA256SUMS`, and publishes the release. A full **Release** in
+`./deploy.sh` includes this step.
+Publish the AUR package, wiki and manual only after that. Never publish the draft
+another way: the updater and `install.sh` refuse a release that is not signed.
+Never read, copy or ask for the private key (`~/.ssh/tidemail-release`).
+
+The public keys are in `internal/update/release_signers` and `install.sh`; a test
+keeps them equal. To replace a key, first ship a release that lists both.
+
 ## Keep documentation current
 
 When changing user-facing TideMail behavior, update the relevant help text and

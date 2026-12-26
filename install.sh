@@ -24,7 +24,7 @@ info()    { printf "  ${CYAN}→${NC} %s\n" "$1"; }
 success() { printf "  ${GREEN}✓${NC} %s\n" "$1"; }
 warn()    { printf "  ${DIM}!${NC} %s\n" "$1"; }
 notice()  { printf "  ${YELLOW}${BOLD}! %s${NC}\n" "$1"; }
-error()   { printf "  ${RED}✗${NC} %s\n" "$1" >&2; exit 1; }
+error()   { printf "  ${RED}✗${NC} %b\n" "$1" >&2; exit 1; }
 
 quote_path() {
   printf "'%s'" "$(printf "%s" "$1" | sed "s/'/'\\\\''/g")"
@@ -57,6 +57,22 @@ sha256_of() {
   fi
 }
 
+# The public keys releases are signed with, one per line; the same ones as in
+# internal/update/release_signers.
+RELEASE_SIGNERS="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINDIjWpU/FUiA7kmGQuOZJefP0bzidB6YislMuwZVM62"
+
+# Check SHA256SUMS against its signature for the release $1. Returns 2 when this
+# system has no OpenSSH that can check signatures (8.0 or newer).
+verify_signature() {
+  command -v ssh-keygen >/dev/null 2>&1 || return 2
+  case "$(ssh-keygen -Y verify 2>&1 || true)" in
+    *"llegal option"* | *"nknown option"* | *"nrecognized option"*) return 2 ;;
+  esac
+  printf '%s\n' "$RELEASE_SIGNERS" | sed -n 's/^ssh-/tidemail ssh-/p' > "${TMP}/signers"
+  ssh-keygen -Y verify -f "${TMP}/signers" -I tidemail -n "tidemail-release-$1" \
+    -s "${TMP}/SHA256SUMS.sig" < "${TMP}/SHA256SUMS" >/dev/null 2>&1 || return 1
+}
+
 # Detect OS
 case "$(uname -s)" in
   Linux*)  OS="linux" ;;
@@ -78,9 +94,16 @@ printf "  ${DIM}─────────────────────�
 info "Platform: ${OS}/${ARCH}"
 
 # ── Download ──────────────────────────────────────────────────────────────
-# Use GitHub's /latest/download/ redirect URL — no API call needed, so no
-# rate limiting and no fragile grep/sed parsing of the releases JSON.
-RELEASE_URL="https://github.com/${REPO}/releases/latest/download"
+# GitHub redirects /releases/latest to the newest version's page — no API call
+# needed, so no rate limiting and no fragile grep/sed parsing of the releases
+# JSON. The version is also what the signature is checked against.
+TAG=$(curl --proto '=https' --tlsv1.2 -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest") || TAG=""
+TAG="${TAG##*/}"
+case "$TAG" in
+  v[0-9]*) ;;
+  *) error "Could not find the latest release. Check your connection, or see: https://github.com/${REPO}/releases" ;;
+esac
+RELEASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 URL="${RELEASE_URL}/${ASSET}.tar.gz"
 TMP=$(mktemp -d)
 INSTALL_TMP=""
@@ -94,7 +117,7 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
-info "Downloading latest release..."
+info "Downloading ${TAG}..."
 if ! fetch "${TMP}/${ASSET}.tar.gz" "$URL"; then
   rm -rf "$TMP"
   error "Download failed — no release asset at ${URL}\n         Check that a release exists: https://github.com/${REPO}/releases"
@@ -106,11 +129,23 @@ if ! gzip -t "${TMP}/${ASSET}.tar.gz" 2>/dev/null; then
   error "Downloaded file is not a valid archive. The latest release may be missing ${OS}/${ARCH} assets.\n         See: https://github.com/${REPO}/releases"
 fi
 
-# Check the archive against the release's published SHA-256 before anything in
-# it is unpacked or run. Without a match, stop.
+# Check the archive against the release's published SHA-256, and that list
+# against its signature, before anything in it is unpacked or run. Without a
+# match, stop.
 if ! fetch "${TMP}/SHA256SUMS" "${RELEASE_URL}/SHA256SUMS"; then
   error "Could not download the release checksums, so the download can't be verified. Nothing was installed."
 fi
+SIGNATURE=0
+if fetch "${TMP}/SHA256SUMS.sig" "${RELEASE_URL}/SHA256SUMS.sig" 2>/dev/null; then
+  verify_signature "$TAG" || SIGNATURE=$?
+else
+  error "Release ${TAG} is not signed yet. Nothing was installed. Try again in a few minutes."
+fi
+case "$SIGNATURE" in
+  0) success "Signature verified" ;;
+  2) warn "Can't check the release signature without OpenSSH 8.0 or newer (ssh-keygen); checking the checksum only." ;;
+  *) error "The release signature is not valid. Nothing was installed.\n         Please report this: https://github.com/${REPO}/security" ;;
+esac
 WANT=$(awk -v name="${ASSET}.tar.gz" '$2 == name || $2 == "*" name { print $1; exit }' "${TMP}/SHA256SUMS")
 if [ -z "$WANT" ]; then
   error "The release lists no checksum for ${ASSET}.tar.gz. Nothing was installed."

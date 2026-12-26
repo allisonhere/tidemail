@@ -259,13 +259,22 @@ func writeInstallTestTools(t *testing.T, dir, archive, installScript string) {
 		t.Fatal(err)
 	}
 	writeInstallTestSums(t, archive, fmt.Sprintf("%x  tidemail-linux-x86_64.tar.gz\n", sha256.Sum256(data)))
+	// Any signature is good to this ssh-keygen; TestInstallScriptVerifiesTheSignature
+	// uses the real one.
+	if err := os.WriteFile(archive+".sums.sig", []byte("signature"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutable(t, filepath.Join(dir, "ssh-keygen"), "#!/bin/sh\nexit 0\n")
 	// The address is the last argument. A missing file fails like a 404.
-	writeExecutable(t, filepath.Join(dir, "curl"), "#!/bin/sh\nout=''\nurl=''\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = '-o' ]; then shift; out=\"$1\"; else url=\"$1\"; fi\n  shift || break\ndone\ncase \"$url\" in\n  */SHA256SUMS) cp "+shellQuote(archive+".sums")+" \"$out\" ;;\n  *) cp "+shellQuote(archive)+" \"$out\" ;;\nesac\n")
+	writeExecutable(t, filepath.Join(dir, "curl"), "#!/bin/sh\nout=''\nurl=''\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = '-o' ]; then shift; out=\"$1\"; else url=\"$1\"; fi\n  shift || break\ndone\ncase \"$url\" in\n  */releases/latest) printf 'https://github.com/allisonhere/tidemail/releases/tag/"+installTestTag+"' ;;\n  */"+installTestTag+"/SHA256SUMS) cp "+shellQuote(archive+".sums")+" \"$out\" ;;\n  */"+installTestTag+"/SHA256SUMS.sig) cp "+shellQuote(archive+".sums.sig")+" \"$out\" ;;\n  *) cp "+shellQuote(archive)+" \"$out\" ;;\nesac\n")
 	writeExecutable(t, filepath.Join(dir, "sudo"), "#!/bin/sh\necho 'sudo should not be called' >&2\nexit 99\n")
 	if installScript != "" {
 		writeExecutable(t, filepath.Join(dir, "install"), installScript)
 	}
 }
+
+// installTestTag is the fake release's version.
+const installTestTag = "v9.8.7"
 
 // writeInstallTestSums sets the SHA256SUMS file the fake release publishes.
 func writeInstallTestSums(t *testing.T, archive, sums string) {
@@ -346,6 +355,7 @@ func installTestPath(t *testing.T, dirs ...string) string {
 // directory without any pre-existing tidemail. Tests must not depend on, or
 // try to delete, a real install on the machine running them: an unrelated
 // /usr/bin/tidemail (e.g. a distro package) used to make the no-sudo test fail.
+// ssh-keygen is left out too, so each test says which one it runs with.
 func installTestSystemDir(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "system-bin")
@@ -358,7 +368,7 @@ func installTestSystemDir(t *testing.T) string {
 			continue
 		}
 		for _, entry := range entries {
-			if entry.Name() == "tidemail" {
+			if entry.Name() == "tidemail" || entry.Name() == "ssh-keygen" {
 				continue
 			}
 			dst := filepath.Join(dir, entry.Name())

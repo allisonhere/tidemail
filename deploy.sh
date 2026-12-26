@@ -15,7 +15,7 @@
 # redraw, not exit mid-frame. Every step reports its own status instead.
 set -uo pipefail
 
-DEPLOY_SCRIPT_VERSION="3.0.0"
+DEPLOY_SCRIPT_VERSION="3.1.0"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$PROJECT_DIR/$(basename "${BASH_SOURCE[0]}")"
@@ -48,6 +48,11 @@ RELEASE_NOTES="auto"
 # "name:path" for each extra file the PKGBUILD downloads from the tag. Each is
 # hashed at the tag and passed to render-pkgbuild.sh as --sha256-<name>.
 AUR_TAG_FILES=()
+# A script that signs a release and makes it public, for an app whose release
+# workflow leaves a draft. The console runs it as "SIGN_SCRIPT vX.Y.Z" on the
+# plain terminal, where it can ask for a passphrase, and as "SIGN_SCRIPT --check"
+# to see whether the key is ready. Empty: the workflow publishes by itself.
+SIGN_SCRIPT=""
 BUILD_NOTE=""          # a line shown by the local build, if the app needs one
 ACCENT_RGB="94;196;215"   # the one accent colour: title and cursor
 AUR_HOST="aur.archlinux.org"
@@ -91,6 +96,8 @@ load_config() {
 }
 
 notes_from_changelog() { [ "$RELEASE_NOTES" = "changelog" ]; }
+
+signs_releases() { [ -n "$SIGN_SCRIPT" ]; }
 
 # asset_name OS ARCH is the tarball a release carries for one target.
 asset_name() { printf '%s-%s-%s.tar.gz' "$BINARY_NAME" "$1" "$2"; }
@@ -764,6 +771,14 @@ SCROLL=0          # output lines scrolled up from the newest
 SCROLL_MAX=0
 MENU_WIDTH=42
 
+# add_sign_menu offers signing on its own, for a release whose signing was put
+# off or failed, and for one published before releases were signed.
+add_sign_menu() {
+  signs_releases || return 0
+  MENU_LABEL=("Release" "Sign release" "Publish AUR" "Check")
+  MENU_ACTION=("act_full_release" "act_sign" "act_aur_publish" "act_status")
+}
+
 move_cursor() {
   local n=${#MENU_LABEL[@]}
   CURSOR=$(((CURSOR + $1 + n) % n))
@@ -1038,6 +1053,25 @@ readiness_checks() {
     check_line fail "release.yml never writes $CHECKSUMS_ASSET, which the AUR step reads"
   else
     check_line ok "the release workflow publishes $CHECKSUMS_ASSET"
+  fi
+  if signs_releases; then
+    local sign_problem
+    if sign_problem=$("$PROJECT_DIR/$SIGN_SCRIPT" --check 2>&1); then
+      check_line ok "the release key is ready"
+    else
+      check_line fail "releases can't be signed: ${sign_problem##*$'\n'}"
+    fi
+    if ! grep -qE '^ *draft: true *$' "$workflow" 2>/dev/null; then
+      check_line fail "release.yml publishes releases before they are signed (no 'draft: true')"
+    fi
+    if [ "$ST_VERSION" != "v0.0.0" ]; then
+      case "$(release_sign_state "$ST_VERSION")" in
+        signed)   check_line ok "the latest release $ST_VERSION is signed" ;;
+        draft)    check_line warn "$ST_VERSION is still a draft — choose Sign release to publish it" ;;
+        unsigned) check_line warn "$ST_VERSION is not signed — choose Sign release before pushing" ;;
+        *)        check_line warn "could not tell whether $ST_VERSION is signed" ;;
+      esac
+    fi
   fi
   if [ -f "$PROJECT_DIR/packaging/aur/PKGBUILD.in" ] && [ -f "$PROJECT_DIR/packaging/aur/render-pkgbuild.sh" ]; then
     check_line ok "AUR packaging is in packaging/aur"
@@ -1627,6 +1661,7 @@ act_push() {
   local branch
   branch=$(git -C "$PROJECT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)
   log_step "Push $branch"
+  ensure_latest_signed || return 1
   if mutate_streamed "push $branch to origin" git -C "$PROJECT_DIR" push origin "$branch"; then
     log_result "pushed to origin/$branch"
     refresh_status
@@ -1729,14 +1764,25 @@ act_release() {
     sum_n=$(changelog_section "$VERSION" | grep -cE '^- ')
     sum_lines+=("${DIM}notes${NC}    ${sum_n} entr$([ "$sum_n" = 1 ] && echo y || echo ies) from CHANGELOG.md")
   fi
-  sum_lines+=("${DIM}assets${NC}   built by CI once the tag is pushed")
+  local tag_warning="this publishes ${VERSION} to ${REPO} and cannot be undone by this script"
+  local tag_question="Push tag $VERSION and publish the release?"
+  local tag_effect="publishing the release"
+  if signs_releases; then
+    sum_lines+=("${DIM}assets${NC}   built by CI into a draft; public once you sign it")
+    tag_warning="this pushes the tag ${VERSION} to ${REPO} and cannot be undone by this script"
+    tag_question="Push tag $VERSION and build the draft release?"
+    tag_effect="building the draft release"
+  else
+    sum_lines+=("${DIM}assets${NC}   built by CI once the tag is pushed")
+  fi
   log_summary "About to publish ${VERSION}" "$YELLOW" "${sum_lines[@]}"
 
-  # Point of no return: pushing the tag is what makes the release public and
-  # starts the build. Nothing before this leaves the machine irreversibly.
+  # Point of no return: pushing the tag starts the build, and makes the release
+  # public unless it still has to be signed. Nothing before this leaves the
+  # machine irreversibly.
   if [ "$DRY_RUN" -eq 0 ]; then
-    log_warn "${BOLD}this publishes ${VERSION} to ${REPO} and cannot be undone by this script${NC}"
-    if ! tui_confirm "Push tag $VERSION and publish the release?" n; then
+    log_warn "${BOLD}${tag_warning}${NC}"
+    if ! tui_confirm "$tag_question" n; then
       log_info "nothing published"
       return 1
     fi
@@ -1761,7 +1807,7 @@ act_release() {
     log_err "could not create tag $VERSION"
     return 1
   fi
-  if ! mutate_streamed "push tag $VERSION to origin, publishing the release" \
+  if ! mutate_streamed "push tag $VERSION to origin, $tag_effect" \
       git -C "$PROJECT_DIR" push origin "$VERSION"; then
     log_err "tag push failed"
     return 1
@@ -1847,6 +1893,90 @@ act_wait_assets() {
   clear_busy
   log_err "assets did not appear within $(format_time $ASSET_WAIT_SECONDS)"
   log_detail "check https://github.com/${REPO}/actions"
+  return 1
+}
+
+# ── Actions: signing ─────────────────────────────────────────────────────────
+
+# release_sign_state TAG prints draft, signed or unsigned, or fails when GitHub
+# has no such release or cannot be read.
+release_sign_state() {
+  local view
+  view=$(gh release view "$1" --repo "$REPO" --json isDraft,assets \
+    -q "\"\\(.isDraft) \\(any(.assets[]; .name == \"${CHECKSUMS_ASSET}.sig\"))\"" 2>/dev/null) || return 1
+  case "$view" in
+    true\ *)      echo draft ;;
+    "false true") echo signed ;;
+    *)            echo unsigned ;;
+  esac
+}
+
+# sign_release TAG runs SIGN_SCRIPT, then looks at the release itself: only a
+# signature GitHub serves counts.
+sign_release() {
+  local tag=$1 state question
+  if dry_run_blocks "sign $tag with $SIGN_SCRIPT and make it public"; then
+    return 0
+  fi
+  if ! state=$(release_sign_state "$tag"); then
+    log_err "GitHub has no release $tag yet, or could not be read"
+    return 1
+  fi
+  if [ "$state" = signed ]; then
+    log_ok "$tag is signed and public"
+    return 0
+  fi
+  question="Sign $tag and make it public?"
+  [ "$state" = unsigned ] && question="$tag is already public. Add its signature?"
+  log_info "the terminal will ask for the passphrase of your release key"
+  if ! tui_confirm "$question" y; then
+    log_info "not signed — choose Sign release when ready"
+    return 1
+  fi
+  tui_suspend
+  "$PROJECT_DIR/$SIGN_SCRIPT" "$tag"
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    # The next frame covers the script's message, so wait until it is read.
+    printf '\nSigning failed. Press Enter to go back. '
+    read -r _
+  fi
+  tui_resume
+  if [ "$rc" -ne 0 ]; then
+    log_err "$SIGN_SCRIPT failed for $tag"
+    return 1
+  fi
+  if [ "$(release_sign_state "$tag")" != signed ]; then
+    log_err "GitHub does not show $tag as signed and public"
+    log_detail "https://github.com/${REPO}/releases"
+    return 1
+  fi
+  log_ok "$tag is signed and public"
+}
+
+act_sign() {
+  log_step "Sign release"
+  ensure_version || { log_err "no version selected"; return 1; }
+  require_gh || return 1
+  sign_release "$VERSION"
+}
+
+# ensure_latest_signed keeps a push from breaking new installs: an installer
+# that checks signatures refuses the published release until it has one, and it
+# is live as soon as the branch is pushed.
+ensure_latest_signed() {
+  signs_releases || return 0
+  read_current_tag
+  [ "$CURRENT_TAG" != "v0.0.0" ] || return 0
+  local state
+  if ! state=$(release_sign_state "$CURRENT_TAG"); then
+    log_warn "could not tell whether $CURRENT_TAG is signed"
+    return 0
+  fi
+  [ "$state" = unsigned ] || return 0
+  log_warn "$CURRENT_TAG is public but not signed — after this push, new installs would refuse it"
+  sign_release "$CURRENT_TAG" && return 0
+  log_err "not pushed: sign $CURRENT_TAG first"
   return 1
 }
 
@@ -2023,6 +2153,15 @@ act_aur_publish() {
     fi
   fi
 
+  # Nobody can download a draft, so a package pointing at one would not build.
+  if signs_releases && [ "$(release_sign_state "$VERSION")" != signed ]; then
+    log_info "$VERSION has to be signed before the AUR can use it"
+    if ! sign_release "$VERSION"; then
+      log_err "cannot publish $AUR_PKGNAME for a release that is not signed"
+      return 1
+    fi
+  fi
+
   local work
   work=$(mktemp -d "${TMPDIR:-/tmp}/${BINARY_NAME}-aur-XXXXXX")
   if ! run_quiet "downloading $CHECKSUMS_ASSET" \
@@ -2189,8 +2328,11 @@ act_full_release() {
   start=$(date +%s)
   local steps=(check bump) funcs=(act_check act_bump)
   if notes_from_changelog; then steps+=(notes); funcs+=(act_notes); fi
-  steps+=(test lint build commit push tag assets aur)
-  funcs+=(act_test act_lint act_build act_commit act_push act_release act_wait_assets act_aur_publish)
+  steps+=(test lint build commit push tag assets)
+  funcs+=(act_test act_lint act_build act_commit act_push act_release act_wait_assets)
+  if signs_releases; then steps+=(sign); funcs+=(act_sign); fi
+  steps+=(aur)
+  funcs+=(act_aur_publish)
   pipe_begin "${steps[@]}"
 
   local i
@@ -2212,6 +2354,7 @@ act_full_release() {
         log_err "the GitHub release is live, but the AUR publish failed"
       else
         log_err "release stopped at: ${steps[$i]}"
+        [ "${steps[$i]}" = "sign" ] && log_detail "$VERSION is not public yet — choose Sign release, then Publish AUR"
       fi
       return 1
     fi
@@ -2268,6 +2411,7 @@ main() {
     sync_into
   fi
   load_config
+  add_sign_menu
   setup_colors
   cd "$PROJECT_DIR" || exit 1
   if [ -n "$PRESET_VERSION" ]; then

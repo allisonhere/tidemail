@@ -31,7 +31,8 @@ func TestCheckResolvesMatchingAsset(t *testing.T) {
 			"assets":[
 				{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://example.com/download"},
 				{"name":"tidemail-darwin-aarch64.tar.gz","browser_download_url":"https://example.com/other"},
-				{"name":"SHA256SUMS","browser_download_url":"https://example.com/sums"}
+				{"name":"SHA256SUMS","browser_download_url":"https://example.com/sums"},
+				{"name":"SHA256SUMS.sig","browser_download_url":"https://example.com/sig"}
 			]
 		}`), nil
 	})}
@@ -58,6 +59,9 @@ func TestCheckResolvesMatchingAsset(t *testing.T) {
 	if result.Latest.ChecksumsURL != "https://example.com/sums" {
 		t.Fatalf("unexpected checksums URL: %q", result.Latest.ChecksumsURL)
 	}
+	if result.Latest.SignatureURL != "https://example.com/sig" {
+		t.Fatalf("unexpected signature URL: %q", result.Latest.SignatureURL)
+	}
 	if result.Latest.Summary != "Faster updates." {
 		t.Fatalf("unexpected summary: %q", result.Latest.Summary)
 	}
@@ -78,8 +82,10 @@ func archiveServer(archive []byte, sums string) *http.Client {
 				Header:     http.Header{"Content-Type": []string{"application/gzip"}},
 				Body:       io.NopCloser(bytes.NewReader(archive)),
 			}, nil
-		case "https://github.com/o/r/releases/download/SHA256SUMS":
+		case testChecksumsURL:
 			return responseWithBody(http.StatusOK, sums), nil
+		case testSignatureURL:
+			return responseWithBody(http.StatusOK, signRelease(testKey, sums, "v1.2.3")), nil
 		default:
 			return responseWithBody(http.StatusNotFound, "not found"), nil
 		}
@@ -89,6 +95,7 @@ func archiveServer(archive []byte, sums string) *http.Client {
 const (
 	testDownloadURL  = "https://github.com/o/r/releases/download/archive.tar.gz"
 	testChecksumsURL = "https://github.com/o/r/releases/download/SHA256SUMS"
+	testSignatureURL = "https://github.com/o/r/releases/download/SHA256SUMS.sig"
 )
 
 func TestDownloadExtractsBinary(t *testing.T) {
@@ -99,7 +106,7 @@ func TestDownloadExtractsBinary(t *testing.T) {
 		Version:      "v1.2.3",
 		AssetName:    "tidemail-linux-x86_64",
 		DownloadURL:  testDownloadURL,
-		ChecksumsURL: testChecksumsURL,
+		ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL,
 	})
 	if err != nil {
 		t.Fatalf("Download returned error: %v", err)
@@ -123,7 +130,7 @@ func TestDownloadRejectsChecksumMismatch(t *testing.T) {
 		Version:      "v1.2.3",
 		AssetName:    "tidemail-linux-x86_64",
 		DownloadURL:  testDownloadURL,
-		ChecksumsURL: testChecksumsURL,
+		ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL,
 	})
 	if err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
 		t.Fatalf("expected checksum mismatch error, got: %v", err)
@@ -157,13 +164,15 @@ func TestDownloadFollowsOnlyGitHubRedirects(t *testing.T) {
 					return redirect(tc.archiveHost + "/final/archive"), nil
 				case req.URL.String() == testChecksumsURL:
 					return redirect(tc.sumsHost + "/final/sums"), nil
+				case req.URL.String() == testSignatureURL:
+					return responseWithBody(http.StatusOK, signRelease(testKey, sums, "v1.2.3")), nil
 				case req.URL.Path == "/final/archive":
 					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(archive))}, nil
 				}
 				return responseWithBody(http.StatusOK, sums), nil
 			})}
 			_, err := (&Updater{HTTPClient: client}).Download(ReleaseInfo{
-				Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL,
+				Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL,
 			})
 			if tc.ok && err != nil {
 				t.Fatalf("Download: %v", err)
@@ -196,7 +205,7 @@ func TestDownloadRejectsUntrustedHost(t *testing.T) {
 		Version:      "v1.2.3",
 		AssetName:    "tidemail-linux-x86_64",
 		DownloadURL:  "https://evil.example.com/payload.tar.gz",
-		ChecksumsURL: testChecksumsURL,
+		ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL,
 	})
 	if err == nil || !strings.Contains(err.Error(), "untrusted host") {
 		t.Fatalf("expected untrusted-host refusal, got: %v", err)
@@ -481,6 +490,10 @@ func responseWithBody(status int, body string) *http.Response {
 func slowArchiveClient(t *testing.T, timeout time.Duration, archive []byte, sums string, chunks int, gap time.Duration) *http.Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "SHA256SUMS.sig") {
+			_, _ = io.WriteString(w, signRelease(testKey, sums, "v1.2.3"))
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "SHA256SUMS") {
 			_, _ = io.WriteString(w, sums)
 			return
@@ -514,7 +527,7 @@ func TestDownloadOutlastsTheRequestTimeout(t *testing.T) {
 	archive := testArchive(t, "tidemail-linux-x86_64", strings.Repeat("payload ", 4096))
 	sums := sha256Hex(archive) + "  tidemail-linux-x86_64.tar.gz\n"
 	updater := &Updater{HTTPClient: slowArchiveClient(t, 100*time.Millisecond, archive, sums, 5, 60*time.Millisecond)}
-	if _, err := updater.Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL}); err != nil {
+	if _, err := updater.Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL}); err != nil {
 		t.Fatalf("a slow but steady download failed: %v", err)
 	}
 }
@@ -526,7 +539,7 @@ func TestDownloadGivesUpWhenDataStops(t *testing.T) {
 	archive := testArchive(t, "tidemail-linux-x86_64", strings.Repeat("payload ", 4096))
 	sums := sha256Hex(archive) + "  tidemail-linux-x86_64.tar.gz\n"
 	updater := &Updater{HTTPClient: slowArchiveClient(t, 0, archive, sums, 2, time.Second)}
-	_, err := updater.Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL})
+	_, err := updater.Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL})
 	if !errors.Is(err, errDownloadStalled) {
 		t.Fatalf("a stalled download must fail as stalled, got %v", err)
 	}
@@ -551,7 +564,7 @@ func TestDownloadCleansUpWhenItFails(t *testing.T) {
 		"checksum mismatch": archiveServer(missing, "deadbeef  tidemail-linux-x86_64.tar.gz\n"),
 		"binary missing":    archiveServer(missing, sums),
 	} {
-		_, err := (&Updater{HTTPClient: client}).Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL})
+		_, err := (&Updater{HTTPClient: client}).Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL})
 		if err == nil {
 			t.Fatalf("%s: expected an error", name)
 		}
@@ -569,7 +582,7 @@ func TestInstallRemovesTheStagedDownload(t *testing.T) {
 	archive := testArchive(t, "tidemail-linux-x86_64", "new")
 	sums := sha256Hex(archive) + "  tidemail-linux-x86_64.tar.gz\n"
 	download := func() DownloadedAsset {
-		asset, err := (&Updater{HTTPClient: archiveServer(archive, sums)}).Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL})
+		asset, err := (&Updater{HTTPClient: archiveServer(archive, sums)}).Download(ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL})
 		if err != nil || asset.TempDir == "" {
 			t.Fatalf("download: %v (dir %q)", err, asset.TempDir)
 		}
@@ -649,7 +662,7 @@ func TestDownloadRejectsOversizedArchive(t *testing.T) {
 		Version:      "v1.2.3",
 		AssetName:    "tidemail-linux-x86_64",
 		DownloadURL:  testDownloadURL,
-		ChecksumsURL: testChecksumsURL,
+		ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL,
 	})
 	if err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Fatalf("expected oversized-archive error, got: %v", err)
@@ -682,6 +695,8 @@ func TestDownloadAcceptsArchiveAtSizeLimit(t *testing.T) {
 		case testChecksumsURL:
 			checksumRequests++
 			return responseWithBody(http.StatusOK, sums), nil
+		case testSignatureURL:
+			return responseWithBody(http.StatusOK, signRelease(testKey, sums, "v1.2.3")), nil
 		default:
 			return responseWithBody(http.StatusNotFound, "not found"), nil
 		}
@@ -690,7 +705,7 @@ func TestDownloadAcceptsArchiveAtSizeLimit(t *testing.T) {
 		Version:      "v1.2.3",
 		AssetName:    "tidemail-linux-x86_64",
 		DownloadURL:  testDownloadURL,
-		ChecksumsURL: testChecksumsURL,
+		ChecksumsURL: testChecksumsURL, SignatureURL: testSignatureURL,
 	})
 	if err == nil {
 		t.Fatal("expected gzip error after the checksum passed")

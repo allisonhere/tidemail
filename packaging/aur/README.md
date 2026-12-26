@@ -27,6 +27,10 @@ never publish a PKGBUILD that cannot build.
 
 ## Publishing
 
+The release has to be signed first (`./deploy.sh` → **Sign release**). Until then
+it is a draft, and the addresses in the PKGBUILD do not work. The console offers
+to sign it when it is not.
+
 Use `./deploy.sh` → **Publish AUR** (**Release** also offers it as its last
 step). It:
 

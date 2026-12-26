@@ -105,11 +105,14 @@ jobs:
           echo "----- release-notes.md -----"
           cat release-notes.md
 
-      - name: Create GitHub Release
+      # A draft, which only the maintainer sees. scripts/sign-release.sh signs
+      # SHA256SUMS with a key GitHub does not have, then publishes the release.
+      - name: Create draft GitHub Release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           name: "TideMail ${{ steps.version.outputs.tag }}"
           body_path: release-notes.md
+          draft: true
           files: |
             dist/*.tar.gz
             dist/*.zip
