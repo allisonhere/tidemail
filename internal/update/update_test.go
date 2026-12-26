@@ -130,6 +130,51 @@ func TestDownloadRejectsChecksumMismatch(t *testing.T) {
 	}
 }
 
+// GitHub redirects downloads between its own hosts. Anywhere else is refused,
+// even when the archive there matches the checksums there.
+func TestDownloadFollowsOnlyGitHubRedirects(t *testing.T) {
+	archive := testArchive(t, "tidemail-linux-x86_64", "real")
+	sums := sha256Hex(archive) + "  tidemail-linux-x86_64.tar.gz\n"
+	for _, tc := range []struct {
+		name, archiveHost, sumsHost string
+		ok                          bool
+	}{
+		{"GitHub's own host", "https://objects.githubusercontent.com", "https://objects.githubusercontent.com", true},
+		{"archive elsewhere", "https://evil.example", "https://github.com", false},
+		{"checksums elsewhere", "https://github.com", "https://evil.example", false},
+		{"unencrypted", "http://github.com", "https://github.com", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				redirect := func(to string) *http.Response {
+					resp := responseWithBody(http.StatusFound, "")
+					resp.Header.Set("Location", to)
+					resp.Request = req
+					return resp
+				}
+				switch {
+				case req.URL.String() == testDownloadURL:
+					return redirect(tc.archiveHost + "/final/archive"), nil
+				case req.URL.String() == testChecksumsURL:
+					return redirect(tc.sumsHost + "/final/sums"), nil
+				case req.URL.Path == "/final/archive":
+					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(archive))}, nil
+				}
+				return responseWithBody(http.StatusOK, sums), nil
+			})}
+			_, err := (&Updater{HTTPClient: client}).Download(ReleaseInfo{
+				Version: "v1.2.3", AssetName: "tidemail-linux-x86_64", DownloadURL: testDownloadURL, ChecksumsURL: testChecksumsURL,
+			})
+			if tc.ok && err != nil {
+				t.Fatalf("Download: %v", err)
+			}
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "untrusted host")) {
+				t.Fatalf("Download = %v, want the redirect refused", err)
+			}
+		})
+	}
+}
+
 func TestDownloadRejectsMissingChecksumsAsset(t *testing.T) {
 	archive := testArchive(t, "tidemail-linux-x86_64", "real")
 	updater := &Updater{HTTPClient: archiveServer(archive, "")}

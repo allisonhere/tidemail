@@ -179,7 +179,7 @@ func (u *Updater) Check(currentVersion string) (CheckResult, error) {
 func (u *Updater) Download(release ReleaseInfo) (DownloadedAsset, error) {
 	// Integrity is enforced before anything from the archive touches disk as an
 	// executable: the download host must be GitHub, and the archive's SHA-256
-	// must match the signed-by-channel SHA256SUMS asset. A release missing
+	// must match the SHA256SUMS asset published with it. A release missing
 	// checksums is rejected rather than installed unverified.
 	if !TrustedAssetHost(release.DownloadURL) {
 		return DownloadedAsset{}, fmt.Errorf("refusing to download update from untrusted host: %s", release.DownloadURL)
@@ -197,7 +197,7 @@ func (u *Updater) Download(release ReleaseInfo) (DownloadedAsset, error) {
 	defer cancel()
 	stall := time.AfterFunc(downloadStallTimeout, cancel)
 	defer stall.Stop()
-	client := *u.httpClient()
+	client := u.assetClient()
 	client.Timeout = 0
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, release.DownloadURL, nil)
 	if err != nil {
@@ -303,7 +303,7 @@ func (u *Updater) verifyArchiveChecksum(release ReleaseInfo, archivePath string)
 		return fmt.Errorf("refusing to fetch checksums from untrusted host: %s", release.ChecksumsURL)
 	}
 
-	client := u.httpClient()
+	client := u.assetClient()
 	req, err := http.NewRequest(http.MethodGet, release.ChecksumsURL, nil)
 	if err != nil {
 		return fmt.Errorf("build checksums request: %w", err)
@@ -373,6 +373,21 @@ func TrustedAssetHost(rawURL string) bool {
 	}
 	host := strings.ToLower(u.Hostname())
 	return host == "github.com" || host == "githubusercontent.com" || strings.HasSuffix(host, ".githubusercontent.com")
+}
+
+// TrustedRedirects is an http.Client CheckRedirect that follows a redirect only
+// to an address trusted accepts, so a download that starts on a trusted host
+// cannot be bounced somewhere else.
+func TrustedRedirects(trusted func(rawURL string) bool) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		if !trusted(req.URL.String()) {
+			return fmt.Errorf("refusing redirect to untrusted host %s", req.URL.Host)
+		}
+		return nil
+	}
 }
 
 func (u *Updater) Install(asset DownloadedAsset, currentExec string) (InstallResult, error) {
@@ -549,6 +564,14 @@ func (u *Updater) httpClient() *http.Client {
 		return u.HTTPClient
 	}
 	return &http.Client{Timeout: 15 * time.Second}
+}
+
+// assetClient downloads release files. Unlike the release check, it may only
+// be redirected between GitHub's own hosts.
+func (u *Updater) assetClient() *http.Client {
+	client := *u.httpClient()
+	client.CheckRedirect = TrustedRedirects(TrustedAssetHost)
+	return &client
 }
 
 func (u *Updater) releasesURL() string {

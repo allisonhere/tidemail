@@ -107,15 +107,7 @@ func (c *Client) httpClient() *http.Client {
 	if clone.Timeout == 0 {
 		clone.Timeout = 10 * time.Minute
 	}
-	clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 5 {
-			return errors.New("too many redirects")
-		}
-		if !c.trusted(req.URL.String()) {
-			return fmt.Errorf("refusing redirect to untrusted host %s", req.URL.Host)
-		}
-		return nil
-	}
+	clone.CheckRedirect = update.TrustedRedirects(c.trusted)
 	return &clone
 }
 
