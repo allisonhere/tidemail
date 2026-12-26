@@ -118,6 +118,13 @@ func TestInstallNewPlugin(t *testing.T) {
 	if err != nil || info.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("command is not executable: %v %v", info, err)
 	}
+	for path, want := range map[string]os.FileMode{
+		p.Dir: 0o700, filepath.Join(p.Dir, "README.md"): 0o600, p.Executable: 0o700,
+	} {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
+			t.Errorf("%s has mode %v, want %v (%v)", path, info.Mode().Perm(), want, err)
+		}
+	}
 	if readme, _ := os.Stat(filepath.Join(p.Dir, "README.md")); readme == nil || readme.Mode().Perm()&0o111 != 0 {
 		t.Error("only the command may be executable")
 	}

@@ -188,7 +188,7 @@ func helperErrResp() {
 }
 
 // installPlugin creates root/dirName with a manifest for id whose command is
-// a symlink to this test binary. The command's base name selects the helper.
+// this test binary under another name. The base name selects the helper.
 func installPlugin(t *testing.T, root, dirName, id, command string, extraTOML ...string) string {
 	t.Helper()
 	dir := filepath.Join(root, dirName)
@@ -200,8 +200,16 @@ func installPlugin(t *testing.T, root, dirName, id, command string, extraTOML ..
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(self, exePath); err != nil {
-		t.Fatal(err)
+	// A link out of the plugin directory would be refused, so link the file
+	// itself, or copy it when the directories are on different disks.
+	if err := os.Link(self, exePath); err != nil {
+		data, err := os.ReadFile(self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(exePath, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	writeManifest(t, dir, id, command, extraTOML...)
 	return dir

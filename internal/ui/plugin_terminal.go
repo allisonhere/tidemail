@@ -1,10 +1,6 @@
 package ui
 
-import (
-	tea "github.com/charmbracelet/bubbletea"
-
-	"github.com/allisonhere/tidemail/internal/plugin"
-)
+import tea "github.com/charmbracelet/bubbletea"
 
 // Terminal hand-over (ui.terminal). The plugin's terminal_command runs on the
 // real terminal while TideMail's interface is suspended (tea.ExecProcess), the
@@ -50,6 +46,9 @@ func (m Model) approveAndRunTerminal(a pluginConfirmAction) (tea.Model, tea.Cmd)
 		m.cfg = previous
 		m.setStatus("could not save the approval; you will be asked again", true)
 	}
+	if a.advancedCRM {
+		return m.runBundledCRM(a.fingerprint, a.demo)
+	}
 	return m.runPluginTerminal(a.pluginID, a.fingerprint)
 }
 
@@ -82,9 +81,9 @@ func (m Model) handlePluginTerminalClosed(msg pluginTerminalClosedMsg) (tea.Mode
 	return m, tea.Batch(m.clearStatusCmd(), m.termColorsCmd(m.styles.Theme.Fg, m.styles.Theme.Bg))
 }
 
-// pluginTerminalApproved reports whether the plugin's terminal program is
-// approved to run (and so can be revoked).
+// pluginTerminalApproved reports whether a program of the plugin's is approved
+// to run on the terminal (and so can be revoked).
 func (m Model) pluginTerminalApproved(pluginID string) bool {
-	p, ok := m.plugins.manager.Plugin(pluginID)
-	return ok && p.Manifest.HasCapability(plugin.CapabilityTerminal) && m.cfg.PluginTerminalConsent(pluginID) != ""
+	_, ok := m.plugins.manager.Plugin(pluginID)
+	return ok && m.cfg.PluginTerminalConsent(pluginID) != ""
 }

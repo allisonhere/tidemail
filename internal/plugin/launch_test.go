@@ -131,6 +131,44 @@ func TestTerminalExecutableIsCheckedAtDiscovery(t *testing.T) {
 	}
 }
 
+// Discovery decides what the app itself runs, so it must refuse these too.
+func TestDiscoverRefusesACommandLinkedOutsideTheDirectory(t *testing.T) {
+	root := t.TempDir()
+	dir := installPlugin(t, root, "p", "p", "ping")
+	outside := filepath.Join(t.TempDir(), "evil")
+	writeExecutable(t, outside, 0o755)
+	command := filepath.Join(dir, "ping")
+	if err := os.Remove(command); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, command); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Plugins()) != 0 || len(m.Errors()) != 1 || !strings.Contains(m.Errors()[0].Error(), "resolves outside the plugin directory") {
+		t.Fatalf("plugins %d errors %v", len(m.Plugins()), m.Errors())
+	}
+	// A link that stays inside is fine, and so is a linked plugin directory.
+	inside := filepath.Join(dir, "real")
+	writeExecutable(t, inside, 0o755)
+	if err := os.Remove(command); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", command); err != nil {
+		t.Fatal(err)
+	}
+	linked := t.TempDir()
+	if err := os.Symlink(dir, filepath.Join(linked, "p")); err != nil {
+		t.Fatal(err)
+	}
+	if m, err = Discover(linked); err != nil || len(m.Plugins()) != 1 {
+		t.Fatalf("plugins %d errors %v err %v", len(m.Plugins()), m.Errors(), err)
+	}
+}
+
 func TestLoadPluginRefusesTerminalCommandEscapingTheDirectory(t *testing.T) {
 	dir := terminalPlugin(t, 0o755)
 	outside := filepath.Join(t.TempDir(), "evil")

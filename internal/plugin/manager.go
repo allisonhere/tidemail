@@ -32,6 +32,8 @@ type Plugin struct {
 	// TerminalExecutable is the absolute path of terminal_command, for plugins
 	// that declare ui.terminal; "" otherwise.
 	TerminalExecutable string
+	// env is added to the plugin's environment; see SetEnv.
+	env []string
 }
 
 // DiscoveryError explains why one plugin directory was skipped.
@@ -133,18 +135,40 @@ func loadPlugin(dir string) (Plugin, error) {
 	if err != nil {
 		return Plugin{}, err
 	}
-	// The manifest already guarantees Command is a local relative path.
-	exe, err := checkExecutable(absDir, manifest.Command, "command")
-	if err != nil {
+	// The manifest already guarantees Command is a local relative path. A
+	// symlink may still lead out of the directory, which resolveProgram refuses.
+	if _, err := resolveProgram(absDir, manifest.Command, "command"); err != nil {
 		return Plugin{}, err
 	}
-	p := Plugin{Manifest: manifest, Dir: absDir, Executable: exe}
+	p := Plugin{Manifest: manifest, Dir: absDir, Executable: filepath.Join(absDir, manifest.Command)}
 	if manifest.TerminalCommand != "" {
-		if p.TerminalExecutable, err = checkExecutable(absDir, manifest.TerminalCommand, "terminal_command"); err != nil {
+		if _, err := resolveProgram(absDir, manifest.TerminalCommand, "terminal_command"); err != nil {
 			return Plugin{}, err
 		}
+		p.TerminalExecutable = filepath.Join(absDir, manifest.TerminalCommand)
 	}
 	return p, nil
+}
+
+// resolveProgram returns the file rel names inside absDir with every symlink
+// followed. The file must be regular, executable, and still inside absDir.
+func resolveProgram(absDir, rel, field string) (string, error) {
+	exe, err := checkExecutable(absDir, rel, field)
+	if err != nil {
+		return "", err
+	}
+	resolvedDir, err := filepath.EvalSymlinks(absDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve plugin directory: %w", err)
+	}
+	if err := checkInsideDir(resolvedDir, exe, rel, field); err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return "", fmt.Errorf("%s %q: %w", field, rel, err)
+	}
+	return resolved, nil
 }
 
 // checkExecutable resolves rel inside absDir and checks that it is an existing
@@ -192,26 +216,7 @@ func LoadPlugin(path string) (Plugin, error) {
 		}
 		path = filepath.Dir(path)
 	}
-	p, err := loadPlugin(path)
-	if err != nil {
-		return Plugin{}, err
-	}
-	// Headless developer tooling is stricter than the legacy discovery path:
-	// a command must resolve inside the plugin directory and cannot rely on
-	// PATH lookup or an escaping symlink.
-	resolvedDir, err := filepath.EvalSymlinks(p.Dir)
-	if err != nil {
-		return Plugin{}, fmt.Errorf("resolve plugin directory: %w", err)
-	}
-	if err := checkInsideDir(resolvedDir, p.Executable, p.Manifest.Command, "command"); err != nil {
-		return Plugin{}, err
-	}
-	if p.TerminalExecutable != "" {
-		if err := checkInsideDir(resolvedDir, p.TerminalExecutable, p.Manifest.TerminalCommand, "terminal_command"); err != nil {
-			return Plugin{}, err
-		}
-	}
-	return p, nil
+	return loadPlugin(path)
 }
 
 // Dir returns the directory the manager discovered plugins in.
@@ -240,6 +245,17 @@ func (m *Manager) Plugin(id string) (Plugin, bool) {
 		return Plugin{}, false
 	}
 	return m.plugins[i], true
+}
+
+// SetEnv adds variables ("KEY=value") to one plugin's environment, which
+// otherwise holds only the allowlisted ones. Call it before running plugins.
+func (m *Manager) SetEnv(id string, env ...string) {
+	if m == nil {
+		return
+	}
+	if i, ok := m.byID[id]; ok {
+		m.plugins[i].env = env
+	}
 }
 
 // Errors returns the problems found during discovery, in directory order.

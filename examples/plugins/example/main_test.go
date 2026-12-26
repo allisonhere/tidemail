@@ -98,8 +98,14 @@ func TestRunsUnderTideMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(exe, filepath.Join(dir, "tidemail-plugin-example")); err != nil {
-		t.Skip("cannot symlink the test binary:", err)
+	// A copy, not a symlink: TideMail refuses commands that resolve outside
+	// the plugin directory.
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tidemail-plugin-example"), data, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	mgr, err := plugin.Discover(root)
 	if err != nil || len(mgr.Errors()) > 0 {

@@ -52,6 +52,9 @@ type pluginConfirmAction struct {
 	// command and fingerprint describe the terminal program for trustTerminal.
 	command     string
 	fingerprint string
+	// advancedCRM says the program is the TideContacts app that ships in its
+	// plugin, and demo that it opens with fictional data.
+	advancedCRM, demo bool
 }
 
 // pluginAnnotationCountsMsg carries freshly loaded per-plugin counts.

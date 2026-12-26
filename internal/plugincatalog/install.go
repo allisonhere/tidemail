@@ -46,7 +46,7 @@ func (c *Client) Install(ctx context.Context, entry Entry, pluginsDir, replaceDi
 	if !c.trusted(asset.URL) {
 		return plugin.Plugin{}, fmt.Errorf("refusing to download from %s", asset.URL)
 	}
-	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+	if err := os.MkdirAll(pluginsDir, 0o700); err != nil {
 		return plugin.Plugin{}, err
 	}
 	stage, err := os.MkdirTemp(pluginsDir, stagePrefix)
@@ -150,7 +150,7 @@ func extract(archive, dest string) error {
 		return err
 	}
 	defer func() { _ = gz.Close() }()
-	if err := os.MkdirAll(dest, 0o755); err != nil {
+	if err := os.MkdirAll(dest, 0o700); err != nil {
 		return err
 	}
 	tr := tar.NewReader(gz)
@@ -183,7 +183,7 @@ func extract(archive, dest string) error {
 		if total += hdr.Size; total > maxUnpackedSize || hdr.Size < 0 {
 			return errors.New("unpacked size is too large")
 		}
-		out, err := os.OpenFile(filepath.Join(dest, name), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+		out, err := os.OpenFile(filepath.Join(dest, name), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,7 @@ func markExecutable(dir string) error {
 		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("the downloaded plugin has no %s %q", p.field, p.rel)
 		}
-		if err := os.Chmod(exe, 0o755); err != nil {
+		if err := os.Chmod(exe, 0o700); err != nil {
 			return err
 		}
 	}

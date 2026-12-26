@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -180,6 +181,9 @@ func (m *Model) SetPlugins(mgr *plugin.Manager, dir string, discoveryErr error) 
 	m.plugins.settingsSrc.update(m.cfg)
 	if mgr != nil {
 		mgr.Settings = m.plugins.settingsSrc
+		if os.Getenv("TIDECONTACTS_DEMO") == "1" {
+			mgr.SetEnv("tidecontacts", "TIDECONTACTS_DEMO=1")
+		}
 	}
 	m.startPluginEvents()
 }

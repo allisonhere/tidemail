@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 )
 
 // Terminal hand-over: a plugin with the ui.terminal capability names a program
@@ -50,23 +49,29 @@ func (m *Manager) terminalExecutable(pluginID string) (Plugin, string, error) {
 	if !p.Manifest.HasCapability(CapabilityTerminal) || p.Manifest.TerminalCommand == "" {
 		return Plugin{}, "", fmt.Errorf("plugin %q: %w: %s is not declared", pluginID, ErrPermissionDenied, CapabilityTerminal)
 	}
-	rel := p.Manifest.TerminalCommand
-	exe, err := checkExecutable(p.Dir, rel, "terminal_command")
+	exe, err := resolveProgram(p.Dir, p.Manifest.TerminalCommand, "terminal_command")
 	if err != nil {
 		return Plugin{}, "", fmt.Errorf("plugin %q: %w", pluginID, err)
 	}
-	resolvedDir, err := filepath.EvalSymlinks(p.Dir)
-	if err != nil {
-		return Plugin{}, "", fmt.Errorf("plugin %q: resolve plugin directory: %w", pluginID, err)
+	return p, exe, nil
+}
+
+// BundledProgram returns the resolved path and the fingerprint of a program
+// that ships inside a plugin's directory without being declared as its
+// terminal_command. It must pass the same checks, and the caller must ask the
+// user to approve the fingerprint before running it.
+func (m *Manager) BundledProgram(pluginID, name string) (exe, fingerprint string, err error) {
+	p, ok := m.Plugin(pluginID)
+	if !ok {
+		return "", "", fmt.Errorf("%w %q", ErrUnknownPlugin, pluginID)
 	}
-	if err := checkInsideDir(resolvedDir, exe, rel, "terminal_command"); err != nil {
-		return Plugin{}, "", fmt.Errorf("plugin %q: %w", pluginID, err)
+	if exe, err = resolveProgram(p.Dir, name, "program"); err != nil {
+		return "", "", fmt.Errorf("plugin %q: %w", pluginID, err)
 	}
-	resolved, err := filepath.EvalSymlinks(exe)
-	if err != nil {
-		return Plugin{}, "", fmt.Errorf("plugin %q: terminal_command %q: %w", pluginID, rel, err)
+	if fingerprint, err = fingerprintProgram(pluginID, exe, "program"); err != nil {
+		return "", "", err
 	}
-	return p, resolved, nil
+	return exe, fingerprint, nil
 }
 
 // TerminalCommand builds the command that runs a plugin's terminal program. It
@@ -98,28 +103,32 @@ func (m *Manager) TerminalFingerprint(pluginID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return fingerprintProgram(pluginID, exe, "terminal_command")
+}
+
+func fingerprintProgram(pluginID, exe, field string) (string, error) {
 	f, err := os.Open(exe)
 	if err != nil {
-		return "", fmt.Errorf("plugin %q: terminal_command: %w", pluginID, err)
+		return "", fmt.Errorf("plugin %q: %s: %w", pluginID, field, err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("plugin %q: terminal_command: %w", pluginID, err)
+		return "", fmt.Errorf("plugin %q: %s: %w", pluginID, field, err)
 	}
 	switch {
 	case !info.Mode().IsRegular():
-		return "", fmt.Errorf("plugin %q: terminal_command is not a regular file", pluginID)
+		return "", fmt.Errorf("plugin %q: %s is not a regular file", pluginID, field)
 	case info.Size() > MaxTerminalHashBytes:
-		return "", fmt.Errorf("plugin %q: terminal_command is larger than %d MiB and cannot be approved", pluginID, MaxTerminalHashBytes>>20)
+		return "", fmt.Errorf("plugin %q: %s is larger than %d MiB and cannot be approved", pluginID, field, MaxTerminalHashBytes>>20)
 	}
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, MaxTerminalHashBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("plugin %q: terminal_command: %w", pluginID, err)
+		return "", fmt.Errorf("plugin %q: %s: %w", pluginID, field, err)
 	}
 	if n > MaxTerminalHashBytes {
-		return "", errors.New("terminal_command grew while being read")
+		return "", errors.New(field + " grew while being read")
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

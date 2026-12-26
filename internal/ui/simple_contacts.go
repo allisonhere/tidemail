@@ -2,11 +2,11 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/mail"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -311,7 +311,7 @@ func (m Model) handleSimpleContacts(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.overlay = overlayCompose
 		return m, nil
 	case "A":
-		return m, m.openTideContactsAdvanced(s.demo)
+		return m.openTideContactsAdvanced(s.demo)
 
 	}
 	return m, nil
@@ -416,24 +416,44 @@ func (m Model) tideContactsDemo() bool {
 func (m Model) tideContactsViewEnabled() bool {
 	return m.tideContactsSetting("default_view", "TideContacts") == "TideContacts"
 }
-func (m Model) openTideContactsAdvanced(useDemo bool) tea.Cmd {
-	// Prefer the installed binary on $PATH so the user's current version
-	// launches; fall back to the copy bundled in the plugin directory.
-	path, err := exec.LookPath("tidecontacts")
-	if err != nil {
-		if p, ok := m.plugins.manager.Plugin("tidecontacts"); ok {
-			candidate := filepath.Join(p.Dir, "tidecontacts")
-			if info, e := os.Stat(candidate); e == nil && info.Mode().IsRegular() {
-				path = candidate
-				err = nil
-			}
-		}
+
+// openTideContactsAdvanced opens the TideContacts app. The one installed on
+// $PATH is the user's own choice and their current version, so it is preferred.
+// The copy inside the plugin directory runs only once the user has approved
+// that exact file, as a plugin's terminal program does.
+func (m Model) openTideContactsAdvanced(useDemo bool) (tea.Model, tea.Cmd) {
+	if path, err := exec.LookPath("tidecontacts"); err == nil {
+		return m, runAdvancedCRM(path, useDemo)
+	}
+	_, fp, err := m.plugins.manager.BundledProgram("tidecontacts", "tidecontacts")
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, plugin.ErrUnknownPlugin) {
+		err = errors.New("advanced CRM is not installed; reinstall the TideContacts plugin")
 	}
 	if err != nil {
-		return func() tea.Msg {
-			return advancedCRMClosedMsg{fmt.Errorf("advanced CRM is not installed; reinstall the TideContacts plugin")}
-		}
+		m.setStatus(m.displayPluginError(err), true)
+		return m, m.clearStatusCmd()
 	}
+	if m.cfg.PluginTerminalConsent("tidecontacts") == fp {
+		return m.runBundledCRM(fp, useDemo)
+	}
+	m.confirmPluginAction(pluginConfirmAction{
+		kind: trustTerminal, pluginID: "tidecontacts", label: m.pluginDisplayName("tidecontacts"),
+		command: "tidecontacts", fingerprint: fp, advancedCRM: true, demo: useDemo,
+	})
+	return m, nil
+}
+
+// runBundledCRM starts the plugin's own copy, if it is still the approved file.
+func (m Model) runBundledCRM(approved string, useDemo bool) (tea.Model, tea.Cmd) {
+	path, fp, err := m.plugins.manager.BundledProgram("tidecontacts", "tidecontacts")
+	if err != nil || fp != approved {
+		m.setStatus("the TideContacts program changed; try again", true)
+		return m, m.clearStatusCmd()
+	}
+	return m, runAdvancedCRM(path, useDemo)
+}
+
+func runAdvancedCRM(path string, useDemo bool) tea.Cmd {
 	args := []string{}
 	if useDemo || os.Getenv("TIDECONTACTS_DEMO") == "1" {
 		args = append(args, "--demo")

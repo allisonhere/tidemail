@@ -349,7 +349,7 @@ func (m Model) handlePluginSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case rowAdvancedCRM:
 		if activate {
-			return m, m.openTideContactsAdvanced(m.tideContactsDemo())
+			return m.openTideContactsAdvanced(m.tideContactsDemo())
 		}
 	case rowRevokeTerminal:
 		if activate {

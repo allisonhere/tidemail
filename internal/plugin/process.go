@@ -83,10 +83,7 @@ func invoke(ctx context.Context, p Plugin, req Request, timeout time.Duration, s
 	stderr := &cappedBuffer{max: maxStderrBytes}
 	cmd := exec.CommandContext(ctx, p.Executable)
 	cmd.Dir = p.Dir
-	cmd.Env = pluginEnv()
-	if p.Manifest.ID == "tidecontacts" && os.Getenv("TIDECONTACTS_DEMO") == "1" {
-		cmd.Env = append(cmd.Env, "TIDECONTACTS_DEMO=1")
-	}
+	cmd.Env = append(pluginEnv(), p.env...)
 	for key, value := range secrets {
 		cmd.Env = append(cmd.Env, SecretEnvVar(key)+"="+value)
 	}

@@ -117,7 +117,9 @@ The executable to run, as a path **relative to the plugin directory**.
 - It is never looked up on `$PATH`: `command = "python3"` means
   `<plugin dir>/python3`, not the system Python. To use an interpreter, make
   your script executable with a `#!` line and name the script.
-- It must be a regular file (a symlink to one is fine) with an executable bit.
+- It must be a regular file with an executable bit. A symlink is fine only if it
+  stays inside the plugin directory. (The plugin directory itself may be a
+  symlink.)
 - It runs directly, never through a shell, with no arguments, and with the
   plugin directory as its working directory.
 
