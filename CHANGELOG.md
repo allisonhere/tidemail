@@ -6,12 +6,13 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
-### Fixed
+## v1.14.1
 
-- A filter that deletes mail no longer erases it for good when the account has
-  no Trash folder. TideMail now creates the folder and moves the mail there. If
-  the server won't allow that, the mail stays where it is and the error is
-  shown.
+This release fixes security problems, so please update soon. The first one
+affects every version since v1.10.0.
+
+### Security
+
 - A crafted attachment name can no longer send commands to your terminal, such
   as changing the clipboard, when you open the email. Reported by @sgmakgg.
 - One-click unsubscribe refuses links that lead to your own computer or network,
@@ -28,6 +29,13 @@ All notable changes to TideMail are documented in this file.
   before running it, and stops if it doesn't match. Reported by @sgmakgg.
 - Updates are only downloaded from GitHub, even when a download is redirected.
   Reported by @sgmakgg.
+
+### Fixed
+
+- A filter that deletes mail no longer erases it for good when the account has
+  no Trash folder. TideMail now creates the folder and moves the mail there. If
+  the server won't allow that, the mail stays where it is and the error is
+  shown.
 
 ## v1.14.0
 
