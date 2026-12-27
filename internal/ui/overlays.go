@@ -38,11 +38,11 @@ func (m Model) renderOverlay(base string) string {
 			Foreground(chrome.text).
 			Width(quitW).
 			Padding(1, 2).
-			Render("Exit Tide now?")
+			Render("Exit TideMail now?")
 		hints := renderSoftHints(quitW, chrome, "y", "quit", "esc", "cancel")
 		inner := lipgloss.JoinVertical(lipgloss.Left, body, hints)
 		inner = clampView(inner, quitW, strings.Count(inner, "\n")+1, chrome.baseBg)
-		box = renderSoftPanelBox(inner, quitW, "tidemail", "quit tide?", chrome)
+		box = renderSoftPanelBox(inner, quitW, "tidemail", "quit tidemail?", chrome)
 
 	case overlaySyncAllConfirm:
 		winW := 52

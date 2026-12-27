@@ -120,6 +120,11 @@ go build -o tidemail .
 ./tidemail
 ```
 
+A copy you build yourself doesn't have a release version, so TideMail can't tell
+whether it is out of date. **Check now** in Settings → Updates names the latest
+release but doesn't offer to install it. To update, run `git pull` and build
+again.
+
 ## First run
 
 Start TideMail with:

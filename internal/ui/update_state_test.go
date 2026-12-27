@@ -7,6 +7,7 @@ import (
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/update"
 )
 
 func updateStateModel(t *testing.T, cfg config.Config) (Model, *db.DB) {
@@ -63,6 +64,35 @@ func TestSaveConfigKeepsUpdateStateOutOfTheFile(t *testing.T) {
 	after, _ := os.ReadFile(path)
 	if string(after) != text {
 		t.Fatalf("config.toml changed after another update check:\n--- before\n%s\n--- after\n%s", text, after)
+	}
+}
+
+// A build whose version can't be compared must not be told it is up to date.
+func TestManualUpdateCheckOnlyClaimsUpToDateForReleases(t *testing.T) {
+	const uncertain = "Source build: can't compare versions. Latest release is v1.14.1"
+	for current, want := range map[string]struct{ status, label string }{
+		"v1.14.1": {"TideMail is up to date", "up to date"},
+		"v1.9.2-0.20261117013545-81d909396b1e+dirty": {uncertain, "source build, can't compare"},
+		"v1.14.1-6-g0938d3b":                         {uncertain, "source build, can't compare"},
+		"dev":                                        {uncertain, "source build, can't compare"},
+	} {
+		m, _ := updateStateModel(t, config.DefaultConfig())
+		m.currentVersion = current
+		next, _ := m.Update(UpdateCheckedMsg{Manual: true, Result: update.CheckResult{
+			CurrentVersion: current,
+			Latest:         update.ReleaseInfo{Version: "v1.14.1"},
+			Available:      update.IsNewerVersion("v1.14.1", current),
+		}})
+		m = next.(Model)
+		if m.statusMsg != want.status {
+			t.Errorf("%s: status = %q, want %q", current, m.statusMsg, want.status)
+		}
+		if got := m.settingsUpdateState().statusLabel(); got != want.label {
+			t.Errorf("%s: settings status = %q, want %q", current, got, want.label)
+		}
+		if m.updateState == updateStateAvailable {
+			t.Errorf("%s: must not offer an update", current)
+		}
 	}
 }
 

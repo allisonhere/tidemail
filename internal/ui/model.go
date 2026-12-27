@@ -1067,7 +1067,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_ = m.saveConfig()
 		m.syncSettingsUpdateState()
 		if msg.Manual {
-			m.setStatus("Tide is up to date", false)
+			if update.IsStableVersion(m.currentVersion) {
+				m.setStatus("TideMail is up to date", false)
+			} else {
+				m.setStatus("Source build: can't compare versions. Latest release is "+m.updateInfo.Version, false)
+			}
 			return m, m.clearStatusCmd()
 		}
 		return m, nil
@@ -4971,12 +4975,12 @@ func countOf(n int, noun string) string {
 func (m Model) statusUpdateInfoPart() string {
 	switch m.updateState {
 	case updateStateChecking:
-		return m.styles.StatusSpinner.Render(m.spinner.View() + " checking Tide updates...")
+		return m.styles.StatusSpinner.Render(m.spinner.View() + " checking TideMail updates...")
 	case updateStateAvailable:
 		return ""
 	case updateStateInstalled:
 		if m.updateInstall.Version != "" {
-			msg := "restart to use Tide " + m.updateInstall.Version
+			msg := "restart to use TideMail " + m.updateInstall.Version
 			return m.statusBarInlineText(m.styles.StatusBar, msg)
 		}
 	}

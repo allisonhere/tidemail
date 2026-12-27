@@ -2734,7 +2734,7 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 			b.addBlank()
 		}
 		if s.update.restartable {
-			b.addAction("Restart now", "launch updated Tidemail", sfUpdateRestartNow)
+			b.addAction("Restart now", "launch updated TideMail", sfUpdateRestartNow)
 		}
 
 	case ssAI:
@@ -3774,21 +3774,21 @@ func (u settingsUpdateState) statusLabel() string {
 	}
 	switch u.state {
 	case updateStateChecking:
-		return "checking for Tidemail updates..."
+		return "checking for TideMail updates..."
 	case updateStateAvailable:
 		if u.dismissed {
-			return "Tidemail update dismissed"
+			return "TideMail update dismissed"
 		}
-		return "Tidemail update available"
+		return "TideMail update available"
 	case updateStateDownloading:
-		return "downloading Tidemail update..."
+		return "downloading TideMail update..."
 	case updateStateInstalling:
-		return "installing Tidemail update..."
+		return "installing TideMail update..."
 	case updateStateInstalled:
 		if u.installedVersion != "" {
-			return "Tidemail updated to " + u.installedVersion
+			return "TideMail updated to " + u.installedVersion
 		}
-		return "Tidemail update installed"
+		return "TideMail update installed"
 	case updateStateNeedsElevation:
 		return "admin permission required"
 	case updateStateError:
@@ -3799,6 +3799,9 @@ func (u settingsUpdateState) statusLabel() string {
 	default:
 		if u.lastChecked.IsZero() {
 			return "not checked yet"
+		}
+		if !update.IsStableVersion(u.currentVersion) {
+			return "source build, can't compare"
 		}
 		return "up to date"
 	}

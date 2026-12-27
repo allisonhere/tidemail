@@ -578,7 +578,7 @@ func cmp(a, b int) int {
 func summarizeReleaseNotes(body string) string {
 	body = strings.TrimSpace(body)
 	if body == "" {
-		return "New Tide release available."
+		return "New TideMail release available."
 	}
 	for _, block := range strings.Split(body, "\n\n") {
 		line := strings.Join(strings.Fields(strings.TrimSpace(block)), " ")
@@ -590,7 +590,7 @@ func summarizeReleaseNotes(body string) string {
 		}
 		return line
 	}
-	return "New Tide release available."
+	return "New TideMail release available."
 }
 
 func (u *Updater) httpClient() *http.Client {

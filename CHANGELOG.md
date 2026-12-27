@@ -44,6 +44,10 @@ All notable changes to TideMail are documented in this file.
 ### Fixed
 
 - `install.sh` no longer prints a stray `\n` in its error messages.
+- Checking for updates in a copy you built yourself no longer says it is up to
+  date. TideMail can't compare that version, so it says so and names the latest
+  release instead.
+- Update messages and the quit window say TideMail instead of Tide.
 
 ## v1.14.1
 

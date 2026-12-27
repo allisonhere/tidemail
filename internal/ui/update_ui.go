@@ -270,7 +270,7 @@ func (m *Model) dismissAvailableUpdate() tea.Cmd {
 	_ = m.saveConfig()
 	m.updateDismissed = true
 	m.syncSettingsUpdateState()
-	m.setStatus("Tide update "+m.updateInfo.Version+" dismissed", false)
+	m.setStatus("TideMail update "+m.updateInfo.Version+" dismissed", false)
 	return m.clearStatusCmd()
 }
 
