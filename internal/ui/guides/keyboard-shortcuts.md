@@ -29,6 +29,7 @@
 | `d` in Drafts | Delete selected draft (asks first) |
 | `r` | Reply to the selected or open message |
 | `Ctrl+R` | Reply all to the selected or open message |
+| `#` | Tag the selected or open message(s), or a whole collapsed conversation: type to narrow, `Enter` adds the tag, or removes it when every message has it; `Tab` does the same and keeps the list open |
 | `e` | Correct classification and manage tags for the current message |
 | `Space` in Category | Toggle the selected server tag, preserving other assignments |
 | `e` / `c` / `r` in Tag names and colors | Rename a discovered tag locally, choose its color, or use the theme color |

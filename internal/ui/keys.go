@@ -27,6 +27,7 @@ type KeyMap struct {
 	PGPEncrypt      key.Binding
 	LookupContacts  key.Binding
 	EditTags        key.Binding
+	QuickTag        key.Binding
 	MarkAllRead     key.Binding
 	ToggleStar      key.Binding
 	OpenBrowser     key.Binding
@@ -147,6 +148,7 @@ var DefaultKeys = KeyMap{
 	// that holds the message_raw permission.
 	PGPDecode:     key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "decrypt / verify (PGP)")),
 	EditTags:      key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit tags")),
+	QuickTag:      key.NewBinding(key.WithKeys("#"), key.WithHelp("#", "tag")),
 	MarkAllRead:   key.NewBinding(key.WithKeys("R", "ctrl+x"), key.WithHelp("R/ctrl+x", "mark all read")),
 	ToggleStar:    key.NewBinding(key.WithKeys("*"), key.WithHelp("*", "star")),
 	OpenBrowser:   key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open link")),

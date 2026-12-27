@@ -3,6 +3,7 @@ package mailtag
 import (
 	"fmt"
 	"hash/fnv"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -16,6 +17,25 @@ type Definition struct {
 	Keyword   string
 	Name      string
 	Color     string
+	// Uses counts how often the user has put the tag on mail, fading over time,
+	// and LastUsed is when that last happened (Unix seconds, 0 for never). They
+	// order the quick tag list. See Used.
+	Uses     float64
+	LastUsed int64
+}
+
+// useHalfLife is how long it takes for past use of a tag to count half as much.
+const useHalfLife = 30 * 24 * 60 * 60
+
+// UsesAt is Uses as it stands at now.
+func (d Definition) UsesAt(now int64) float64 {
+	return d.Uses * math.Exp2(-float64(max(0, now-d.LastUsed))/useHalfLife)
+}
+
+// Used returns d after one more use at now.
+func (d Definition) Used(now int64) Definition {
+	d.Uses, d.LastUsed = d.UsesAt(now)+1, now
+	return d
 }
 
 // ValidateKeyword accepts IMAP flag-keywords, excluding protocol status flags.

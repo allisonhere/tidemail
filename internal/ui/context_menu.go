@@ -39,6 +39,7 @@ func (m Model) contextMenuItems(target pane) []commandItem {
 			{id: "reply-all", label: "Reply all", enabled: true},
 			{id: "forward", label: "Forward", enabled: true},
 			{id: "archive", label: "Archive", enabled: true},
+			{id: "quick-tag", label: "Tag…", enabled: true},
 			{id: "delete", label: "Delete", enabled: true},
 		}
 	}
@@ -104,6 +105,7 @@ func (m Model) messageContextItems() []commandItem {
 		{id: "forward", label: "Forward", enabled: true},
 		{id: "archive", label: "Archive", enabled: true},
 		{id: "move", label: "Move…", enabled: true},
+		{id: "quick-tag", label: "Tag…", enabled: true},
 		{id: "delete", label: "Delete", enabled: true},
 		{id: "toggle-read", label: read, enabled: true},
 	}

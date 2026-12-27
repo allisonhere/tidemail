@@ -93,6 +93,7 @@ const (
 	overlayCommandPalette
 	overlaySaveAttach
 	overlayMoveMessage
+	overlayQuickTag
 	overlayGotoFolder
 	overlayGrammarPreview
 	overlayLogViewer
@@ -299,6 +300,7 @@ type Model struct {
 	saveAttachPickerKind saveAttachPickerKind
 	saveMessage          saveMessageState // what a message save picker writes, see save_message.go
 	movePicker           movePicker
+	tagPicker            tagPicker
 	gotoFolder           gotoFolder
 	filterManager        filterManager
 	outboxItems          []db.OutboxItem
@@ -998,8 +1000,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case tagSaveMsg:
+		return m.handleTagSaved(msg)
+
 	case CommitDestructiveActionMsg:
 		m.invalidateComposePanes()
+		if m.destructiveWaitsForTags(msg.ID) {
+			return m, m.backgroundBuilder(func() tea.Cmd {
+				return tea.Tick(tagSaveRetry, func(time.Time) tea.Msg { return msg })
+			})
+		}
 		commit := m.beginDestructiveCommit(msg.ID)
 		if commit == nil {
 			return m, nil
@@ -1239,7 +1249,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		msg.Messages = m.reconcileConfirmedDeletes(msg.Messages)
 		m.initialLoading = false
-		if msg.Err == nil && m.db != nil && m.mailTags.operation > 0 {
+		if msg.Err == nil && m.db != nil && (m.mailTags.operation > 0 || m.mailTags.saves.lastID > 0) {
 			if err := m.db.RefreshMailFlags(msg.Messages); err != nil {
 				msg.Err = err
 			}
@@ -2498,6 +2508,15 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case keyMatches(msg, m.keys.EditTags) && m.focused != paneAccounts && !m.selectedDraftsMailbox():
 		return m.openClassificationEditor()
+	case keyMatches(msg, m.keys.QuickTag):
+		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
+			m.setStatus("this action is unavailable for drafts", false)
+			return m, m.clearStatusCmd()
+		}
+		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
+			return m, m.openTagPicker(m.lineMessages())
+		}
+		return m, nil
 	case keyMatches(msg, m.keys.MaximizeReader) && (m.focused != paneAccounts || m.readerMaximized):
 		next, _ := m.toggleReaderMaximized()
 		return next, next.clearStatusCmd()
@@ -3884,6 +3903,9 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case overlayMoveMessage:
 		return m.handleMovePicker(msg)
 
+	case overlayQuickTag:
+		return m.handleTagPicker(msg)
+
 	case overlayGotoFolder:
 		return m.handleGotoFolder(msg)
 
@@ -4588,7 +4610,7 @@ func (m Model) renderPaneHint(p pane) string {
 		}
 		hint = m.keyHint(m.keys.Up) + "/" + m.keyHint(m.keys.Down) + " move  " +
 			m.keyHint(m.keys.Space) + " select  " +
-			m.keyHint(m.keys.EditTags) + " tags  " +
+			m.keyHint(m.keys.QuickTag) + " tag  " +
 			m.keyHint(m.keys.MarkRead) + " read  " +
 			m.keyHint(m.keys.ToggleStar) + " star  " +
 			m.keyHint(m.keys.Archive) + " archive  " + m.keyHint(m.keys.Move) + " move  " + m.keyHint(m.keys.Delete) + " delete  " +
@@ -4611,7 +4633,7 @@ func (m Model) renderPaneHint(p pane) string {
 		}
 		hint = progress + m.keyHint(m.keys.Up) + "/" + m.keyHint(m.keys.Down) + " line  " +
 			m.keyHint(m.keys.VisualSelect) + "/" + m.keyHint(m.keys.VisualLine) + " select  " +
-			m.keyHint(m.keys.EditTags) + " tags  " +
+			m.keyHint(m.keys.QuickTag) + " tag  " +
 			"y/ctrl+c copy  " +
 			m.keyHint(m.keys.Reply) + " reply  " + m.keyHint(m.keys.ReplyAll) + " all  " + m.keyHint(m.keys.Forward) + " fwd  " +
 			m.keyHint(m.keys.Search) + " find  " +
@@ -4790,6 +4812,14 @@ func (m Model) currentContentLink() (string, bool) {
 	return m.contentLinks[m.contentLinkIdx], true
 }
 
+// statusErrorPart draws the current error message for the status bar.
+func (m Model) statusErrorPart() string {
+	if m.styles.PlainUI {
+		return m.statusBarInlineText(m.styles.StatusError, m.statusMsg)
+	}
+	return m.pillTextWith(m.statusMsg, m.pill(alertErr))
+}
+
 func (m *Model) renderStatusBarMarked() string {
 	w := m.width
 	// Global shortcuts are captured as query text while the search box is active.
@@ -4817,6 +4847,11 @@ func (m *Model) renderStatusBarMarked() string {
 	if prompt := m.destructiveUndoPrompt(); prompt != "" {
 		style := m.styles.StatusBar
 		parts := []string{markHintPairs(m.gaugePillText(prompt, time.Until(m.latestUndoableDestructive().Deadline)), m.keyHint(m.keys.Undo))}
+		if m.statusErr && m.statusMsg != "" {
+			// Something else failed meanwhile, such as saving a tag just before the
+			// archive. Say so while undo is still offered.
+			parts = append(parts, m.statusErrorPart())
+		}
 		if updateInfoPart != "" {
 			parts = append(parts, updateInfoPart)
 		}
@@ -4831,6 +4866,9 @@ func (m *Model) renderStatusBarMarked() string {
 		// to bright yellow, then fades into the result when it arrives.
 		style := m.styles.StatusBar
 		parts := []string{m.pillTextWith(working, m.pill(alertWarn))}
+		if m.statusErr && m.statusMsg != "" {
+			parts = append(parts, m.statusErrorPart())
+		}
 		if updateInfoPart != "" {
 			parts = append(parts, updateInfoPart)
 		}
@@ -4848,9 +4886,9 @@ func (m *Model) renderStatusBarMarked() string {
 		}
 		parts := []string{m.statusBarInlineText(style, m.statusMsg)}
 		switch {
-		case m.statusErr && !m.styles.PlainUI:
-			parts[0] = m.pillTextWith(m.statusMsg, m.pill(alertErr))
-		case m.statusPill && !m.statusErr:
+		case m.statusErr:
+			parts[0] = m.statusErrorPart()
+		case m.statusPill:
 			parts[0] = m.statusPillText()
 		}
 		if updateInfoPart != "" && !m.statusMsgCoversUpdateState() {
