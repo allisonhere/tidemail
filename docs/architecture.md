@@ -367,6 +367,13 @@ and permanent flags, changes one keyword with additive or removal STORE, and
 fetches the confirmed result. The UI holds the account session lock through the
 cache update. It never queues offline changes or replaces the whole flag set.
 
+The quick tag list (`#`, `internal/ui/tag_picker.go`) matches tags by name across
+accounts. `tag_save.go` saves a choice with one `SetKeywords` call per folder,
+accounts in parallel. Changes to one account run in the order they were made, and a
+pending archive, move or delete does not commit while a tag is being saved on one
+of its messages. Quitting finishes tag saves first. `mail_tags.uses` (halved every
+30 days) and `last_used` order the list; they are recorded when the tag is chosen.
+
 The `e` editor includes server tags in the existing Category choices. Selecting
 a default compatible category writes its IMAP keyword before saving the local
 correction. Space changes only that keyword, preserving other assignments.

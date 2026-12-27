@@ -21,6 +21,7 @@ type mailTagUI struct {
 	busy          bool
 	operation     uint64
 	searchVersion uint64
+	saves         tagSaves
 }
 
 type mailTagEditor struct {
@@ -271,6 +272,9 @@ func (m *Model) changeMailTagCmd(message db.Message, keyword string, enabled boo
 			}
 			if err := database.ApplyServerFlags(message.MailboxID, map[uint32][]string{message.UID: flags}); err != nil {
 				return fmt.Errorf("tag changed on server, but its local cache could not be saved: %w", err)
+			}
+			if mailbox != nil && enabled {
+				_ = database.NoteMailTagUse(mailbox.AccountID, keyword, time.Now()) // only orders the quick tag list
 			}
 			return nil
 		})

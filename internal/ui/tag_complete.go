@@ -296,6 +296,16 @@ func closedQuote(s string) bool {
 // that contain it, ignoring case. A list that would only offer the tag already
 // typed in full is empty, so Enter goes on to do its usual job.
 func matchTagChoices(choices []tagChoice, prefix string) []tagChoice {
+	out := rankTagChoices(choices, prefix)
+	if len(out) == 1 && (strings.EqualFold(out[0].tag.Name, prefix) || strings.EqualFold(out[0].alt, prefix)) {
+		return nil
+	}
+	return out
+}
+
+// rankTagChoices returns the choices whose name starts with prefix, then those
+// that contain it, ignoring case, each group in the order given.
+func rankTagChoices(choices []tagChoice, prefix string) []tagChoice {
 	needle := strings.ToLower(prefix)
 	var starts, contains []tagChoice
 	for _, c := range choices {
@@ -307,11 +317,7 @@ func matchTagChoices(choices []tagChoice, prefix string) []tagChoice {
 			contains = append(contains, c)
 		}
 	}
-	out := append(starts, contains...)
-	if len(out) == 1 && (strings.EqualFold(out[0].tag.Name, prefix) || strings.EqualFold(out[0].alt, prefix)) {
-		return nil
-	}
-	return out
+	return append(starts, contains...)
 }
 
 var (

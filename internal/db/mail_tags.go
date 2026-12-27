@@ -3,8 +3,10 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/mailtag"
@@ -30,8 +32,31 @@ func (db *DB) SaveMailTag(d mailtag.Definition) error {
 	return err
 }
 
+// NoteMailTagUse records that the user put a tag on mail at now, so the quick tag
+// list can offer it first. A tag without a definition is ignored.
+func (db *DB) NoteMailTagUse(accountID int64, keyword string, now time.Time) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	var d mailtag.Definition
+	err = tx.QueryRow(`SELECT uses, last_used FROM mail_tags WHERE account_id=? AND keyword=?`, accountID, keyword).Scan(&d.Uses, &d.LastUsed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	d = d.Used(now.Unix())
+	if _, err := tx.Exec(`UPDATE mail_tags SET uses=?, last_used=? WHERE account_id=? AND keyword=?`, d.Uses, d.LastUsed, accountID, keyword); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (db *DB) ListMailTags() ([]mailtag.Definition, error) {
-	rows, err := db.Query(`SELECT account_id, keyword, name, color FROM mail_tags ORDER BY account_id, lower(name), keyword`)
+	rows, err := db.Query(`SELECT account_id, keyword, name, color, uses, last_used FROM mail_tags ORDER BY account_id, lower(name), keyword`)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +64,7 @@ func (db *DB) ListMailTags() ([]mailtag.Definition, error) {
 	var out []mailtag.Definition
 	for rows.Next() {
 		var d mailtag.Definition
-		if err := rows.Scan(&d.AccountID, &d.Keyword, &d.Name, &d.Color); err != nil {
+		if err := rows.Scan(&d.AccountID, &d.Keyword, &d.Name, &d.Color, &d.Uses, &d.LastUsed); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

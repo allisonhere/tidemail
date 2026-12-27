@@ -256,7 +256,7 @@ type overlayClickState struct {
 // Compose are left out: there the wheel would hop between fields.
 func wheelScrolls(o overlayMode) bool {
 	switch o {
-	case overlayThemePicker, overlayCommandPalette, overlayMoveMessage, overlayGotoFolder, overlaySaveAttach,
+	case overlayThemePicker, overlayCommandPalette, overlayMoveMessage, overlayQuickTag, overlayGotoFolder, overlaySaveAttach,
 		overlaySnooze, overlayMailTags, overlayTagColors, overlaySpellDictionary,
 		overlayPluginCatalog, overlayPlugins, overlayPluginPicker, overlayOutbox, overlayContactManager,
 		overlayFilterManager, overlayScheduleSend, overlayHelp, overlaySummary,
