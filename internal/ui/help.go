@@ -385,7 +385,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{"Move picker", "enter opens/moves; / filters all folders by fuzzy match (up/down, enter moves, esc back); n creates folder; h/left parent; letters jump"},
 				{"Attach file", "enter opens dir/attaches file; h/left parent; . toggles hidden files; letters jump"},
 				{"Save attachments", "enter opens/selects folder; h/left parent; . toggles hidden files; letters jump"},
-				{"Summary overlay", "C copies; M saves .md; z toggles quoted text; esc closes"},
+				{"Summary overlay", "c copies; m saves .md; esc closes"},
 				{"Search", "/ opens a dedicated row above message subjects; type to search cached mail across all accounts, #tag matches classification or mail-tag names/keywords (typing # lists them: ↑/↓ choose, tab/enter insert, esc closes the list), from:/to:/cc:/subject: limit a word to a header (to: also covers Cc); quote names with spaces, enter keeps results (and remembers the search), / edits again, esc exits; ctrl+f finds in content"},
 				{keys.ServerSearch.Help().Key, "in message search (/), search mail servers for the current text; checks known folders except Drafts and downloads up to 25 matches per folder; Esc cancels"},
 				{"Search history", "empty box lists recent searches; ↑/↓ choose, enter runs one, tab completes from the typed prefix, ctrl+d forgets one; palette: Clear search history"},

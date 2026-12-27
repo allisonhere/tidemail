@@ -87,19 +87,35 @@ func TestMoveKeyOpensMovePickerAndUpperMOpensAccountManager(t *testing.T) {
 	}
 }
 
-func TestUpperMStillSavesMarkdownInSummaryOverlay(t *testing.T) {
-	m := movePickerTestModel()
-	m.overlay = overlaySummary
-	m.summaryMessage = db.Message{ID: 9, Subject: "Summary", Summary: "Done"}
-
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'M'}})
-	m = next.(Model)
-
-	if cmd == nil {
-		t.Fatal("expected M in summary overlay to save markdown")
+// The summary window's keys work in either case, and each says what it did.
+func TestSummaryOverlayCopiesAndSaves(t *testing.T) {
+	copied := ""
+	previous := clipboardWriteCmd
+	clipboardWriteCmd = func(text string) tea.Cmd {
+		copied = text
+		return func() tea.Msg { return ClipboardCopiedMsg{} }
 	}
-	if m.overlay != overlaySummary {
-		t.Fatalf("expected summary overlay to stay active, got %v", m.overlay)
+	t.Cleanup(func() { clipboardWriteCmd = previous })
+	for key, want := range map[rune]string{'c': "copied to clipboard", 'C': "copied to clipboard", 'm': "saved → ", 'M': "saved → "} {
+		m := movePickerTestModel()
+		m.width, m.height = 110, 30
+		m.cfg.AI.SavePath = t.TempDir()
+		m.overlay = overlaySummary
+		m.summaryMessage = db.Message{ID: 9, Subject: "Summary", Summary: "Done"}
+		copied = ""
+
+		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+		if cmd == nil {
+			t.Fatalf("%c does nothing in the summary window", key)
+		}
+		next, _ = next.(Model).Update(cmd())
+		m = next.(Model)
+		if m.overlay != overlaySummary || !strings.Contains(m.View(), want) {
+			t.Errorf("%c: overlay %v, no %q on screen", key, m.overlay, want)
+		}
+		if strings.HasPrefix(want, "copied") && copied != "Done" {
+			t.Errorf("%c copied %q", key, copied)
+		}
 	}
 }
 

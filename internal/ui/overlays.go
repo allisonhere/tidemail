@@ -565,7 +565,7 @@ func (m Model) renderSummaryOverlay(width, height int, chrome managerChrome) str
 			Render(provider)
 		hints = lipgloss.JoinVertical(lipgloss.Left,
 			providerLine,
-			renderSoftHints(width, chrome, "c", "copy", "M", "save .md", "esc", "close"),
+			renderSoftHints(width, chrome, "c", "copy", "m", "save .md", "esc", "close"),
 		)
 	} else {
 		hints = renderSoftHints(width, chrome, "esc", "close")

@@ -55,6 +55,8 @@ All notable changes to TideMail are documented in this file.
   date. TideMail can't compare that version, so it says so and names the latest
   release instead.
 - Update messages and the quit window say TideMail instead of Tide.
+- `c` copies an AI summary, as its window says, and `m` saves it. Only capital `C`
+  and `M` worked.
 
 ## v1.14.1
 

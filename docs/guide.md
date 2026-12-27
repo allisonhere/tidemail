@@ -2123,7 +2123,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Ctrl+F` | Find in message; Find/Replace when composing in the body |
 | `v` / `V` | Visual select line range / whole message |
 | `` ` `` | AI summary |
-| In the summary overlay | `C` copies, `M` saves a `.md` file only you can read to the AI save path (never replacing one that is there), `z` toggles quoted text, `Esc` closes |
+| In the summary overlay | `c` copies, `m` saves a `.md` file only you can read to the AI save path (never replacing one that is there), `Esc` closes |
 | `S` | Settings |
 | `T` | Theme picker |
 | `Alt+F` in compose | Attach a file (opens the file picker) |
