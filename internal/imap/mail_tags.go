@@ -2,6 +2,7 @@ package imap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -10,12 +11,49 @@ import (
 )
 
 // SetKeyword changes exactly one keyword, and returns confirmed server flags.
-// UIDVALIDITY must match the cached mailbox before a UID is used for a write.
 func (c *Client) SetKeyword(ctx context.Context, mailbox string, uid, uidValidity uint32, keyword string, enabled bool) ([]string, error) {
-	if err := mailtag.ValidateKeyword(keyword); err != nil {
+	if uid == 0 {
+		return nil, fmt.Errorf("sync this mailbox before editing tags")
+	}
+	found, err := c.SetKeywords(ctx, mailbox, []uint32{uid}, uidValidity, []string{keyword}, enabled)
+	if err != nil {
 		return nil, err
 	}
-	if uid == 0 || uidValidity == 0 {
+	flags, ok := found[uid]
+	if !ok {
+		return nil, ErrMessageGone
+	}
+	if mailtag.Has(flags, keyword) != enabled {
+		return nil, ErrTagNotSaved
+	}
+	return flags, nil
+}
+
+var (
+	// ErrMessageGone means a message left the mailbox before it could be tagged.
+	ErrMessageGone = errors.New("message is no longer in this mailbox")
+	// ErrTagNotSaved means the server accepted a tag change but did not make it.
+	ErrTagNotSaved = errors.New("server did not save the tag change")
+)
+
+// SetKeywords adds keywords to the messages, or removes them, and returns the
+// flags the server then reports for each. A message absent from the result is no
+// longer in the mailbox. Check the flags: a server may accept a keyword without
+// saving it. UIDVALIDITY must match the cached mailbox before a UID is used for a
+// write.
+func (c *Client) SetKeywords(ctx context.Context, mailbox string, uids []uint32, uidValidity uint32, keywords []string, enabled bool) (map[uint32][]string, error) {
+	for _, keyword := range keywords {
+		if err := mailtag.ValidateKeyword(keyword); err != nil {
+			return nil, err
+		}
+	}
+	if len(uids) == 0 || len(keywords) == 0 {
+		return nil, nil
+	}
+	if err := validateUIDs(uids); err != nil {
+		return nil, err
+	}
+	if uidValidity == 0 {
 		return nil, fmt.Errorf("sync this mailbox before editing tags")
 	}
 	if c.conn == nil {
@@ -29,29 +67,34 @@ func (c *Client) SetKeyword(ctx context.Context, mailbox string, uid, uidValidit
 	if selected.UIDValidity != uidValidity {
 		return nil, fmt.Errorf("mailbox identifiers changed; sync before editing tags")
 	}
-	if !keywordWritable(selected.PermanentFlags, keyword) {
-		return nil, fmt.Errorf("this mailbox does not allow saving keyword %q (it may be read-only)", keyword)
-	}
-	// Fetch first: STORE of a vanished UID can otherwise succeed as a no-op.
-	if _, err := c.keywordFlags(uid); err != nil {
-		return nil, err
-	}
-	op := imap.StoreFlagsDel
+	store := &imap.StoreFlags{Op: imap.StoreFlagsDel, Silent: true}
 	if enabled {
-		op = imap.StoreFlagsAdd
+		store.Op = imap.StoreFlagsAdd
 	}
-	err = c.conn.Store(imap.UIDSetNum(imap.UID(uid)), &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{imap.Flag(keyword)}}, nil).Close()
+	for _, keyword := range keywords {
+		if !keywordWritable(selected.PermanentFlags, keyword) {
+			return nil, fmt.Errorf("this mailbox does not allow saving keyword %q (it may be read-only)", keyword)
+		}
+		store.Flags = append(store.Flags, imap.Flag(keyword))
+	}
+	uidSet := uidSetOf(uids)
+	if err := c.conn.Store(uidSet, store, nil).Close(); err != nil {
+		return nil, fmt.Errorf("tag change was not confirmed; sync to check its state: %w", err)
+	}
+	// STORE of a vanished UID succeeds as a no-op, so ask what was saved.
+	msgs, err := c.conn.Fetch(uidSet, &imap.FetchOptions{UID: true, Flags: true}).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("tag change was not confirmed; sync to check its state: %w", err)
 	}
-	flags, err := c.keywordFlags(uid)
-	if err != nil {
-		return nil, fmt.Errorf("tag change was not confirmed; sync to check its state: %w", err)
+	found := make(map[uint32][]string, len(msgs))
+	for _, msg := range msgs {
+		flags := make([]string, len(msg.Flags))
+		for i, flag := range msg.Flags {
+			flags[i] = string(flag)
+		}
+		found[uint32(msg.UID)] = flags
 	}
-	if mailtag.Has(flags, keyword) != enabled {
-		return nil, fmt.Errorf("server did not save the tag change")
-	}
-	return flags, nil
+	return found, nil
 }
 
 func keywordWritable(permanent []imap.Flag, keyword string) bool {
@@ -61,19 +104,4 @@ func keywordWritable(permanent []imap.Flag, keyword string) bool {
 		}
 	}
 	return false
-}
-
-func (c *Client) keywordFlags(uid uint32) ([]string, error) {
-	msgs, err := c.conn.Fetch(imap.UIDSetNum(imap.UID(uid)), &imap.FetchOptions{UID: true, Flags: true}).Collect()
-	if err != nil {
-		return nil, err
-	}
-	if len(msgs) != 1 || uint32(msgs[0].UID) != uid {
-		return nil, fmt.Errorf("message is no longer in this mailbox")
-	}
-	flags := make([]string, len(msgs[0].Flags))
-	for i, flag := range msgs[0].Flags {
-		flags[i] = string(flag)
-	}
-	return flags, nil
 }

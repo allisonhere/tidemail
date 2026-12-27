@@ -231,8 +231,18 @@ func run() (code int, restartExec string) {
 	if um, ok := finalModel.(ui.Model); ok {
 		um.ReleaseTerminalImages()
 		restartExec = um.RestartExecPath()
-		if restartExec == "" && (um.QuitActivated() || um.HasPendingDestructiveActions() || um.HasPendingSends()) {
+		if restartExec == "" && (um.QuitActivated() || um.HasPendingTags() || um.HasPendingDestructiveActions() || um.HasPendingSends()) {
 			quitIndicator = startShutdownIndicator()
+		}
+		// Tags first: a message that is about to be archived must be tagged before
+		// it leaves its folder.
+		if err := um.FlushPendingTags(); err != nil {
+			exitCode = 1
+			if quitIndicator != nil {
+				quitIndicator.Stop()
+				quitIndicator = nil
+			}
+			fmt.Fprintln(os.Stderr, "pending tag change failed:", config.RedactSecrets(err.Error(), cfg))
 		}
 		if err := um.FlushPendingDestructiveActions(); err != nil {
 			exitCode = 1

@@ -47,7 +47,8 @@ the good seat.
   tracking blocked.
 - **Search everything.** Search the local cache with `from:`, `to:`,
   `subject:`, and `#tags`, or press `Ctrl+G` to search your mail servers.
-- **[Thunderbird-compatible tags](docs/guide.md#thunderbird--imap-mail-tags)**,
+- **[Thunderbird-compatible tags](docs/guide.md#thunderbird--imap-mail-tags)**
+  you add with `#` and a few letters,
   [filters and retention rules](docs/guide.md#filters), and
   [expandable conversations](docs/guide.md#expandable-conversations).
 - **54 themes, all readable.** Catppuccin, Tokyo Night, Rosé Pine, Gruvbox,

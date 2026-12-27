@@ -220,11 +220,14 @@ Current release: **v1.14.1**. Changes on `main` since then are listed under
   token stored in the keychain and rotation-persisted.
 - **Thunderbird / IMAP mail tags**: discover server keywords, display default
   Thunderbird labels, map custom names and colors per account, search by keyword
-  or name, and manage tags within the Category choices in `e`. Compatible category
+  or name, and manage tags within the Category choices in `e`. `#` opens a quick
+  tag list for the current message, a selection across accounts, or a collapsed
+  conversation: last used tag first, then most used; it can create tags, reports
+  failures, and archives wait for the tags being saved. Compatible category
   selections save to IMAP; Space toggles individual tags and preserves the rest.
   Optional Tag icons use colored tag glyphs with an ASCII fallback. External changes refresh on sync;
   unsupported servers reject edits without claiming success. No profile import,
-  offline queue, bulk tagging, or automatic AI assignment.
+  offline queue, or automatic AI assignment.
 - **Search**: cached full-text with `from:`/`to:`/`cc:`/`subject:` operators (`to:` also
   covers Cc; a complete address matches exactly, not as a substring),
   combinable with free words and `#tags`. A loading state precedes results.

@@ -20,6 +20,8 @@ Snooze,Z,Z,"snooze (a collapsed conversation whole; in the reader, the email on 
 RunPlugin,p,p,run plugin,main
 PGPDecode,D,D,decrypt and verify PGP message (needs a PGP plugin),main
 EditTags,e,e,correct classification and manage current message tags,message list+content
+QuickTag,#,#,"tag selected message(s), a collapsed conversation whole; in the reader, the email on screen: type to narrow, enter adds the tag or removes it when every message has it (unavailable in Drafts)",message list+content
+QuickTagKeepOpen,tab,tab,add or remove the highlighted tag and keep the list open,quick tag list
 PluginCatalog,b,b,browse available plugins (i install / u update / x remove),plugin list
 PluginMenu,o,o,open a plugin another way (when it offers a report, a screen or a terminal program),plugin list
 PluginScreenFocus,tab,tab,move between a plugin screen and its action bar,plugin screen

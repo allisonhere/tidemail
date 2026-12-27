@@ -382,7 +382,8 @@ Trash to that account to make deletes recoverable again.
 
 On a collapsed conversation, `m` (move), `Alt+D` (delete forever), `*` (star)
 and `Z` (snooze) also take in the whole conversation. `*` stars every email when
-any is unstarred, and unstars them all otherwise. Tags and `Space` selection
+any is unstarred, and unstars them all otherwise. `#` tags the whole
+conversation too. The `e` editor and `Space` selection
 affect only the selected email, including a parent. Explicit multi-selection
 acts on the selected emails, and these keys take in the whole conversation for
 each selected collapsed line.
@@ -434,6 +435,32 @@ never shown. Tags appear below the date and sender in the message pane as well a
 rows. Under **Settings → Display → Message tags**, turn off **Show tags in
 message header** to hide only that content-pane row.
 
+#### Tag mail quickly
+
+Press `#` in the message list or the reader to open the tag list. Type part of a
+name to narrow it, and press `Enter` to put the highlighted tag on the message.
+The tag you used last is at the top, so tagging the next message the same way is
+`#`, `Enter`. The tags you use most come after it, then the rest by name. Only
+tags you add yourself count, not ones a filter adds.
+
+`#` works on every message you selected with `Space`, in any account, and on a
+whole collapsed conversation:
+
+- `[✓]` marks a tag that all of them have, and `[-]` one that only some have.
+- `Enter` adds the tag to the messages that don't have it. When they all have it,
+  `Enter` removes it, and the row says so. Other tags are never touched.
+- `Tab` does the same as `Enter` but keeps the list open, so you can set several.
+- A name that doesn't exist yet offers **+ create tag**.
+
+The list shows the tags of all your accounts. Choosing one the message's account
+doesn't have yet adds it there. Each message is saved through its own account, and
+the selection stays, so you can archive or move the same messages next. An
+archive, move or delete waits until the tags of its messages are saved. If a tag
+can't be saved on some messages, TideMail says how many and why; press `#`,
+`Enter` to try those again.
+
+#### Classification and tags
+
 With a message highlighted or open, press `e` to correct its classification.
 Use `↑`/`↓` to choose **Category** and `←`/`→` to select a choice. Important, Work,
 Personal, To Do, and Later appear alongside the existing categories, with one
@@ -447,8 +474,8 @@ toggles it. A new category never removes other tags. **No category**, **Use plug
 decision**, and `r` reset local corrections only; use `Space` to remove a server
 tag. Removing a tag does not change a local classification correction.
 
-A collapsed conversation edits only its representative message. Server changes
-require a connection and support for the keyword. A failed server write does not
+In the `e` editor, a collapsed conversation edits only its representative
+message. Server changes require a connection and support for the keyword. A failed server write does not
 save a new local category correction. Cached tags remain visible offline, and
 Thunderbird changes appear after a normal or manual sync. `+N` on a message row
 indicates tags that do not fit. Open `e` to browse their names.
@@ -456,8 +483,8 @@ indicates tags that do not fit. Open `e` to browse their names.
 Under **Settings → Display → Tag names and colors**, use `←`/`→` to choose an
 account, `↑`/`↓` to choose a discovered tag, `e` to rename its local label, `c` to
 choose its color, or `r` to use the theme color. These changes affect only
-TideMail, not Thunderbird's settings or server assignments. There is no keyword
-entry form; to make a new tag, use **Add tag** in a [filter](#filters).
+TideMail, not Thunderbird's settings or server assignments. To make a new tag,
+type its name in the `#` list, or use **Add tag** in a [filter](#filters).
 
 **Settings → Display → Tag style → Tag icons** shows colored tag-shaped glyphs
 in message rows. This requires a Nerd Font with the Font Awesome tag glyph
@@ -466,8 +493,7 @@ editor keeps readable names. Existing style preferences stay unchanged until
 you choose another style. This option changes appearance only.
 
 AI/JEV behavior is unchanged and does not assign IMAP tags automatically.
-Automatic Thunderbird profile import, offline queued edits, and bulk tagging are
-not supported.
+Automatic Thunderbird profile import and offline queued edits are not supported.
 
 With **Focus line** on, Up/Down moves the reading highlight. With it off,
 Up/Down scrolls one row. At the bottom, another Down selects the first LINKS
@@ -2044,6 +2070,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `d` in Drafts | Delete selected draft (asks first) |
 | `r` | Reply to the selected or open message |
 | `Ctrl+R` | Reply all to the selected or open message |
+| `#` | Tag the selected or open message(s), or a whole collapsed conversation: type to narrow, `Enter` adds the tag, or removes it when every message has it; `Tab` does the same and keeps the list open |
 | `e` | Correct classification and manage tags for the current message |
 | `Space` in Category | Toggle the selected server tag, preserving other assignments |
 | `e` / `c` / `r` in Tag names and colors | Rename a discovered tag locally, choose its color, or use the theme color |
