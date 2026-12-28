@@ -239,13 +239,16 @@ fi
 # installed binary by absolute path in the user's default terminal.
 if [ "$OS" = "linux" ] && { [ -n "${XDG_DATA_HOME:-}" ] || [ -n "${HOME:-}" ]; }; then
   DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}"
-  ICON_URL="https://raw.githubusercontent.com/${REPO}/main/images/tidemail-icon.png"
+  # The icon comes from the same release, checked against the signed checksums.
+  ICON_URL="${RELEASE_URL}/tidemail-icon.png"
+  ICON_WANT=$(awk '$2 == "tidemail-icon.png" || $2 == "*tidemail-icon.png" { print $1; exit }' "${TMP}/SHA256SUMS")
   APP_DIR="${DATA_DIR}/applications"
   ICON_DIR="${DATA_DIR}/icons"
   ICON_OK=""
-  if mkdir -p "$APP_DIR" "$ICON_DIR" 2>/dev/null \
+  if [ -n "$ICON_WANT" ] \
+    && mkdir -p "$APP_DIR" "$ICON_DIR" 2>/dev/null \
     && fetch "${TMP}/${BINARY}.png" "$ICON_URL" 2>/dev/null \
-    && [ -s "${TMP}/${BINARY}.png" ] \
+    && [ "$(sha256_of "${TMP}/${BINARY}.png")" = "$ICON_WANT" ] \
     && install -m 0644 "${TMP}/${BINARY}.png" "${ICON_DIR}/${BINARY}.png" 2>/dev/null; then
     ICON_OK=1
   fi

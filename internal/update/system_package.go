@@ -52,7 +52,7 @@ func (o packageOwner) UpdateCommand() string {
 				return helper + " -S " + o.Package
 			}
 		}
-		// Deliberately not SuggestedManualInstallScript: that drops a binary in
+		// Deliberately not the install script: that drops a binary in
 		// ~/.local/bin which would shadow the packaged one, the exact failure
 		// this file exists to prevent.
 		return aurFallbackCommand(o.Package)

@@ -46,9 +46,6 @@ const binaryName = "tidemail"
 // for this build.
 var ErrUpdatesManagedExternally = errors.New("updates are managed by the package manager")
 
-// SuggestedManualInstallScript is shown when an update is available but the running binary's install directory is not writable (before any download/install attempt).
-const SuggestedManualInstallScript = "curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | sh"
-
 // Updater checks GitHub releases and installs the asset matching the current platform. -allie
 type Updater struct {
 	ReleasesURL string
@@ -720,23 +717,24 @@ func InstallDestinationWritable() (bool, error) {
 	return true, nil
 }
 
-// ManualUpdateCommand is the command to show when an update is available but
-// we must not install it ourselves: the owning package manager's upgrade
-// command for a packaged build, otherwise the install script.
+// ManualUpdateCommand is the owning package manager's upgrade command for a
+// packaged build, shown instead of installing. It is empty otherwise: then
+// TideMail downloads and verifies the update itself, and Install hands back a
+// command that copies that verified binary into place when it can't write
+// there. It never suggests the install script, whose own copy can't be checked
+// before it runs.
 func ManualUpdateCommand() string {
 	if UpdatesManagedByPackageManager() {
 		return PackageManagerUpdateCommand()
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return SuggestedManualInstallScript
+		return ""
 	}
 	if owner, owned := owningPackage(exe); owned {
-		if cmd := owner.UpdateCommand(); cmd != "" {
-			return cmd
-		}
+		return owner.UpdateCommand()
 	}
-	return SuggestedManualInstallScript
+	return ""
 }
 
 var (

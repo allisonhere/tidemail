@@ -4080,7 +4080,7 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// copy" while CopyText is bound to "C". Accept both, as the
 			// settings field does, rather than advertise a key that misses.
 			if keyMatches(msg, m.keys.CopyText) || msg.String() == "c" {
-				if cmd := strings.TrimSpace(m.updateManualCommand()); cmd != "" {
+				if cmd := strings.TrimSpace(m.effectiveManualCommand()); cmd != "" {
 					return m, clipboardWriteCmd(cmd)
 				}
 				return m, nil

@@ -703,14 +703,15 @@ func (m Model) renderUpdateConfirmOverlay(width int, chrome managerChrome) strin
 		reason := m.manualUpdateReason()
 		if m.updateState == updateStateNeedsElevation {
 			heading = "Update downloaded, but it cannot be installed here."
-			reason = []string{"The install target is not writable."}
+			reason = []string{"The install target is not writable.",
+				"The download's signature and checksum are already checked; this copies it into place."}
 		}
 		details := append([]string{""}, reason...)
 		details = append(details, "", "Run this outside TideMail:")
 		return m.renderUpdatePanel(width, chrome, updatePanel{
 			heading: heading,
 			details: details,
-			command: m.updateManualCommand(),
+			command: m.effectiveManualCommand(),
 			note:    "Also available in Settings > Updates",
 			hints:   []string{"C", "copy", "esc", "close"},
 		})

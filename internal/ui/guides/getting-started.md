@@ -37,7 +37,7 @@ memorize them, because TideMail shows the keys you can use on the screen.
 2. Copy the line below, paste it into the terminal, and press `Enter`.
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | sh
+   curl -fsSL https://github.com/allisonhere/tidemail/releases/latest/download/install.sh | sh
    ```
 
 3. Wait until it finishes. It normally does not ask for your computer's

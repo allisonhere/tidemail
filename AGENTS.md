@@ -19,7 +19,16 @@ another way: the updater and `install.sh` refuse a release that is not signed.
 Never read, copy or ask for the private key (`~/.ssh/tidemail-release`).
 
 The public keys are in `internal/update/release_signers` and `install.sh`; a test
-keeps them equal. To replace a key, first ship a release that lists both.
+keeps them equal. A third copy is on the help site, outside GitHub, at
+`help/public/release-signers` in the tidesite repo
+(`https://mylivelab.com/tide/tidemail/help/release-signers`), for people who
+check the installer before running it; the installation guide prints its
+fingerprint. To replace a key, first ship a release that lists both, and update
+that copy and the fingerprint with it.
+
+`install.sh` and the launcher icon ship as release assets listed in the signed
+`SHA256SUMS`. Never point docs, the installer or the updater at files on `main`;
+a test fails if they do.
 
 ## Keep documentation current
 

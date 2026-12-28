@@ -54,13 +54,16 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft) || die "there is no release $TAG yet"
 gh release download "$TAG" --repo "$REPO" --dir "$work" \
-  --pattern SHA256SUMS --pattern 'tidemail-*.tar.gz' --pattern 'tidemail-*.zip'
+  --pattern SHA256SUMS --pattern 'tidemail-*.tar.gz' --pattern 'tidemail-*.zip' \
+  --pattern install.sh --pattern tidemail-icon.png
 
 cd "$work"
 sha256sum --check --strict SHA256SUMS || die "the downloads do not match SHA256SUMS"
-for name in linux-x86_64.tar.gz linux-aarch64.tar.gz darwin-x86_64.tar.gz darwin-aarch64.tar.gz windows-x86_64.zip windows-aarch64.zip; do
-  grep -qF -- "  tidemail-$name" SHA256SUMS || die "SHA256SUMS does not list tidemail-$name"
+for name in tidemail-linux-x86_64.tar.gz tidemail-linux-aarch64.tar.gz tidemail-darwin-x86_64.tar.gz tidemail-darwin-aarch64.tar.gz tidemail-windows-x86_64.zip tidemail-windows-aarch64.zip install.sh tidemail-icon.png; do
+  grep -qF -- "  $name" SHA256SUMS || die "SHA256SUMS does not list $name"
 done
+# The installer people are told to run must be the one in this tag.
+git -C "$ROOT" show "$TAG:install.sh" | cmp -s - install.sh || die "the release's install.sh is not the one in $TAG"
 
 namespace="tidemail-release-$TAG"
 ssh-keygen -Y sign -f "$KEY" -n "$namespace" SHA256SUMS

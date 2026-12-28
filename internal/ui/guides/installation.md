@@ -5,7 +5,7 @@
 On Linux or macOS (amd64 or arm64), run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/latest/download/install.sh | sh
 ```
 
 The installer writes to `~/.local/bin` by default, so it should not ask for a
@@ -14,7 +14,7 @@ the installer removes it when possible or prints the exact cleanup command. If
 you prefer another writable directory, set `INSTALL_DIR` before running it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | INSTALL_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/latest/download/install.sh | INSTALL_DIR="$HOME/bin" sh
 ```
 
 With a folder you choose, the installer leaves any other `tidemail` on your
@@ -24,6 +24,28 @@ Every release is signed. The installer and TideMail's own updater check the
 signature and the download's checksum first, and install nothing if either is
 wrong. Checking the signature takes OpenSSH 8.0 or newer (`ssh-keygen`); without
 it, the installer says so and checks only the checksum.
+
+The installer comes from the latest release, but piping it straight into `sh`
+means trusting GitHub: the script can't be checked before it runs. To check it
+first, against a copy of the release key kept outside GitHub, run:
+
+```bash
+cd "$(mktemp -d)"
+tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/allisonhere/tidemail/releases/latest)
+tag=${tag##*/}
+base=https://github.com/allisonhere/tidemail/releases/download/$tag
+curl -fsSL --remote-name-all "$base/install.sh" "$base/SHA256SUMS" "$base/SHA256SUMS.sig"
+curl -fsSL -o allowed_signers https://mylivelab.com/tide/tidemail/help/release-signers
+ssh-keygen -Y verify -f allowed_signers -I tidemail -n "tidemail-release-$tag" -s SHA256SUMS.sig < SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+sh install.sh
+```
+
+Both checks must print `Good` or `OK`; if either fails, stop and
+[report it](https://github.com/allisonhere/tidemail/security). On macOS, use
+`shasum -a 256 --check --ignore-missing SHA256SUMS`. The key's fingerprint is
+`SHA256:gcl2YZX/EpiEhy2jbpHiRsWDtbrSFa+7Gp6Dh8oMGhY`; `ssh-keygen -lf allowed_signers`
+shows it, if you want to compare it with this page as well.
 
 You can also download a binary from the
 [latest release](https://github.com/allisonhere/tidemail/releases/latest).
@@ -96,7 +118,7 @@ your `PATH`.
 
 If your launcher or installer asks for an icon URL instead (Omarchy's TUI
 installer does), use the 1024×1024 PNG with a transparent background:
-`https://raw.githubusercontent.com/allisonhere/tidemail/main/images/tidemail-icon.png`
+`https://github.com/allisonhere/tidemail/releases/latest/download/tidemail-icon.png`
 
 ## Man page
 

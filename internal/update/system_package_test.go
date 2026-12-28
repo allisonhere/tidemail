@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -224,7 +225,7 @@ func TestForeignPacmanPackageWithoutHelperBuildsFromAUR(t *testing.T) {
 
 	owner, _ := owningPackage("/usr/bin/tidemail")
 	got := owner.UpdateCommand()
-	if got == SuggestedManualInstallScript {
+	if strings.Contains(got, "install.sh") {
 		t.Fatal("the install script would shadow the packaged binary")
 	}
 	if want := aurFallbackCommand("tidemail-bin"); got != want {

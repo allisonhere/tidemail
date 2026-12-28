@@ -60,9 +60,14 @@ jobs:
             rm "dist/$name"
             echo "Built dist/$name.tar.gz"
           done
+          # The installer and the launcher icon ship with the release, so the
+          # signed SHA256SUMS covers them and nobody has to fetch either from
+          # main, which a signature can't vouch for.
+          cp install.sh dist/install.sh
+          cp images/tidemail-icon.png dist/tidemail-icon.png
           # Checksums for in-app self-update integrity verification. The updater
           # refuses to install an archive whose SHA-256 isn't listed here.
-          ( cd dist && sha256sum -- *.tar.gz *.zip > SHA256SUMS )
+          ( cd dist && sha256sum -- *.tar.gz *.zip install.sh tidemail-icon.png > SHA256SUMS )
           echo "----- SHA256SUMS -----"
           cat dist/SHA256SUMS
 
@@ -117,4 +122,6 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/SHA256SUMS
+            dist/install.sh
+            dist/tidemail-icon.png
             dist/plugins/*

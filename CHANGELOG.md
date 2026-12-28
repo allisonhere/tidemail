@@ -6,6 +6,19 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Security
+
+- The install command no longer runs `install.sh` from the `main` branch, which
+  no release signature covered. The installer and the launcher icon now ship with
+  each release and are listed in its signed `SHA256SUMS`, and the installer checks
+  the icon before using it. The installation guide shows how to check the
+  installer against a copy of the release key kept outside GitHub before running
+  it. When TideMail can't write to its install folder, it no longer suggests the
+  install script: it downloads and verifies the update itself, then gives the
+  command that copies that verified file into place. Thanks to
+  [@sgmakgg](https://github.com/sgmakgg) for the report
+  ([GHSA-75c4-92vc-62gm](https://github.com/allisonhere/tidemail/security/advisories/GHSA-75c4-92vc-62gm)).
+
 ## v1.15.1
 
 ### Fixed
