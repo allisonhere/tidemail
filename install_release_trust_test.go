@@ -211,6 +211,9 @@ func TestSignReleaseRequiresDraftAndMatchingTaggedAssets(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(state, "immutable"), []byte("true\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(state, "immutable-enabled"), []byte("true\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(files, "SHA256SUMS.sig"), []byte("pending"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -225,6 +228,7 @@ func TestSignReleaseRequiresDraftAndMatchingTaggedAssets(t *testing.T) {
 		gh := `#!/bin/sh
 case "$1 $2" in
   "api repos/allisonhere/tidemail/commits/v9.8.7") printf '%s\n' ` + shellQuote(sha) + ` ; exit 0 ;;
+  "api repos/allisonhere/tidemail/immutable-releases") cat ` + shellQuote(filepath.Join(state, "immutable-enabled")) + ` ; exit 0 ;;
   "api repos/allisonhere/tidemail/releases/tags/v9.8.7") cat ` + shellQuote(filepath.Join(state, "immutable")) + ` ; exit 0 ;;
   "run list") printf '1\n'; exit 0 ;;
   "run download")
@@ -371,6 +375,25 @@ exit 1
 		calls, _ := os.ReadFile(filepath.Join(f.state, "calls"))
 		if strings.Contains(string(calls), "upload") {
 			t.Fatalf("tampered archive was signed/uploaded:\n%s", calls)
+		}
+	})
+
+	t.Run("immutable releases disabled blocks publish", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.state, "immutable-enabled"), []byte("false\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "Immutable releases is not enabled") {
+			t.Fatalf("disabled immutable releases: err=%v out=\n%s", err, out)
+		}
+		calls, _ := os.ReadFile(filepath.Join(f.state, "calls"))
+		if strings.Contains(string(calls), "publish") || strings.Contains(string(calls), "upload") {
+			t.Fatalf("disabled immutable releases was signed/published:\n%s", calls)
+		}
+		draft, _ := os.ReadFile(filepath.Join(f.state, "draft"))
+		if strings.TrimSpace(string(draft)) != "true" {
+			t.Fatalf("draft state changed to %q", draft)
 		}
 	})
 

@@ -1061,6 +1061,13 @@ readiness_checks() {
     else
       check_line fail "releases can't be signed: ${sign_problem##*$'\n'}"
     fi
+    local immutable_setting
+    immutable_setting=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>/dev/null || true)
+    if [ "$immutable_setting" = true ]; then
+      check_line ok "GitHub Immutable releases is enabled"
+    else
+      check_line fail "GitHub Immutable releases is not enabled — enable it before the next release"
+    fi
     if ! grep -qE '^ *draft: true *$' "$workflow" 2>/dev/null; then
       check_line fail "release.yml publishes releases before they are signed (no 'draft: true')"
     fi

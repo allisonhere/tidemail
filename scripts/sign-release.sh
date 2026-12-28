@@ -51,6 +51,8 @@ remote=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) || die "GitHub has no tag 
 [ "$commit" = "$remote" ] || die "$TAG is $commit here but $remote on GitHub"
 run_id=$(gh run list --repo "$REPO" --workflow release.yml --commit "$commit" --status success --json databaseId --jq '.[0].databaseId // empty')
 [ -n "$run_id" ] || die "the release workflow has not finished for $TAG"
+immutable_enabled=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>/dev/null || true)
+[ "$immutable_enabled" = true ] || die "GitHub Immutable releases is not enabled for $REPO; enable it before signing"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
