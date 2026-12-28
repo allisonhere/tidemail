@@ -31,7 +31,10 @@ version it installs: the script
 resolves the latest release, checks its signed `SHA256SUMS`, and installs that
 release. The pinned URL stays the same across later TideMail releases and is
 updated only when the installer script itself changes. GitHub Immutable releases
-keep the pinned tag and asset from being changed.
+keep the pinned tag and asset from being changed. If you copied an older command
+that fetched `install.sh` from the `main` branch on `raw.githubusercontent.com`,
+replace it with the pinned command above; the old URL is mutable and is not
+protected by immutable releases.
 
 The installer writes to `~/.local/bin` by default, so it should not ask for a
 system password. If an older `tidemail` earlier on `PATH` would still run first,

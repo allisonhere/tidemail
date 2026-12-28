@@ -42,7 +42,9 @@ memorize them, because TideMail shows the keys you can use on the screen.
 
    Once release v1.16.0 is published, the `v1.16.0` URL is an immutable release
    asset; it pins the installer version, not the TideMail version, and installs
-   the latest signed release.
+   the latest signed release. If you copied an older command that fetched
+   `install.sh` from the `main` branch on `raw.githubusercontent.com`, replace it
+   with the pinned command above.
 
 3. Wait until it finishes. It normally does not ask for your computer's
    password.

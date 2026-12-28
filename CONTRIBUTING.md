@@ -52,11 +52,12 @@ Thanks for helping out! A few quick notes:
 - **Commits/releases**: releases are cut from `v*` tags via `deploy.sh`. The tag
   builds a draft, which the maintainer signs and publishes from the same console.
   GitHub Immutable releases must stay enabled so published tags and assets cannot
-  be changed; `sign-release.sh` refuses a release that does not report immutable
-  after publication. The documented install command is pinned to an immutable
-  release tag (`releases/download/v1.16.0/install.sh`); that pins the installer
-  script, not the TideMail version it installs. Update the documented tag only
-  when `install.sh` itself changes.
+  be changed; `sign-release.sh` checks the `immutable-releases` setting before
+  signing and verifies the published release reports immutable after
+  publication. The documented install command is pinned to an immutable release
+  tag (`releases/download/v1.16.0/install.sh`); that pins the installer script,
+  not the TideMail version it installs. Update the documented tag only when
+  `install.sh` itself changes.
 - **Packaged builds**: If you package TideMail for a package manager, set
   `UpdatesManagedExternally` to the update command users should run to perform
   updates. A non-empty value disables the GitHub update checker and is shown
