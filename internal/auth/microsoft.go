@@ -2,7 +2,12 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
+	"errors"
 	"fmt"
+	"net/url"
+	"strings"
+	"unicode"
 
 	"golang.org/x/oauth2"
 )
@@ -41,6 +46,15 @@ func msConfig(clientID string) *oauth2.Config {
 // bar and pastes it into TideMail. This is the standard mutt/getmail flow.
 const msRedirectURI = "https://localhost"
 
+var (
+	errMSRedirectShape = errors.New("auth: paste the redirect URL from this sign-in attempt")
+	errMSStateMismatch = errors.New("auth: sign-in state does not match; use the current sign-in URL")
+	errMSAccessDenied  = errors.New("auth: Microsoft access was denied; start the sign-in again")
+	errMSSignInFailed  = errors.New("auth: Microsoft sign-in failed; start the sign-in again")
+	errMSNoCode        = errors.New("auth: no authorization code in redirect URL")
+	errMSBareCode      = errors.New("auth: paste the authorization code or the full redirect URL")
+)
+
 // MSAuthCodeFlow is one authorization-code + PKCE sign-in attempt. Used with
 // client registrations that forbid the device-code flow (notably Thunderbird's,
 // which TideMail ships as its default client ID).
@@ -49,27 +63,30 @@ type MSAuthCodeFlow struct {
 	AuthURL  string
 	clientID string
 	verifier string
+	state    string
 }
 
-// NewMSAuthCodeFlow builds the browser URL (with a fresh PKCE verifier) for an
-// authorization-code sign-in. Exchange completes it with the pasted code.
+// NewMSAuthCodeFlow builds the browser URL (with a fresh PKCE verifier and
+// independent state) for an authorization-code sign-in. Exchange completes it
+// with the pasted code.
 func NewMSAuthCodeFlow(clientID string) *MSAuthCodeFlow {
 	conf := msConfig(clientID)
 	conf.RedirectURL = msRedirectURI
 	v := oauth2.GenerateVerifier()
+	state := oauth2.GenerateVerifier()
 	// select_account: always show the account picker so a browser already
 	// signed into the wrong Microsoft account doesn't silently authorize it.
-	authURL := conf.AuthCodeURL("tidemail", oauth2.S256ChallengeOption(v),
+	authURL := conf.AuthCodeURL(state, oauth2.S256ChallengeOption(v),
 		oauth2.SetAuthURLParam("prompt", "select_account"))
-	return &MSAuthCodeFlow{AuthURL: authURL, clientID: clientID, verifier: v}
+	return &MSAuthCodeFlow{AuthURL: authURL, clientID: clientID, verifier: v, state: state}
 }
 
 // Exchange redeems the pasted authorization code (or the full
-// https://localhost/?code=... URL the browser landed on) for tokens.
+// https://localhost/?code=...&state=... URL the browser landed on) for tokens.
 func (f *MSAuthCodeFlow) Exchange(ctx context.Context, pasted string) (*oauth2.Token, error) {
-	code := ExtractAuthCode(pasted)
-	if code == "" {
-		return nil, fmt.Errorf("auth: no authorization code in pasted text")
+	code, err := f.authorizationCode(pasted)
+	if err != nil {
+		return nil, err
 	}
 	conf := msConfig(f.clientID)
 	conf.RedirectURL = msRedirectURI
@@ -78,6 +95,76 @@ func (f *MSAuthCodeFlow) Exchange(ctx context.Context, pasted string) (*oauth2.T
 		return nil, fmt.Errorf("auth: code exchange: %w", err)
 	}
 	return tok, nil
+}
+
+// authorizationCode validates a pasted bare code or full redirect URL.
+func (f *MSAuthCodeFlow) authorizationCode(pasted string) (string, error) {
+	pasted = strings.TrimSpace(pasted)
+	if pasted == "" {
+		return "", errMSBareCode
+	}
+	if strings.Contains(pasted, "://") {
+		return f.authorizationCodeFromRedirect(pasted)
+	}
+	if f.state == "" || f.verifier == "" {
+		return "", errMSStateMismatch
+	}
+	if !validBareMSCode(pasted) {
+		return "", errMSBareCode
+	}
+	return pasted, nil
+}
+
+func (f *MSAuthCodeFlow) authorizationCodeFromRedirect(pasted string) (string, error) {
+	u, err := url.Parse(pasted)
+	if err != nil ||
+		!strings.EqualFold(u.Scheme, "https") ||
+		!strings.EqualFold(u.Host, "localhost") ||
+		u.User != nil ||
+		u.Fragment != "" ||
+		u.RawPath != "" ||
+		(u.Path != "" && u.Path != "/") {
+		return "", errMSRedirectShape
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", errMSRedirectShape
+	}
+	if len(q["error"]) > 1 {
+		return "", errMSRedirectShape
+	}
+	if len(q["code"]) > 1 {
+		return "", errMSNoCode
+	}
+	states := q["state"]
+	if f.state == "" || f.verifier == "" || len(states) != 1 || states[0] == "" ||
+		subtle.ConstantTimeCompare([]byte(states[0]), []byte(f.state)) != 1 {
+		return "", errMSStateMismatch
+	}
+	errs := q["error"]
+	if len(errs) == 1 && errs[0] != "" {
+		if errs[0] == "access_denied" {
+			return "", errMSAccessDenied
+		}
+		return "", errMSSignInFailed
+	}
+	codes := q["code"]
+	if len(codes) != 1 || codes[0] == "" {
+		return "", errMSNoCode
+	}
+	return codes[0], nil
+}
+
+func validBareMSCode(code string) bool {
+	if code == "" || len(code) > 4096 {
+		return false
+	}
+	for _, r := range code {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("?#&=/\\:%@", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // StartMSDeviceFlow requests a device code from Microsoft. The response carries
