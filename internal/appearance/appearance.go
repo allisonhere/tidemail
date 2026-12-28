@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -55,6 +56,7 @@ const (
 	settingChanged  = settingsIface + ".SettingChanged"
 	signalBuffer    = 8
 	maxVariantDepth = 4
+	ownerLookupTime = time.Second
 )
 
 // schemeFromPortal maps the portal's uint32 value (0 default, 1 prefer-dark,
@@ -105,18 +107,22 @@ func decodeSignal(signal *dbus.Signal) (Scheme, bool) {
 // transport is the D-Bus side of a Watcher, replaced by a fake in tests.
 type transport interface {
 	Read(ctx context.Context) (Scheme, error)
+	Owner(ctx context.Context, name string) (dbus.Sender, error)
 	Signals() <-chan *dbus.Signal
 	Close() error
 }
 
 // Watcher reports color-scheme changes. The caller owns it and must Close it.
 type Watcher struct {
-	t         transport
-	initial   Scheme
-	changes   chan Scheme
-	done      chan struct{}
-	closeOnce sync.Once
-	closeErr  error
+	t           transport
+	initial     Scheme
+	changes     chan Scheme
+	ctx         context.Context
+	cancel      context.CancelFunc
+	done        chan struct{}
+	forwardDone chan struct{}
+	closeOnce   sync.Once
+	closeErr    error
 }
 
 // Read returns the current preference over a short-lived connection.
@@ -145,11 +151,15 @@ func newWatcher(ctx context.Context, t transport) (*Watcher, error) {
 		_ = t.Close()
 		return nil, err
 	}
+	wctx, cancel := context.WithCancel(context.Background())
 	w := &Watcher{
-		t:       t,
-		initial: initial,
-		changes: make(chan Scheme, signalBuffer),
-		done:    make(chan struct{}),
+		t:           t,
+		initial:     initial,
+		changes:     make(chan Scheme, signalBuffer),
+		ctx:         wctx,
+		cancel:      cancel,
+		done:        make(chan struct{}),
+		forwardDone: make(chan struct{}),
 	}
 	go w.forward()
 	return w, nil
@@ -165,13 +175,16 @@ func (w *Watcher) Changes() <-chan Scheme { return w.changes }
 // Close stops the watcher and its bus connection. It is safe to call twice.
 func (w *Watcher) Close() error {
 	w.closeOnce.Do(func() {
+		w.cancel()
 		close(w.done)
+		<-w.forwardDone
 		w.closeErr = w.t.Close()
 	})
 	return w.closeErr
 }
 
 func (w *Watcher) forward() {
+	defer close(w.forwardDone)
 	defer close(w.changes)
 	for {
 		select {
@@ -185,6 +198,9 @@ func (w *Watcher) forward() {
 			if !ok {
 				continue
 			}
+			if !w.authorizedSender(signal) {
+				continue
+			}
 			select {
 			case w.changes <- scheme:
 			case <-w.done:
@@ -192,6 +208,23 @@ func (w *Watcher) forward() {
 			}
 		}
 	}
+}
+
+// authorizedSender checks the signal comes from the current owner of the portal
+// on the session bus. It looks the owner up fresh every time so a portal
+// restart is followed, and fails closed on an empty sender, lookup error, or
+// lookup timeout.
+func (w *Watcher) authorizedSender(signal *dbus.Signal) bool {
+	if signal == nil || signal.Sender == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(w.ctx, ownerLookupTime)
+	defer cancel()
+	owner, err := w.t.Owner(ctx, portalService)
+	if err != nil || owner == "" {
+		return false
+	}
+	return signal.Sender == string(owner)
 }
 
 type dbusTransport struct {
@@ -221,12 +254,7 @@ func openDBusTransport(ctx context.Context, subscribe bool) (*dbusTransport, err
 	}
 	t := &dbusTransport{conn: conn, object: conn.Object(portalService, portalPath)}
 	if subscribe {
-		t.match = []dbus.MatchOption{
-			dbus.WithMatchObjectPath(portalPath),
-			dbus.WithMatchInterface(settingsIface),
-			dbus.WithMatchMember("SettingChanged"),
-			dbus.WithMatchArg(0, appearanceNS),
-		}
+		t.match = portalMatchOptions()
 		if err := conn.AddMatchSignalContext(ctx, t.match...); err != nil {
 			return fail("subscribe to setting changes", err)
 		}
@@ -234,6 +262,16 @@ func openDBusTransport(ctx context.Context, subscribe bool) (*dbusTransport, err
 		conn.Signal(t.signals)
 	}
 	return t, nil
+}
+
+func portalMatchOptions() []dbus.MatchOption {
+	return []dbus.MatchOption{
+		dbus.WithMatchSender(portalService),
+		dbus.WithMatchObjectPath(portalPath),
+		dbus.WithMatchInterface(settingsIface),
+		dbus.WithMatchMember("SettingChanged"),
+		dbus.WithMatchArg(0, appearanceNS),
+	}
 }
 
 var errNoColorScheme = errors.New("appearance: portal has no color-scheme setting")
@@ -252,6 +290,21 @@ func (t *dbusTransport) Read(ctx context.Context) (Scheme, error) {
 		return Unknown, errNoColorScheme
 	}
 	return scheme, nil
+}
+
+func (t *dbusTransport) Owner(ctx context.Context, name string) (dbus.Sender, error) {
+	call := t.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, name)
+	if call.Err != nil {
+		return "", fmt.Errorf("appearance: get owner of %s: %w", name, call.Err)
+	}
+	var owner string
+	if err := call.Store(&owner); err != nil {
+		return "", fmt.Errorf("appearance: get owner of %s: %w", name, err)
+	}
+	if owner == "" {
+		return "", fmt.Errorf("appearance: get owner of %s: no owner", name)
+	}
+	return dbus.Sender(owner), nil
 }
 
 func (t *dbusTransport) Signals() <-chan *dbus.Signal { return t.signals }
