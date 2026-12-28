@@ -1618,8 +1618,13 @@ then paste it into the password field in the account manager (`M`) and save with
 ### Gmail OAuth sign-in
 
 Google OAuth is temporarily unavailable while TideMail's Google app awaits
-approval. The account form and installer both call this out. Use a Google App
-Password instead; existing saved Gmail OAuth accounts are left unchanged.
+approval. The account form and a first install both call this out. Use a Google
+App Password instead.
+
+An account that already signs in with Google keeps working until Google ends that
+sign-in, which can happen after 7 days. TideMail then says **Google sign-in
+ended**, and the account needs an App Password: press `M`, choose the account,
+press `e`, enter the App Password in **Password** and save with `Ctrl+S`.
 
 Developers can preview the Gmail App Password-only account form without changing
 saved credentials:

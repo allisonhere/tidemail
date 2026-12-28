@@ -6,6 +6,16 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+## v1.15.1
+
+### Fixed
+
+- When Google ends a Gmail account's Google sign-in, TideMail says to enter a
+  Google App Password. It used to say "press M to re-authenticate", which isn't
+  possible while Google sign-in is off. A refused password now has its own message.
+- `install.sh` no longer mentions Google's approval when it updates TideMail, only
+  on a first install.
+
 ## v1.15.0
 
 This release fixes more security problems, so please update soon. It also adds

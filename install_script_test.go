@@ -37,8 +37,19 @@ func TestInstallScriptDefaultsToUserLocalBinWithoutSudo(t *testing.T) {
 	if strings.Contains(string(out), "sudo") || strings.Contains(string(out), "/usr/local/bin") {
 		t.Fatalf("expected user-local install without sudo, got output:\n%s", out)
 	}
-	if !strings.Contains(string(out), "Google OAuth is waiting for Google's approval") {
-		t.Fatalf("expected Google OAuth approval notice, got output:\n%s", out)
+	if !strings.Contains(string(out), "Using Gmail? Sign in with a Google App Password") {
+		t.Fatalf("expected the Gmail notice, got output:\n%s", out)
+	}
+
+	// Updating must not read as if the user's own Gmail sign-in had stopped.
+	again := exec.Command("sh", "install.sh")
+	again.Env = cmd.Env
+	out, err = again.CombinedOutput()
+	if err != nil {
+		t.Fatalf("updating failed: %v\n%s", err, out)
+	}
+	if strings.Contains(string(out), "Gmail") || strings.Contains(string(out), "Google") {
+		t.Fatalf("an update should not mention Google sign-in:\n%s", out)
 	}
 }
 

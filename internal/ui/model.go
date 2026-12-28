@@ -1431,13 +1431,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			if auth.IsAuthFailure(msg.Err) || auth.IsTokenRevoked(msg.Err) {
-				name := "account"
-				if mb := m.mailboxByID(msg.MailboxID); mb != nil {
-					name = m.accountName(mb.AccountID)
-				}
 				// Sticky (no clearStatusCmd): an expired sign-in needs the user to
 				// re-authenticate, so a 2-second flash would just be missed.
-				m.setStatus(name+" sign-in expired — press M to re-authenticate", true)
+				m.setStatus(m.signInFailedStatus(msg.MailboxID), true)
 				return m, deferredFolderCmd
 			}
 			m.setStatus(fmt.Sprintf("sync failed: %v (%v)", msg.Err, msg.Total.Round(time.Millisecond)), true)

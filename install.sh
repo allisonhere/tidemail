@@ -206,12 +206,16 @@ if ! VERSION=$("$INSTALL_TMP" --version 2>/dev/null); then
   error "Staged binary failed its version check; existing installation left untouched."
 fi
 
+UPDATING=""
+[ ! -e "${INSTALL_DIR}/${BINARY}" ] || UPDATING=1
 mv -f "$INSTALL_TMP" "${INSTALL_DIR}/${BINARY}"
 INSTALL_TMP=""
 
 # ── Verify ────────────────────────────────────────────────────────────────
 success "Installed ${VERSION} to ${INSTALL_DIR}/${BINARY}"
-notice "Google OAuth is waiting for Google's approval. Use a Google App Password for Gmail."
+if [ -z "$UPDATING" ]; then
+  notice "Using Gmail? Sign in with a Google App Password. Google sign-in is waiting for Google's approval."
+fi
 
 # ── Man page ──────────────────────────────────────────────────────────────
 # The page is embedded in the binary, so it always matches this version. Best

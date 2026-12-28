@@ -571,6 +571,24 @@ func (m Model) accountName(accountID int64) string {
 	return "Account"
 }
 
+// signInFailedStatus says what to do about the mailbox's account when the server
+// refused its sign-in. While Google sign-in is off, an account that used it can't
+// sign in that way again: only an app password brings it back.
+func (m Model) signInFailedStatus(mailboxID int64) string {
+	name := "account"
+	if mb := m.mailboxByID(mailboxID); mb != nil {
+		name = m.accountName(mb.AccountID)
+	}
+	acfg, err := m.accountCfgForMailbox(mailboxID)
+	switch {
+	case err == nil && acfg.UsesGoogleOAuth2() && m.cfg.OAuth.GoogleDisabled:
+		return name + ": Google sign-in ended. Press M, then e, and enter an App Password"
+	case err == nil && !acfg.UsesOAuth2():
+		return name + ": password refused. Press M, then e, to enter it again"
+	}
+	return name + " sign-in expired — press M to re-authenticate"
+}
+
 func (m Model) accountCfgForMailbox(mailboxID int64) (config.AccountConfig, error) {
 	mb := m.mailboxByID(mailboxID)
 	if mb == nil {
