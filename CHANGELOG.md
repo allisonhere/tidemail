@@ -6,22 +6,10 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
-### Added
+## v1.15.0
 
-- Press `#` to tag mail quickly: type a few letters of the tag and press `Enter`.
-  It works on the open message, on everything you selected, across accounts, and on
-  a collapsed conversation. The tag you used last is at the top, then the ones you
-  use most, so tagging a run of messages is `#`, `Enter` each time. `Enter` on a tag
-  they all have removes it, `Tab` keeps the list open, and a new name creates a
-  tag. Requested by @norik1931
-  ([#295](https://github.com/allisonhere/tidemail/issues/295)).
-- The move picker (`m`) lists folders in the sidebar's order, including the order
-  you set with `Shift+J` / `Shift+K`, instead of by name. Requested by @norik1931
-  ([#317](https://github.com/allisonhere/tidemail/issues/317)).
-- **Settings → Display → Highlight in account color** draws the highlighted
-  message in its account's color in Unified Inbox, Needs You, Waiting on Them,
-  Snoozed and search results. It is off by default. Requested by @norik1931
-  ([#313](https://github.com/allisonhere/tidemail/issues/313)).
+This release fixes more security problems, so please update soon. It also adds
+quick tagging with `#`.
 
 ### Security
 
@@ -50,6 +38,23 @@ All notable changes to TideMail are documented in this file.
   the settings file, the next time settings are saved. Reported by @sgmakgg.
 - Saved attachments no longer get names that Windows can't open, such as
   `con.txt`. Reported by @sgmakgg.
+
+### Added
+
+- Press `#` to tag mail quickly: type a few letters of the tag and press `Enter`.
+  It works on the open message, on everything you selected, across accounts, and on
+  a collapsed conversation. The tag you used last is at the top, then the ones you
+  use most, so tagging a run of messages is `#`, `Enter` each time. `Enter` on a tag
+  they all have removes it, `Tab` keeps the list open, and a new name creates a
+  tag. Requested by @norik1931
+  ([#295](https://github.com/allisonhere/tidemail/issues/295)).
+- The move picker (`m`) lists folders in the sidebar's order, including the order
+  you set with `Shift+J` / `Shift+K`, instead of by name. Requested by @norik1931
+  ([#317](https://github.com/allisonhere/tidemail/issues/317)).
+- **Settings → Display → Highlight in account color** draws the highlighted
+  message in its account's color in Unified Inbox, Needs You, Waiting on Them,
+  Snoozed and search results. It is off by default. Requested by @norik1931
+  ([#313](https://github.com/allisonhere/tidemail/issues/313)).
 
 ### Fixed
 
