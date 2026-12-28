@@ -41,8 +41,13 @@ func init() {
 	case "exit1":
 		os.Exit(1)
 	case "sleep":
-		time.Sleep(30 * time.Second)
-		os.Exit(0)
+		alive := os.Getenv("TIDEMAIL_TEST_BROWSER_ALIVE")
+		for i := 0; ; i++ {
+			if alive != "" {
+				_ = os.WriteFile(alive, []byte(strconv.Itoa(i)), 0o600)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 	default:
 		os.Exit(0)
 	}
@@ -75,9 +80,53 @@ func browserTestHelper(t *testing.T, name, mode string) (string, string) {
 	t.Setenv("TIDEMAIL_TEST_BROWSER_HELPER", "1")
 	t.Setenv("TIDEMAIL_TEST_BROWSER_MODE", mode)
 	t.Setenv("TIDEMAIL_TEST_BROWSER_MARKER", marker)
+	t.Setenv("TIDEMAIL_TEST_BROWSER_ALIVE", marker+".alive")
 	// Under -race the Go runtime sleeps ~1 s at process exit unless disabled.
 	t.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
 	return path, marker
+}
+
+func stopBrowserHelper(t *testing.T, marker string) {
+	t.Helper()
+	t.Cleanup(func() {
+		raw, err := os.ReadFile(marker + ".pid")
+		if err != nil {
+			return
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil {
+			return
+		}
+		if p, err := os.FindProcess(pid); err == nil {
+			_ = p.Kill()
+		}
+	})
+}
+
+func waitForBrowserFile(t *testing.T, path string, want bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		_, err := os.Stat(path)
+		if (err == nil) == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s (want exists=%v)", path, want)
+}
+
+func waitForBrowserAliveChange(t *testing.T, path, before string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		raw, err := os.ReadFile(path)
+		if err == nil && string(raw) != before {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("browser process stopped after cancellation; expected detached process to survive")
 }
 
 func runtimeIsWindows() bool {
@@ -186,25 +235,37 @@ func TestGoogleSignInBrowserCancellation(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("pre-canceled attempt launched the browser")
 	}
-	browser, marker = browserTestHelper(t, "", "sleep")
-	ctx, cancel = context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel = context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
-	start := time.Now()
-	err := launchSignInBrowser(ctx, browser, "https://example.com")
-	if err != context.DeadlineExceeded {
-		t.Fatalf("in-flight deadline error = %v; want context.DeadlineExceeded", err)
+	if err := launchSignInBrowser(ctx, browser, "https://example.com"); err != context.DeadlineExceeded {
+		t.Fatalf("expired-deadline error = %v; want context.DeadlineExceeded", err)
 	}
-	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
-		t.Fatalf("deadline returned after %v", elapsed)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("expired-deadline attempt launched the browser")
 	}
-	pidRaw, readErr := os.ReadFile(marker + ".pid")
-	if readErr == nil {
-		if pid, convErr := strconv.Atoi(strings.TrimSpace(string(pidRaw))); convErr == nil {
-			if p, findErr := os.FindProcess(pid); findErr == nil {
-				_ = p.Kill()
-			}
+
+	browser, marker = browserTestHelper(t, "", "sleep")
+	stopBrowserHelper(t, marker)
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- launchSignInBrowser(ctx, browser, "https://example.com") }()
+	waitForBrowserFile(t, marker+".pid", true)
+	waitForBrowserFile(t, marker+".alive", true)
+	before, beforeErr := os.ReadFile(marker + ".alive")
+	if beforeErr != nil {
+		t.Fatalf("alive heartbeat: %v", beforeErr)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Fatalf("in-flight cancellation error = %v; want context.Canceled", err)
 		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("in-flight cancellation did not return promptly")
 	}
+	waitForBrowserAliveChange(t, marker+".alive", string(before))
 }
 
 type googleTokenTransport func(*http.Request) (*http.Response, error)

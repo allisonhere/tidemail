@@ -162,6 +162,8 @@ func TestOpenBoundaryMatrix(t *testing.T) {
 		"",
 		"https://",
 		"mailto:",
+		"https:///x",
+		"http:///x",
 		"https://example.com/\r\nX",
 		"https://example.com/\x00",
 	}
@@ -242,11 +244,19 @@ func TestOpenContextBoundary(t *testing.T) {
 	original := runAndWait
 	t.Cleanup(func() { runAndWait = original })
 	calls := 0
-	runAndWait = func(context.Context, string, ...string) error {
+	var gotName string
+	var gotArgs []string
+	runAndWait = func(_ context.Context, name string, args ...string) error {
 		calls++
+		gotName = name
+		gotArgs = append([]string(nil), args...)
 		return nil
 	}
-	for _, target := range []string{"mailto:a@example.com", "javascript:alert(1)", "-a Calculator", "", "https://", "https://x\r\nY"} {
+	var nilContext context.Context
+	if err := OpenContext(nilContext, "firefox", "https://example.com"); err == nil {
+		t.Error("OpenContext accepted nil context")
+	}
+	for _, target := range []string{"mailto:a@example.com", "javascript:alert(1)", "-a Calculator", "", "https://", "https:///x", "https://x\r\nY"} {
 		if err := OpenContext(context.Background(), "firefox", target); err == nil {
 			t.Errorf("OpenContext(%q) was allowed", target)
 		}
@@ -259,11 +269,11 @@ func TestOpenContextBoundary(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("refused or canceled target reached launcher %d times", calls)
 	}
-	if err := OpenContext(context.Background(), "firefox", "https://example.com"); err != nil {
+	if err := OpenContext(context.Background(), "firefox", "  https://example.com  "); err != nil {
 		t.Fatalf("OpenContext(valid): %v", err)
 	}
-	if calls != 1 {
-		t.Fatalf("launcher calls = %d; want 1", calls)
+	if calls != 1 || gotName != "firefox" || !reflect.DeepEqual(gotArgs, []string{"https://example.com"}) {
+		t.Fatalf("launcher calls=%d name=%q args=%q; want 1 firefox [https://example.com]", calls, gotName, gotArgs)
 	}
 }
 
