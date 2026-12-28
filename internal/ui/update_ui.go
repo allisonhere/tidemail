@@ -126,6 +126,8 @@ func (m Model) finalizeUpdateInstall() (Model, tea.Cmd) {
 
 var browserOpen = browser.Open
 
+var installDestinationWritable = update.InstallDestinationWritable
+
 func (m Model) openBrowserCmd(url string) tea.Cmd {
 	configured := m.cfg.Display.Browser
 	return func() tea.Msg {
@@ -150,7 +152,7 @@ func (m Model) effectiveManualCommand() string {
 	if !update.IsNewerVersion(v, m.currentVersion) {
 		return ""
 	}
-	ok, err := update.InstallDestinationWritable()
+	ok, err := installDestinationWritable()
 	if err != nil || ok {
 		return ""
 	}

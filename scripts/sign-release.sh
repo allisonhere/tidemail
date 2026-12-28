@@ -28,6 +28,32 @@ KEY="${TIDEMAIL_RELEASE_KEY:-$HOME/.ssh/tidemail-release}"
 
 die() { echo "sign-release: $*" >&2; exit 1; }
 
+check_immutable_releases() {
+  local out
+  if out=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>&1); then
+    [ "$out" = true ] || die "GitHub Immutable releases is not enabled for $REPO; enable it before signing"
+    return 0
+  fi
+  case "$out" in
+    *"HTTP 404"*|*"Not Found"*) die "GitHub Immutable releases is not enabled for $REPO, or the token cannot read repository administration; enable it before signing" ;;
+    *) die "could not check GitHub Immutable releases for $REPO: $out" ;;
+  esac
+}
+
+release_immutable_state() {
+  local attempt out
+  for attempt in 1 2 3; do
+    if out=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .immutable 2>&1); then
+      case "$out" in
+        true|false) printf '%s' "$out"; return 0 ;;
+      esac
+    fi
+    [ "$attempt" -eq 3 ] || sleep 1
+  done
+  printf '%s' "$out" >&2
+  return 1
+}
+
 TAG="${1:-}"
 [[ $# -eq 1 && ($TAG = --check || $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$) ]] || die "usage: scripts/sign-release.sh vX.Y.Z | --check"
 for tool in gh git ssh-keygen sha256sum; do
@@ -49,10 +75,14 @@ fi
 commit=$(git -C "$ROOT" rev-parse --verify --quiet "$TAG^{commit}") || die "no tag $TAG in this checkout"
 remote=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) || die "GitHub has no tag $TAG"
 [ "$commit" = "$remote" ] || die "$TAG is $commit here but $remote on GitHub"
-run_id=$(gh run list --repo "$REPO" --workflow release.yml --commit "$commit" --status success --json databaseId --jq '.[0].databaseId // empty')
-[ -n "$run_id" ] || die "the release workflow has not finished for $TAG"
-immutable_enabled=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>/dev/null || true)
-[ "$immutable_enabled" = true ] || die "GitHub Immutable releases is not enabled for $REPO; enable it before signing"
+if ! run_match=$(gh run list --repo "$REPO" --workflow release.yml --commit "$commit" --branch "$TAG" --event push --status success --json databaseId,headBranch \
+  --jq 'first(.[] | select(.headBranch == "'"$TAG"'") | "\(.databaseId) \(.headBranch)")'); then
+  die "could not read release workflow runs for $TAG"
+fi
+run_id=${run_match%% *}
+run_branch=${run_match#* }
+[ -n "$run_id" ] && [ "$run_branch" = "$TAG" ] || die "the release workflow for $TAG has not finished"
+check_immutable_releases
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -110,8 +140,23 @@ ssh-keygen -Y verify -f allowed -I tidemail -n "$namespace" -s SHA256SUMS.sig <S
 
 gh release upload "$TAG" SHA256SUMS.sig --repo "$REPO" --clobber
 if [ "$draft" = true ]; then
+  check_immutable_releases
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest
-  immutable=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .immutable 2>/dev/null || true)
+  immutable=$(release_immutable_state) || die "could not read immutable status for release $TAG"
   [ "$immutable" = true ] || die "release $TAG is not immutable; enable GitHub Immutable releases before publishing"
+  if ! published_commit=$(gh api "repos/$REPO/commits/$TAG" --jq .sha 2>&1); then
+    die "could not verify published tag $TAG: $published_commit"
+  fi
+  [ "$published_commit" = "$commit" ] || die "published tag $TAG no longer points at $commit"
+  published="$work/published"
+  mkdir -p "$published"
+  gh release download "$TAG" --repo "$REPO" --dir "$published" \
+    --pattern SHA256SUMS --pattern 'tidemail-*.tar.gz' --pattern 'tidemail-*.zip' \
+    --pattern install.sh --pattern tidemail-icon.png --pattern SHA256SUMS.sig \
+    || die "could not download published release assets"
+  for name in "${required_sums[@]}" SHA256SUMS SHA256SUMS.sig; do
+    [ -f "$published/$name" ] || die "published release is missing $name"
+    cmp -s "$work/$name" "$published/$name" || die "published release asset $name does not match the verified draft"
+  done
   echo "Signed and published $TAG."
 fi

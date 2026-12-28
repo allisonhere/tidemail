@@ -1061,13 +1061,14 @@ readiness_checks() {
     else
       check_line fail "releases can't be signed: ${sign_problem##*$'\n'}"
     fi
-    local immutable_setting
-    immutable_setting=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>/dev/null || true)
-    if [ "$immutable_setting" = true ]; then
-      check_line ok "GitHub Immutable releases is enabled"
-    else
-      check_line fail "GitHub Immutable releases is not enabled — enable it before the next release"
-    fi
+    local immutable_state
+    immutable_state=$(immutable_releases_state)
+    case "$immutable_state" in
+      enabled)  check_line ok "GitHub Immutable releases is enabled" ;;
+      disabled) check_line fail "GitHub Immutable releases is not enabled — enable it before the next release" ;;
+      error:*)  check_line fail "could not check GitHub Immutable releases: ${immutable_state#error:}" ;;
+      *)        check_line fail "could not check GitHub Immutable releases: $immutable_state" ;;
+    esac
     if ! grep -qE '^ *draft: true *$' "$workflow" 2>/dev/null; then
       check_line fail "release.yml publishes releases before they are signed (no 'draft: true')"
     fi
@@ -1911,6 +1912,23 @@ act_wait_assets() {
 }
 
 # ── Actions: signing ─────────────────────────────────────────────────────────
+
+# immutable_releases_state prints enabled, disabled, or error:<detail>.
+immutable_releases_state() {
+  local out
+  if out=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>&1); then
+    if [ "$out" = true ]; then
+      echo enabled
+    else
+      echo disabled
+    fi
+    return 0
+  fi
+  case "$out" in
+    *"HTTP 404"* | *"Not Found"*) echo disabled ;;
+    *) echo "error:$out" ;;
+  esac
+}
 
 # release_sign_state TAG prints draft, signed or unsigned, or fails when GitHub
 # has no such release or cannot be read.

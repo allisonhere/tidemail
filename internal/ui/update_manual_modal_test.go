@@ -126,6 +126,21 @@ func TestManualCommandDoesNotFallBackToMutableMain(t *testing.T) {
 	}
 }
 
+func TestEffectiveManualCommandUsesVerifiedReleaseWhenUnwritable(t *testing.T) {
+	orig := installDestinationWritable
+	installDestinationWritable = func() (bool, error) { return false, nil }
+	t.Cleanup(func() { installDestinationWritable = orig })
+
+	m := NewModel(nil, config.DefaultConfig(), "v1.2.2", false)
+	m.updateState = updateStateAvailable
+	m.updateInfo = verifiedReleaseInfo()
+	got := m.effectiveManualCommand()
+	if !strings.Contains(got, m.updateInfo.InstallScriptURL) ||
+		!strings.Contains(got, m.updateInfo.InstallScriptSHA256) {
+		t.Fatalf("effectiveManualCommand did not use verified release: %q", got)
+	}
+}
+
 func TestUpdateModalFitsVerifiedManualCommand(t *testing.T) {
 	command := update.VerifiedManualInstallCommand(verifiedReleaseInfo())
 	if command == "" {

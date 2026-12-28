@@ -220,15 +220,24 @@ func (u *Updater) verifyReleaseMetadata(info *ReleaseInfo) error {
 		return fmt.Errorf("release %s: %w; refusing to offer it", info.Version, err)
 	}
 	sums := parseChecksums(bytes.NewReader(list))
-	if info.InstallScriptURL == "" || !TrustedAssetHost(info.InstallScriptURL) {
+	if !validReleaseInstallerURL(*info) {
 		return fmt.Errorf("release %s has no valid %s asset", info.Version, installScriptAssetName)
 	}
 	digest, ok := sums[installScriptAssetName]
 	if !ok || !isSHA256Hex(digest) {
 		return fmt.Errorf("release %s has no valid checksum for %s", info.Version, installScriptAssetName)
 	}
-	info.InstallScriptSHA256 = strings.ToLower(digest)
+	info.InstallScriptSHA256 = strings.ToLower(strings.TrimSpace(digest))
 	return nil
+}
+
+func validReleaseInstallerURL(release ReleaseInfo) bool {
+	version := strings.TrimSpace(release.Version)
+	url := strings.TrimSpace(release.InstallScriptURL)
+	if version == "" || !IsStableVersion(version) || !TrustedAssetHost(url) {
+		return false
+	}
+	return url == "https://github.com/allisonhere/tidemail/releases/download/"+version+"/install.sh"
 }
 
 func isSHA256Hex(value string) bool {
@@ -803,16 +812,12 @@ func ManualUpdateCommand() string {
 // metadata already checked against the signed SHA256SUMS. It downloads only
 // the installer named there, checks its digest, and runs it only on a match.
 func VerifiedManualInstallCommand(release ReleaseInfo) string {
-	url := strings.TrimSpace(release.InstallScriptURL)
 	digest := strings.ToLower(strings.TrimSpace(release.InstallScriptSHA256))
-	if !TrustedAssetHost(url) || !isSHA256Hex(digest) {
+	if !validReleaseInstallerURL(release) || !isSHA256Hex(digest) {
 		return ""
 	}
-	if !strings.HasPrefix(url, "https://github.com/allisonhere/tidemail/releases/download/") ||
-		!strings.HasSuffix(url, "/install.sh") || strings.ContainsAny(url, "\"'`$\\\n\r") {
-		return ""
-	}
-	const script = `sh -c 'set -e;f=$(mktemp);trap "rm -f $f" 0;curl -fsSL --proto =https --tlsv1.2 "%s" -o "$f";h=$(sha256sum "$f" 2>/dev/null||shasum -a 256 "$f" 2>/dev/null||openssl dgst -sha256 -r "$f");[ "${h%%%% *}" = "%s" ]||{ echo "Installer checksum mismatch" >&2;exit 1;};sh "$f"'`
+	url := strings.TrimSpace(release.InstallScriptURL)
+	const script = `sh -c 'set -e;f=$(mktemp);trap "rm -f \"$f\"" 0;curl -fsSL --proto =https --tlsv1.2 "%s" -o "$f";h=$(sha256sum "$f" 2>/dev/null||shasum -a 256 "$f" 2>/dev/null||openssl dgst -sha256 -r "$f");[ "${h%%%% *}" = "%s" ]||{ echo "Installer checksum mismatch" >&2;exit 1;};sh "$f"'`
 	return fmt.Sprintf(script, url, digest)
 }
 

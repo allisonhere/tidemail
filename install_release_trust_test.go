@@ -94,12 +94,40 @@ func TestReleaseWorkflowPublishesInstallerAssetsInSHA256SUMS(t *testing.T) {
 		"sha256sum -- *.tar.gz *.zip install.sh tidemail-icon.png > SHA256SUMS",
 		"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
 		"name: release-SHA256SUMS",
-		"dist/install.sh",
-		"dist/tidemail-icon.png",
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("release.yml is missing %q", want)
 		}
+	}
+	uploaded := map[string]bool{}
+	inFiles := false
+	for _, line := range strings.Split(workflow, "\n") {
+		if strings.TrimSpace(line) == "files: |" {
+			inFiles = true
+			continue
+		}
+		if !inFiles {
+			continue
+		}
+		if !strings.HasPrefix(line, "            ") {
+			if strings.TrimSpace(line) != "" {
+				break
+			}
+			continue
+		}
+		uploaded[strings.TrimSpace(line)] = true
+	}
+	wantUploaded := []string{
+		"dist/*.tar.gz", "dist/*.zip", "dist/install.sh", "dist/tidemail-icon.png",
+		"dist/SHA256SUMS", "dist/plugins/*",
+	}
+	for _, asset := range wantUploaded {
+		if !uploaded[asset] {
+			t.Errorf("release.yml upload files block is missing %q", asset)
+		}
+	}
+	if len(uploaded) != len(wantUploaded) {
+		t.Errorf("release.yml upload files block has unexpected entries: %v", uploaded)
 	}
 }
 
@@ -227,10 +255,20 @@ func TestSignReleaseRequiresDraftAndMatchingTaggedAssets(t *testing.T) {
 
 		gh := `#!/bin/sh
 case "$1 $2" in
-  "api repos/allisonhere/tidemail/commits/v9.8.7") printf '%s\n' ` + shellQuote(sha) + ` ; exit 0 ;;
-  "api repos/allisonhere/tidemail/immutable-releases") cat ` + shellQuote(filepath.Join(state, "immutable-enabled")) + ` ; exit 0 ;;
+  "api repos/allisonhere/tidemail/commits/v9.8.7")
+    if [ -f ` + shellQuote(filepath.Join(state, "tag-after-publish")) + ` ]; then
+      cat ` + shellQuote(filepath.Join(state, "tag-after-publish")) + `
+    else
+      printf '%s\n' ` + shellQuote(sha) + `
+    fi
+    exit 0 ;;
+  "api repos/allisonhere/tidemail/immutable-releases") cat ` + shellQuote(filepath.Join(state, "immutable-enabled")) + ` || exit 1 ; exit 0 ;;
   "api repos/allisonhere/tidemail/releases/tags/v9.8.7") cat ` + shellQuote(filepath.Join(state, "immutable")) + ` ; exit 0 ;;
-  "run list") printf '1\n'; exit 0 ;;
+  "run list")
+    case "$*" in
+      *"--branch v9.8.7"*"--event push"*) printf '1 v9.8.7\n'; exit 0 ;;
+      *) echo "unexpected run list args: $*" >&2; exit 1 ;;
+    esac ;;
   "run download")
     shift 2
     dir=""
@@ -258,9 +296,6 @@ case "$1 $2" in
     printf 'download\n' >> ` + shellQuote(filepath.Join(state, "calls")) + `
     for f in ` + shellQuote(files) + `/*; do
       base=${f##*/}
-      case "|$base" in
-        *\|SHA256SUMS.sig) continue ;;
-      esac
       matched=0
       oldIFS=$IFS; IFS='|'
       for pat in $patterns; do
@@ -273,11 +308,20 @@ case "$1 $2" in
     exit 0 ;;
   "release upload")
     printf 'upload\n' >> ` + shellQuote(filepath.Join(state, "calls")) + `
-    if [ -f SHA256SUMS.sig ]; then cp SHA256SUMS.sig ` + shellQuote(filepath.Join(state, "uploaded.sig")) + `; fi
+    if [ -f SHA256SUMS.sig ]; then
+      cp SHA256SUMS.sig ` + shellQuote(filepath.Join(state, "uploaded.sig")) + `
+      cp SHA256SUMS.sig ` + shellQuote(filepath.Join(files, "SHA256SUMS.sig")) + `
+    fi
     exit 0 ;;
   "release edit")
     printf 'publish\n' >> ` + shellQuote(filepath.Join(state, "calls")) + `
     printf 'false\n' > ` + shellQuote(filepath.Join(state, "draft")) + `
+    if [ -f ` + shellQuote(filepath.Join(state, "tamper-on-publish")) + ` ]; then
+      printf 'TAMPERED AT PUBLISH\n' > ` + shellQuote(filepath.Join(files, "tidemail-linux-x86_64.tar.gz")) + `
+    fi
+    if [ -f ` + shellQuote(filepath.Join(state, "tamper-tag-on-publish")) + ` ]; then
+      printf 'deadbeef\n' > ` + shellQuote(filepath.Join(state, "tag-after-publish")) + `
+    fi
     exit 0 ;;
 esac
 printf 'unexpected gh args: %s\n' "$*" >&2
@@ -394,6 +438,54 @@ exit 1
 		draft, _ := os.ReadFile(filepath.Join(f.state, "draft"))
 		if strings.TrimSpace(string(draft)) != "true" {
 			t.Fatalf("draft state changed to %q", draft)
+		}
+	})
+
+	t.Run("tampered archive with unchanged sums rejects", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.files, "tidemail-linux-x86_64.tar.gz"), []byte("TAMPERED ARCHIVE\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "downloads do not match SHA256SUMS") {
+			t.Fatalf("tampered archive without sum rewrite: err=%v out=\n%s", err, out)
+		}
+		calls, _ := os.ReadFile(filepath.Join(f.state, "calls"))
+		if strings.Contains(string(calls), "upload") {
+			t.Fatalf("tampered archive was signed/uploaded:\n%s", calls)
+		}
+	})
+
+	t.Run("asset changed at publication fails verification", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.state, "tamper-on-publish"), []byte("1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "published release asset") {
+			t.Fatalf("post-publish mismatch: err=%v out=\n%s", err, out)
+		}
+	})
+
+	t.Run("tag changed at publication fails verification", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.state, "tamper-tag-on-publish"), []byte("1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "no longer points at") {
+			t.Fatalf("post-publish tag mismatch: err=%v out=\n%s", err, out)
+		}
+	})
+
+	t.Run("immutable API error is reported", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.Remove(filepath.Join(f.state, "immutable-enabled")); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "could not check GitHub Immutable releases") {
+			t.Fatalf("immutable API error: err=%v out=\n%s", err, out)
 		}
 	})
 

@@ -619,16 +619,17 @@ func TestVerifiedManualInstallCommandRejectsInvalidMetadata(t *testing.T) {
 	validURL := "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh"
 	validDigest := strings.Repeat("a", 64)
 	cases := map[string]ReleaseInfo{
-		"empty url":          {InstallScriptSHA256: validDigest},
-		"empty digest":       {InstallScriptURL: validURL},
-		"untrusted host":     {InstallScriptURL: "https://evil.example/install.sh", InstallScriptSHA256: validDigest},
-		"malformed url":      {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/%zz/install.sh", InstallScriptSHA256: validDigest},
-		"wrong prefix":       {InstallScriptURL: "https://github.com/other/releases/download/v1.2.3/install.sh", InstallScriptSHA256: validDigest},
-		"wrong suffix":       {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh.bak", InstallScriptSHA256: validDigest},
-		"unsafe quote":       {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/v\"1/install.sh", InstallScriptSHA256: validDigest},
-		"unsafe dollar":      {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/$v/install.sh", InstallScriptSHA256: validDigest},
-		"invalid digest":     {InstallScriptURL: validURL, InstallScriptSHA256: "not-a-digest"},
-		"upper/lower digest": {InstallScriptURL: validURL, InstallScriptSHA256: strings.Repeat("A", 64)},
+		"empty url":          {Version: "v1.2.3", InstallScriptSHA256: validDigest},
+		"empty digest":       {Version: "v1.2.3", InstallScriptURL: validURL},
+		"untrusted host":     {Version: "v1.2.3", InstallScriptURL: "https://evil.example/install.sh", InstallScriptSHA256: validDigest},
+		"malformed url":      {Version: "v1.2.3", InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/%zz/install.sh", InstallScriptSHA256: validDigest},
+		"wrong prefix":       {Version: "v1.2.3", InstallScriptURL: "https://github.com/other/releases/download/v1.2.3/install.sh", InstallScriptSHA256: validDigest},
+		"wrong suffix":       {Version: "v1.2.3", InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh.bak", InstallScriptSHA256: validDigest},
+		"unsafe quote":       {Version: "v1.2.3", InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/v\"1/install.sh", InstallScriptSHA256: validDigest},
+		"unsafe dollar":      {Version: "v1.2.3", InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/$v/install.sh", InstallScriptSHA256: validDigest},
+		"invalid digest":     {Version: "v1.2.3", InstallScriptURL: validURL, InstallScriptSHA256: "not-a-digest"},
+		"unstable version":   {Version: "dev", InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/dev/install.sh", InstallScriptSHA256: validDigest},
+		"upper/lower digest": {Version: "v1.2.3", InstallScriptURL: validURL, InstallScriptSHA256: strings.Repeat("A", 64)},
 	}
 	for name, release := range cases {
 		got := VerifiedManualInstallCommand(release)
