@@ -27,8 +27,16 @@ fingerprint. To replace a key, first ship a release that lists both, and update
 that copy and the fingerprint with it.
 
 `install.sh` and the launcher icon ship as release assets listed in the signed
-`SHA256SUMS`. Never point docs, the installer or the updater at files on `main`;
-a test fails if they do.
+`SHA256SUMS`. The documented install command is pinned to one release's
+`install.sh`, which installs the latest TideMail. Change the pinned version only
+when `install.sh` itself changes, in every copy of the docs and in
+`install_release_trust_test.go`. Never point docs, the installer or the updater at
+files on `main`; a test fails if they do.
+
+GitHub's Immutable releases setting must stay on: it is what keeps the pinned
+installer from being replaced. `sign-release.sh` signs only drafts and refuses to
+run while the setting is off. A published release can't be changed or signed
+later, so a mistake in one needs a new version.
 
 ## Keep documentation current
 

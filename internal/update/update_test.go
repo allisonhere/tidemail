@@ -460,6 +460,22 @@ func testArchive(t *testing.T, name, content string) []byte {
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
+func TestManualUpdateCommandUsesOwningPackageManager(t *testing.T) {
+	setUpdatesManagedExternally(t, "")
+	stubOwnerProbe(t, "pacman", "tidemail-bin\n", nil)
+	if got, want := ManualUpdateCommand(), "sudo pacman -Syu tidemail-bin"; got != want {
+		t.Fatalf("ManualUpdateCommand() = %q, want %q", got, want)
+	}
+}
+
+func TestManualUpdateCommandEmptyWithoutPackageOwner(t *testing.T) {
+	setUpdatesManagedExternally(t, "")
+	stubOwnerProbeWith(t, nil, "", errors.New("no owner"), "", errors.New("not foreign"))
+	if got := ManualUpdateCommand(); got != "" {
+		t.Fatalf("ManualUpdateCommand() = %q, want empty", got)
+	}
+}
+
 func TestInstallDestinationWritableNoError(t *testing.T) {
 	_, err := InstallDestinationWritable()
 	if err != nil {

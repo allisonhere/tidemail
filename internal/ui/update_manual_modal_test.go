@@ -100,6 +100,46 @@ func TestManualModalCopiesCommand(t *testing.T) {
 	}
 }
 
+// The command for an install TideMail can't write to names the verified download
+// and the target, so it is long; it still has to fit and copy whole.
+func TestUpdateModalFitsSudoInstallCommand(t *testing.T) {
+	const command = `sudo install -m 0755 "/tmp/tidemail-update-1234567890/extracted/tidemail-linux-x86_64" "/opt/tidemail/bin/tidemail"`
+	const width = 40
+	chrome := newManagerChrome(width, CatppuccinMocha, true)
+	m := manualUpdateModel(t)
+	m.overlay = overlayUpdateConfirm
+	m.updateState = updateStateNeedsElevation
+	m.updateInstall.ManualCommand = command
+	body := ansi.Strip(m.renderUpdateConfirmOverlay(width, chrome))
+	assertNoLineExceeds(t, "sudo install modal", body, width)
+
+	standardWidth := 72
+	standardChrome := newManagerChrome(standardWidth, CatppuccinMocha, true)
+	standardBody := ansi.Strip(m.renderUpdateConfirmOverlay(standardWidth, standardChrome))
+	if lines := strings.Count(standardBody, "\n") + 1; lines > 22 {
+		t.Fatalf("sudo install modal is %d lines before panel borders; a 24-row terminal would clip it:\n%s", lines, standardBody)
+	}
+	if !strings.Contains(standardBody, "Also available in Settings > Updates") {
+		t.Fatalf("sudo install modal lost its settings note:\n%s", standardBody)
+	}
+	if !strings.Contains(standardBody, "c copy") {
+		t.Fatalf("sudo install modal lost its copy hint:\n%s", standardBody)
+	}
+
+	orig := clipboardWriteCmd
+	copied := ""
+	clipboardWriteCmd = func(text string) tea.Cmd {
+		copied = text
+		return nil
+	}
+	t.Cleanup(func() { clipboardWriteCmd = orig })
+	next, _ := m.handleKey(runeKey('C'))
+	_ = next
+	if copied != command {
+		t.Fatalf("C copied %q, want exact command without wrap newlines", copied)
+	}
+}
+
 // Both modals have to survive a narrow terminal: the formatting claim is that
 // nothing overflows, so assert it rather than eyeball it.
 func TestUpdateModalsFitNarrowTerminals(t *testing.T) {

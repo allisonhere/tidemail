@@ -161,6 +161,11 @@ if [ "$GOT" != "$WANT" ]; then
 fi
 success "Checksum verified"
 
+# Read the icon digest before extracting the archive, so a file named
+# SHA256SUMS inside the archive cannot replace the signed checksum list.
+ICON_NAME="tidemail-icon.png"
+ICON_WANT=$(awk -v name="$ICON_NAME" '$2 == name || $2 == "*" name { print $1; exit }' "${TMP}/SHA256SUMS")
+
 # ── Extract ───────────────────────────────────────────────────────────────
 info "Extracting..."
 if ! tar -xzf "${TMP}/${ASSET}.tar.gz" -C "$TMP"; then
@@ -239,18 +244,20 @@ fi
 # installed binary by absolute path in the user's default terminal.
 if [ "$OS" = "linux" ] && { [ -n "${XDG_DATA_HOME:-}" ] || [ -n "${HOME:-}" ]; }; then
   DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}"
-  # The icon comes from the same release, checked against the signed checksums.
-  ICON_URL="${RELEASE_URL}/tidemail-icon.png"
-  ICON_WANT=$(awk '$2 == "tidemail-icon.png" || $2 == "*tidemail-icon.png" { print $1; exit }' "${TMP}/SHA256SUMS")
+  ICON_URL="${RELEASE_URL}/${ICON_NAME}"
   APP_DIR="${DATA_DIR}/applications"
   ICON_DIR="${DATA_DIR}/icons"
   ICON_OK=""
+  mkdir -p "$APP_DIR" "$ICON_DIR" 2>/dev/null || true
   if [ -n "$ICON_WANT" ] \
-    && mkdir -p "$APP_DIR" "$ICON_DIR" 2>/dev/null \
-    && fetch "${TMP}/${BINARY}.png" "$ICON_URL" 2>/dev/null \
-    && [ "$(sha256_of "${TMP}/${BINARY}.png")" = "$ICON_WANT" ] \
-    && install -m 0644 "${TMP}/${BINARY}.png" "${ICON_DIR}/${BINARY}.png" 2>/dev/null; then
+    && fetch "${TMP}/${ICON_NAME}" "$ICON_URL" 2>/dev/null \
+    && [ -s "${TMP}/${ICON_NAME}" ] \
+    && ICON_GOT=$(sha256_of "${TMP}/${ICON_NAME}") \
+    && [ -n "$ICON_GOT" ] && [ "$ICON_GOT" = "$ICON_WANT" ] \
+    && install -m 0644 "${TMP}/${ICON_NAME}" "${ICON_DIR}/${BINARY}.png" 2>/dev/null; then
     ICON_OK=1
+  else
+    warn "Could not verify the launcher icon; using the mail-unread icon."
   fi
   cat > "${TMP}/${BINARY}.desktop" <<DESKTOP
 [Desktop Entry]

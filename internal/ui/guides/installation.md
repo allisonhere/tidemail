@@ -5,8 +5,13 @@
 On Linux or macOS (amd64 or arm64), run:
 
 ```bash
-curl -fsSL https://github.com/allisonhere/tidemail/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | sh
 ```
+
+The `v1.16.0` in the link is the version of the installer, not of TideMail: it
+always installs the latest release. That release's files can't be changed once
+published. If you saved an older command that fetches the installer from
+`raw.githubusercontent.com`, replace it with this one.
 
 The installer writes to `~/.local/bin` by default, so it should not ask for a
 system password. If an older `tidemail` earlier on `PATH` would still run first,
@@ -14,7 +19,7 @@ the installer removes it when possible or prints the exact cleanup command. If
 you prefer another writable directory, set `INSTALL_DIR` before running it:
 
 ```bash
-curl -fsSL https://github.com/allisonhere/tidemail/releases/latest/download/install.sh | INSTALL_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | INSTALL_DIR="$HOME/bin" sh
 ```
 
 With a folder you choose, the installer leaves any other `tidemail` on your
@@ -25,9 +30,9 @@ signature and the download's checksum first, and install nothing if either is
 wrong. Checking the signature takes OpenSSH 8.0 or newer (`ssh-keygen`); without
 it, the installer says so and checks only the checksum.
 
-The installer comes from the latest release, but piping it straight into `sh`
-means trusting GitHub: the script can't be checked before it runs. To check it
-first, against a copy of the release key kept outside GitHub, run:
+Piping the installer straight into `sh` means trusting GitHub: the script can't
+be checked before it runs. To check it first, against a copy of the release key
+kept outside GitHub, run:
 
 ```bash
 cd "$(mktemp -d)"
@@ -118,7 +123,7 @@ your `PATH`.
 
 If your launcher or installer asks for an icon URL instead (Omarchy's TUI
 installer does), use the 1024×1024 PNG with a transparent background:
-`https://github.com/allisonhere/tidemail/releases/latest/download/tidemail-icon.png`
+`https://github.com/allisonhere/tidemail/releases/download/v1.16.0/tidemail-icon.png`
 
 ## Man page
 

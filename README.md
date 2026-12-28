@@ -86,12 +86,19 @@ Linux and macOS builds are available for Intel and ARM.
 | Homebrew (Linux and macOS) | `brew install tidemail` |
 | Nix | `nix run github:allisonhere/tidemail` |
 | FreeBSD | `pkg install tidemail` |
-| Everywhere else | `curl -fsSL https://github.com/allisonhere/tidemail/releases/latest/download/install.sh \| sh` |
+| Everywhere else | Run the install command below |
 
-The install script writes to `~/.local/bin` and adds a launcher entry and a man
-page. It trusts GitHub; the [installation guide](docs/guide.md#install-a-release)
-shows how to check the script against the signed release first. Windows builds
-are experimental: download them from the
+On Linux or macOS (amd64 or arm64), run:
+
+```sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | sh
+```
+
+The `v1.16.0` in the link is the version of the installer: it always installs the
+latest TideMail release. It writes to `~/.local/bin` and adds a launcher entry
+and a man page. Running it this way trusts GitHub; the
+[installation guide](docs/guide.md#install-a-release) shows how to check the
+script first. Windows builds are experimental: download them from the
 [latest release](https://github.com/allisonhere/tidemail/releases/latest).
 Updating, the Nix flake, Windows notes, and building from source are in the
 [installation guide](docs/guide.md#installation).

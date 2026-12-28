@@ -771,8 +771,8 @@ SCROLL=0          # output lines scrolled up from the newest
 SCROLL_MAX=0
 MENU_WIDTH=42
 
-# add_sign_menu offers signing on its own, for a release whose signing was put
-# off or failed, and for one published before releases were signed.
+# add_sign_menu offers signing on its own for a draft release whose signing was
+# put off or failed. Published releases cannot be signed after publication.
 add_sign_menu() {
   signs_releases || return 0
   MENU_LABEL=("Release" "Sign release" "Publish AUR" "Check")
@@ -1061,14 +1061,18 @@ readiness_checks() {
     else
       check_line fail "releases can't be signed: ${sign_problem##*$'\n'}"
     fi
+    check_immutable_releases_readiness
     if ! grep -qE '^ *draft: true *$' "$workflow" 2>/dev/null; then
       check_line fail "release.yml publishes releases before they are signed (no 'draft: true')"
     fi
     if [ "$ST_VERSION" != "v0.0.0" ]; then
       case "$(release_sign_state "$ST_VERSION")" in
-        signed)   check_line ok "the latest release $ST_VERSION is signed" ;;
+        signed)
+          check_line ok "the latest release $ST_VERSION is signed"
+          check_latest_release_immutable "$ST_VERSION"
+          ;;
         draft)    check_line warn "$ST_VERSION is still a draft — choose Sign release to publish it" ;;
-        unsigned) check_line warn "$ST_VERSION is not signed — choose Sign release before pushing" ;;
+        unsigned) check_line warn "$ST_VERSION is public but unsigned — cut a new draft release; published releases cannot be signed" ;;
         *)        check_line warn "could not tell whether $ST_VERSION is signed" ;;
       esac
     fi
@@ -1898,6 +1902,43 @@ act_wait_assets() {
 
 # ── Actions: signing ─────────────────────────────────────────────────────────
 
+check_immutable_releases_readiness() {
+  local state
+  state=$(immutable_releases_state)
+  case "$state" in
+    enabled)  check_line ok "GitHub Immutable releases is enabled" ;;
+    disabled) check_line fail "GitHub Immutable releases is not enabled — enable it before the next release" ;;
+    error:*)  check_line fail "could not check GitHub Immutable releases: ${state#error:}" ;;
+    *)        check_line fail "could not check GitHub Immutable releases: $state" ;;
+  esac
+}
+
+check_latest_release_immutable() {
+  local tag=$1
+  if [ "$(gh release view "$tag" --repo "$REPO" --json isImmutable --jq .isImmutable 2>/dev/null)" = true ]; then
+    check_line ok "the latest release $tag is immutable"
+  else
+    check_line warn "$tag is not immutable — enable GitHub Immutable releases before the next release"
+  fi
+}
+
+# immutable_releases_state prints enabled, disabled, or error:<detail>.
+immutable_releases_state() {
+  local out
+  if out=$(gh api "repos/$REPO/immutable-releases" --jq '.enabled // false' 2>&1); then
+    if [ "$out" = true ]; then
+      echo enabled
+    else
+      echo disabled
+    fi
+    return 0
+  fi
+  case "$out" in
+    *"HTTP 404"* | *"Not Found"*) echo disabled ;;
+    *) echo "error:$out" ;;
+  esac
+}
+
 # release_sign_state TAG prints draft, signed or unsigned, or fails when GitHub
 # has no such release or cannot be read.
 release_sign_state() {
@@ -1926,8 +1967,12 @@ sign_release() {
     log_ok "$tag is signed and public"
     return 0
   fi
+  if [ "$state" = unsigned ]; then
+    log_err "$tag is already public and cannot be signed; cut a new draft release instead"
+    log_detail "https://github.com/${REPO}/releases"
+    return 1
+  fi
   question="Sign $tag and make it public?"
-  [ "$state" = unsigned ] && question="$tag is already public. Add its signature?"
   log_info "the terminal will ask for the passphrase of your release key"
   if ! tui_confirm "$question" y; then
     log_info "not signed — choose Sign release when ready"
@@ -1975,8 +2020,7 @@ ensure_latest_signed() {
   fi
   [ "$state" = unsigned ] || return 0
   log_warn "$CURRENT_TAG is public but not signed — after this push, new installs would refuse it"
-  sign_release "$CURRENT_TAG" && return 0
-  log_err "not pushed: sign $CURRENT_TAG first"
+  log_err "not pushed: $CURRENT_TAG cannot be signed after publication; cut a new draft release"
   return 1
 }
 
