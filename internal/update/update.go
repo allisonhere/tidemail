@@ -28,6 +28,9 @@ import (
 // missing, so a tampered release can't be auto-installed as arbitrary code.
 const checksumsAssetName = "SHA256SUMS"
 
+// installScriptAssetName is the installer published in the signed release.
+const installScriptAssetName = "install.sh"
+
 // Limits keep a malicious or corrupt release from filling the disk or
 // unpacking without bound. They are checked by the installed binary against
 // the release that replaces it, so a release that outgrows them strands every
@@ -46,9 +49,6 @@ const binaryName = "tidemail"
 // for this build.
 var ErrUpdatesManagedExternally = errors.New("updates are managed by the package manager")
 
-// SuggestedManualInstallScript is shown when an update is available but the running binary's install directory is not writable (before any download/install attempt).
-const SuggestedManualInstallScript = "curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | sh"
-
 // Updater checks GitHub releases and installs the asset matching the current platform. -allie
 type Updater struct {
 	ReleasesURL string
@@ -61,14 +61,16 @@ type Updater struct {
 
 // ReleaseInfo is the normalized release and asset metadata the UI needs after a check. -allie
 type ReleaseInfo struct {
-	Version      string
-	PublishedAt  time.Time
-	Summary      string
-	Body         string
-	AssetName    string
-	DownloadURL  string
-	ChecksumsURL string
-	SignatureURL string
+	Version             string
+	PublishedAt         time.Time
+	Summary             string
+	Body                string
+	AssetName           string
+	DownloadURL         string
+	ChecksumsURL        string
+	SignatureURL        string
+	InstallScriptURL    string
+	InstallScriptSHA256 string
 }
 
 // CheckResult reports whether a newer stable release is available for the running version. -allie
@@ -151,7 +153,7 @@ func (u *Updater) Check(currentVersion string) (CheckResult, error) {
 		return CheckResult{}, err
 	}
 
-	var downloadURL, checksumsURL, signatureURL string
+	var downloadURL, checksumsURL, signatureURL, installScriptURL string
 	for _, asset := range release.Assets {
 		switch asset.Name {
 		case assetName + ".tar.gz":
@@ -160,27 +162,85 @@ func (u *Updater) Check(currentVersion string) (CheckResult, error) {
 			checksumsURL = asset.DownloadURL
 		case signatureAssetName:
 			signatureURL = asset.DownloadURL
+		case installScriptAssetName:
+			installScriptURL = asset.DownloadURL
 		}
 	}
 	if downloadURL == "" {
 		return CheckResult{}, fmt.Errorf("latest release %s does not have asset %s.tar.gz", release.TagName, assetName)
 	}
+	if !TrustedAssetHost(downloadURL) {
+		return CheckResult{}, fmt.Errorf("latest release %s has an untrusted download host", release.TagName)
+	}
 
 	info := ReleaseInfo{
-		Version:      strings.TrimSpace(release.TagName),
-		PublishedAt:  release.PublishedAt,
-		Summary:      summarizeReleaseNotes(release.Body),
-		Body:         strings.TrimSpace(release.Body),
-		AssetName:    assetName,
-		DownloadURL:  downloadURL,
-		ChecksumsURL: checksumsURL,
-		SignatureURL: signatureURL,
+		Version:          strings.TrimSpace(release.TagName),
+		PublishedAt:      release.PublishedAt,
+		Summary:          summarizeReleaseNotes(release.Body),
+		Body:             strings.TrimSpace(release.Body),
+		AssetName:        assetName,
+		DownloadURL:      downloadURL,
+		ChecksumsURL:     checksumsURL,
+		SignatureURL:     signatureURL,
+		InstallScriptURL: installScriptURL,
+	}
+	available := IsNewerVersion(info.Version, currentVersion)
+	if available {
+		if err := u.verifyReleaseMetadata(&info); err != nil {
+			return CheckResult{}, err
+		}
 	}
 	return CheckResult{
 		CurrentVersion: currentVersion,
 		Latest:         info,
-		Available:      IsNewerVersion(info.Version, currentVersion),
+		Available:      available,
 	}, nil
+}
+
+// verifyReleaseMetadata verifies the signed checksums before the UI offers an
+// update or a manual install command. It records the installer digest only when
+// that asset is hosted on GitHub and listed in the signed checksums.
+func (u *Updater) verifyReleaseMetadata(info *ReleaseInfo) error {
+	if info.ChecksumsURL == "" || info.SignatureURL == "" {
+		return fmt.Errorf("release %s is not signed yet; refusing to offer it", info.Version)
+	}
+	list, err := u.fetchSmallAsset("checksums", info.ChecksumsURL)
+	if err != nil {
+		return err
+	}
+	signature, err := u.fetchSmallAsset("signature", info.SignatureURL)
+	if err != nil {
+		return err
+	}
+	signers := u.signers
+	if signers == "" {
+		signers = releaseSigners
+	}
+	if err := verifySignature(signers, list, signature, info.Version); err != nil {
+		return fmt.Errorf("release %s: %w; refusing to offer it", info.Version, err)
+	}
+	sums := parseChecksums(bytes.NewReader(list))
+	if info.InstallScriptURL == "" || !TrustedAssetHost(info.InstallScriptURL) {
+		return nil
+	}
+	digest, ok := sums[installScriptAssetName]
+	if !ok || !isSHA256Hex(digest) {
+		return nil
+	}
+	info.InstallScriptSHA256 = strings.ToLower(digest)
+	return nil
+}
+
+func isSHA256Hex(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for _, r := range value {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 func (u *Updater) Download(release ReleaseInfo) (DownloadedAsset, error) {
@@ -720,23 +780,40 @@ func InstallDestinationWritable() (bool, error) {
 	return true, nil
 }
 
-// ManualUpdateCommand is the command to show when an update is available but
-// we must not install it ourselves: the owning package manager's upgrade
-// command for a packaged build, otherwise the install script.
+// ManualUpdateCommand is the command to show when a package manager owns the
+// running binary. Non-package installs use VerifiedManualInstallCommand, which
+// needs the release metadata verified by Check.
 func ManualUpdateCommand() string {
 	if UpdatesManagedByPackageManager() {
 		return PackageManagerUpdateCommand()
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return SuggestedManualInstallScript
+		return ""
 	}
 	if owner, owned := owningPackage(exe); owned {
 		if cmd := owner.UpdateCommand(); cmd != "" {
 			return cmd
 		}
 	}
-	return SuggestedManualInstallScript
+	return ""
+}
+
+// VerifiedManualInstallCommand builds a tag-pinned command from release
+// metadata already checked against the signed SHA256SUMS. It downloads only
+// the installer named there, checks its digest, and runs it only on a match.
+func VerifiedManualInstallCommand(release ReleaseInfo) string {
+	url := strings.TrimSpace(release.InstallScriptURL)
+	digest := strings.ToLower(strings.TrimSpace(release.InstallScriptSHA256))
+	if !TrustedAssetHost(url) || !isSHA256Hex(digest) {
+		return ""
+	}
+	if !strings.HasPrefix(url, "https://github.com/allisonhere/tidemail/releases/download/") ||
+		!strings.HasSuffix(url, "/install.sh") || strings.ContainsAny(url, "\"'`$\\\n\r") {
+		return ""
+	}
+	const script = `sh -c 'set -e;f=$(mktemp);trap "rm -f $f" 0;curl -fsSL --proto =https --tlsv1.2 "%s" -o "$f";h=$(sha256sum "$f" 2>/dev/null||shasum -a 256 "$f" 2>/dev/null||openssl dgst -sha256 -r "$f");[ "${h%%%% *}" = "%s" ]||{ echo "Installer checksum mismatch" >&2;exit 1;};sh "$f"'`
+	return fmt.Sprintf(script, url, digest)
 }
 
 var (

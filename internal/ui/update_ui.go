@@ -154,18 +154,21 @@ func (m Model) effectiveManualCommand() string {
 	if err != nil || ok {
 		return ""
 	}
-	return update.ManualUpdateCommand()
+	if cmd := update.ManualUpdateCommand(); cmd != "" {
+		return cmd
+	}
+	return update.VerifiedManualInstallCommand(m.updateInfo)
 }
 
 // updateManualCommand is the command this install has to run outside TideMail.
 // effectiveManualCommand already prefers whatever the installer reported when it
-// could not write; the script is the last resort for an install TideMail cannot
-// otherwise place.
+// could not write; the verified release installer is the last resort for an
+// install TideMail cannot otherwise place.
 func (m Model) updateManualCommand() string {
 	if cmd := strings.TrimSpace(m.effectiveManualCommand()); cmd != "" {
 		return cmd
 	}
-	return update.SuggestedManualInstallScript
+	return update.VerifiedManualInstallCommand(m.updateInfo)
 }
 
 func (m Model) settingsUpdateState() settingsUpdateState {

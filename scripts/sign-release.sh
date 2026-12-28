@@ -9,10 +9,11 @@
 # from "Sign release" in its menu.
 #
 # Pushing a tag makes the release workflow build the archives into a draft that
-# nobody else can see. This script downloads that draft, checks it, signs its
-# SHA256SUMS with the release key on this computer, uploads SHA256SUMS.sig, and
-# publishes the release. TideMail's updater and install.sh refuse a release that
-# is not signed. It can also add a signature to a release already published.
+# nobody else can see. This script only signs a draft: it downloads the draft,
+# checks every asset and checks that install.sh and the icon match the tagged
+# source, signs SHA256SUMS with the release key on this computer, uploads
+# SHA256SUMS.sig, and publishes the release. TideMail's updater and install.sh
+# refuse a release that is not signed. Published releases are not modified.
 #
 # The key is ~/.ssh/tidemail-release, or $TIDEMAIL_RELEASE_KEY. Its public half
 # must be listed in internal/update/release_signers and in install.sh. It never
@@ -53,14 +54,48 @@ built=$(gh run list --repo "$REPO" --workflow release.yml --commit "$commit" --s
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft) || die "there is no release $TAG yet"
+[ "$draft" = true ] || die "release $TAG is already published; sign-release only signs a draft release"
 gh release download "$TAG" --repo "$REPO" --dir "$work" \
-  --pattern SHA256SUMS --pattern 'tidemail-*.tar.gz' --pattern 'tidemail-*.zip'
+  --pattern SHA256SUMS --pattern 'tidemail-*.tar.gz' --pattern 'tidemail-*.zip' \
+  --pattern install.sh --pattern tidemail-icon.png
 
 cd "$work"
-sha256sum --check --strict SHA256SUMS || die "the downloads do not match SHA256SUMS"
-for name in linux-x86_64.tar.gz linux-aarch64.tar.gz darwin-x86_64.tar.gz darwin-aarch64.tar.gz windows-x86_64.zip windows-aarch64.zip; do
-  grep -qF -- "  tidemail-$name" SHA256SUMS || die "SHA256SUMS does not list tidemail-$name"
+required_sums=(
+  tidemail-linux-x86_64.tar.gz
+  tidemail-linux-aarch64.tar.gz
+  tidemail-darwin-x86_64.tar.gz
+  tidemail-darwin-aarch64.tar.gz
+  tidemail-windows-x86_64.zip
+  tidemail-windows-aarch64.zip
+  install.sh
+  tidemail-icon.png
+)
+for name in "${required_sums[@]}"; do
+  count=$(awk -v want="$name" '{ n=$2; sub(/^\*/, "", n); if (n == want) c++ } END { print c+0 }' SHA256SUMS)
+  [ "$count" -eq 1 ] || die "SHA256SUMS must list $name exactly once (found $count)"
+  hash=$(awk -v want="$name" '{ n=$2; sub(/^\*/, "", n); if (n == want) { print $1; exit } }' SHA256SUMS)
+  [[ "$hash" =~ ^[0-9a-fA-F]{64}$ ]] || die "SHA256SUMS has a malformed checksum for $name"
 done
+awk -v expected="${required_sums[*]}" '
+  BEGIN { n = split(expected, a, " "); for (i = 1; i <= n; i++) ok[a[i]] = 1 }
+  {
+    name = $2
+    sub(/^\*/, "", name)
+    if (NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-fA-F]+$/ || !(name in ok)) exit 1
+    if (++seen[name] > 1) exit 1
+  }
+  END { if (NR != n) exit 1 }
+' SHA256SUMS || die "SHA256SUMS must contain only the expected release assets"
+
+sha256sum --check --strict SHA256SUMS || die "the downloads do not match SHA256SUMS"
+
+# The draft is writable; check the installer and icon against the reviewed tag
+# before the offline key signs anything, so a modified draft with rewritten
+# checksums cannot be signed.
+git -C "$ROOT" show "$TAG:install.sh" > "$work/tag-install.sh" || die "tag $TAG has no install.sh"
+cmp -s "$work/install.sh" "$work/tag-install.sh" || die "draft install.sh does not match the tagged source"
+git -C "$ROOT" show "$TAG:images/tidemail-icon.png" > "$work/tag-tidemail-icon.png" || die "tag $TAG has no images/tidemail-icon.png"
+cmp -s "$work/tidemail-icon.png" "$work/tag-tidemail-icon.png" || die "draft tidemail-icon.png does not match the tagged source"
 
 namespace="tidemail-release-$TAG"
 ssh-keygen -Y sign -f "$KEY" -n "$namespace" SHA256SUMS
@@ -71,6 +106,4 @@ gh release upload "$TAG" SHA256SUMS.sig --repo "$REPO" --clobber
 if [ "$draft" = true ]; then
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest
   echo "Signed and published $TAG."
-else
-  echo "Signed $TAG, which was already published."
 fi

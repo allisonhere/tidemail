@@ -100,6 +100,72 @@ func TestManualModalCopiesCommand(t *testing.T) {
 	}
 }
 
+func verifiedReleaseInfo() update.ReleaseInfo {
+	return update.ReleaseInfo{
+		Version:             "v1.2.3",
+		AssetName:           "tidemail-linux-x86_64",
+		InstallScriptURL:    "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh",
+		InstallScriptSHA256: strings.Repeat("a", 64),
+	}
+}
+
+func TestManualCommandDoesNotFallBackToMutableMain(t *testing.T) {
+	m := NewModel(nil, config.DefaultConfig(), "v1.2.2", false)
+	m.updateState = updateStateAvailable
+	m.updateInfo = update.ReleaseInfo{Version: "v1.2.3", AssetName: "tidemail-linux-x86_64"}
+	got := m.updateManualCommand()
+	if strings.Contains(got, "raw.githubusercontent.com") || strings.Contains(got, "/main/") {
+		t.Fatalf("manual update fell back to mutable main: %q", got)
+	}
+
+	m.updateInfo = verifiedReleaseInfo()
+	got = m.updateManualCommand()
+	if !strings.Contains(got, m.updateInfo.InstallScriptURL) ||
+		!strings.Contains(got, m.updateInfo.InstallScriptSHA256) {
+		t.Fatalf("manual update did not use the verified release: %q", got)
+	}
+}
+
+func TestUpdateModalFitsVerifiedManualCommand(t *testing.T) {
+	command := update.VerifiedManualInstallCommand(verifiedReleaseInfo())
+	if command == "" {
+		t.Fatal("VerifiedManualInstallCommand returned empty for a verified release")
+	}
+	const width = 40
+	chrome := newManagerChrome(width, CatppuccinMocha, true)
+	m := manualUpdateModel(t)
+	m.overlay = overlayUpdateConfirm
+	m.updateInstall.ManualCommand = command
+	body := ansi.Strip(m.renderUpdateConfirmOverlay(width, chrome))
+	assertNoLineExceeds(t, "verified manual modal", body, width)
+
+	standardWidth := 72
+	standardChrome := newManagerChrome(standardWidth, CatppuccinMocha, true)
+	standardBody := ansi.Strip(m.renderUpdateConfirmOverlay(standardWidth, standardChrome))
+	if lines := strings.Count(standardBody, "\n") + 1; lines > 22 {
+		t.Fatalf("verified manual modal is %d lines before panel borders; a 24-row terminal would clip it:\n%s", lines, standardBody)
+	}
+	if !strings.Contains(standardBody, "Also available in Settings > Updates") {
+		t.Fatalf("verified manual modal lost its settings note:\n%s", standardBody)
+	}
+	if !strings.Contains(standardBody, "c copy") {
+		t.Fatalf("verified manual modal lost its copy hint:\n%s", standardBody)
+	}
+
+	orig := clipboardWriteCmd
+	copied := ""
+	clipboardWriteCmd = func(text string) tea.Cmd {
+		copied = text
+		return nil
+	}
+	t.Cleanup(func() { clipboardWriteCmd = orig })
+	next, _ := m.handleKey(runeKey('C'))
+	_ = next
+	if copied != command {
+		t.Fatalf("C copied %q, want exact command without wrap newlines", copied)
+	}
+}
+
 // Both modals have to survive a narrow terminal: the formatting claim is that
 // nothing overflows, so assert it rather than eyeball it.
 func TestUpdateModalsFitNarrowTerminals(t *testing.T) {

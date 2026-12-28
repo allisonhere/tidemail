@@ -224,9 +224,6 @@ func TestForeignPacmanPackageWithoutHelperBuildsFromAUR(t *testing.T) {
 
 	owner, _ := owningPackage("/usr/bin/tidemail")
 	got := owner.UpdateCommand()
-	if got == SuggestedManualInstallScript {
-		t.Fatal("the install script would shadow the packaged binary")
-	}
 	if want := aurFallbackCommand("tidemail-bin"); got != want {
 		t.Fatalf("update command = %q, want %q", got, want)
 	}

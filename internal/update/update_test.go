@@ -20,24 +20,38 @@ import (
 )
 
 func TestCheckResolvesMatchingAsset(t *testing.T) {
+	const (
+		releasesURL  = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
+		downloadURL  = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"
+		checksumsURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS"
+		signatureURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS.sig"
+		installerURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh"
+	)
+	const sums = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  tidemail-linux-x86_64.tar.gz\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  install.sh\n"
 	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.URL.String() != "https://example.com/releases/latest" {
-			t.Fatalf("unexpected URL: %s", req.URL)
+		switch req.URL.String() {
+		case releasesURL:
+			return responseWithBody(http.StatusOK, `{
+				"tag_name":"v1.2.3",
+				"body":"Faster updates.\n\nMore detail.",
+				"published_at":"2026-03-30T12:00:00Z",
+				"assets":[
+					{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"`+downloadURL+`"},
+					{"name":"tidemail-darwin-aarch64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-darwin-aarch64.tar.gz"},
+					{"name":"install.sh","browser_download_url":"`+installerURL+`"},
+					{"name":"SHA256SUMS","browser_download_url":"`+checksumsURL+`"},
+					{"name":"SHA256SUMS.sig","browser_download_url":"`+signatureURL+`"}
+				]
+			}`), nil
+		case checksumsURL:
+			return responseWithBody(http.StatusOK, sums), nil
+		case signatureURL:
+			return responseWithBody(http.StatusOK, signRelease(testKey, sums, "v1.2.3")), nil
 		}
-		return responseWithBody(http.StatusOK, `{
-			"tag_name":"v1.2.3",
-			"body":"Faster updates.\n\nMore detail.",
-			"published_at":"2026-03-30T12:00:00Z",
-			"assets":[
-				{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://example.com/download"},
-				{"name":"tidemail-darwin-aarch64.tar.gz","browser_download_url":"https://example.com/other"},
-				{"name":"SHA256SUMS","browser_download_url":"https://example.com/sums"},
-				{"name":"SHA256SUMS.sig","browser_download_url":"https://example.com/sig"}
-			]
-		}`), nil
+		return responseWithBody(http.StatusNotFound, "not found"), nil
 	})}
 	updater := &Updater{
-		ReleasesURL: "https://example.com/releases/latest",
+		ReleasesURL: releasesURL,
 		HTTPClient:  client,
 		GOOS:        "linux",
 		GOARCH:      "amd64",
@@ -53,14 +67,27 @@ func TestCheckResolvesMatchingAsset(t *testing.T) {
 	if result.Latest.AssetName != "tidemail-linux-x86_64" {
 		t.Fatalf("unexpected asset name: %q", result.Latest.AssetName)
 	}
-	if result.Latest.DownloadURL != "https://example.com/download" {
+	if result.Latest.DownloadURL != downloadURL {
 		t.Fatalf("unexpected download URL: %q", result.Latest.DownloadURL)
 	}
-	if result.Latest.ChecksumsURL != "https://example.com/sums" {
+	if result.Latest.ChecksumsURL != checksumsURL {
 		t.Fatalf("unexpected checksums URL: %q", result.Latest.ChecksumsURL)
 	}
-	if result.Latest.SignatureURL != "https://example.com/sig" {
+	if result.Latest.SignatureURL != signatureURL {
 		t.Fatalf("unexpected signature URL: %q", result.Latest.SignatureURL)
+	}
+	if result.Latest.InstallScriptURL != installerURL {
+		t.Fatalf("unexpected installer URL: %q", result.Latest.InstallScriptURL)
+	}
+	if result.Latest.InstallScriptSHA256 != strings.Repeat("b", 64) {
+		t.Fatalf("unexpected installer digest: %q", result.Latest.InstallScriptSHA256)
+	}
+	command := VerifiedManualInstallCommand(result.Latest)
+	if !strings.Contains(command, installerURL) || !strings.Contains(command, strings.Repeat("b", 64)) {
+		t.Fatalf("verified manual command missing pinned URL/digest: %q", command)
+	}
+	if strings.Contains(command, "raw.githubusercontent.com") || strings.Contains(command, "/main/") {
+		t.Fatalf("verified manual command uses mutable main: %q", command)
 	}
 	if result.Latest.Summary != "Faster updates." {
 		t.Fatalf("unexpected summary: %q", result.Latest.Summary)
@@ -460,9 +487,186 @@ func testArchive(t *testing.T, name, content string) []byte {
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
-func TestSuggestedManualInstallScriptNonEmpty(t *testing.T) {
-	if SuggestedManualInstallScript == "" {
-		t.Fatal("SuggestedManualInstallScript is empty")
+func TestCheckRejectsUnsignedRelease(t *testing.T) {
+	const releasesURL = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
+	const sumsURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS"
+	const sigURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS.sig"
+	for name, body := range map[string]string{
+		"signed":        `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`,
+		"bad signature": `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case releasesURL:
+					return responseWithBody(http.StatusOK, body), nil
+				case sumsURL:
+					return responseWithBody(http.StatusOK, "abc  install.sh\n"), nil
+				case sigURL:
+					if name == "signed" {
+						return responseWithBody(http.StatusOK, signRelease(testKey, "abc  install.sh\n", "v1.2.3")), nil
+					}
+					return responseWithBody(http.StatusOK, "not a signature"), nil
+				}
+				return responseWithBody(http.StatusNotFound, "not found"), nil
+			})}
+			u := &Updater{ReleasesURL: releasesURL, HTTPClient: client, GOOS: "linux", GOARCH: "amd64"}
+			_, err := u.Check("v1.2.2")
+			if name == "bad signature" {
+				if err == nil || !strings.Contains(err.Error(), "signature") {
+					t.Fatalf("Check accepted a bad signature: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Check rejected a signed release: %v", err)
+			}
+		})
+	}
+}
+
+func TestCheckRejectsReleaseWithoutSignature(t *testing.T) {
+	const releasesURL = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
+	const body = `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"SHA256SUMS","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS"}]}`
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() == releasesURL {
+			return responseWithBody(http.StatusOK, body), nil
+		}
+		return responseWithBody(http.StatusNotFound, "not found"), nil
+	})}
+	u := &Updater{ReleasesURL: releasesURL, HTTPClient: client, GOOS: "linux", GOARCH: "amd64"}
+	if _, err := u.Check("v1.2.2"); err == nil || !strings.Contains(err.Error(), "not signed") {
+		t.Fatalf("Check accepted a release without a signature: %v", err)
+	}
+}
+
+func TestIsSHA256Hex(t *testing.T) {
+	valid := []string{
+		strings.Repeat("0", 64),
+		strings.Repeat("9", 64),
+		strings.Repeat("a", 64),
+		strings.Repeat("f", 64),
+		strings.Repeat("A", 64),
+		strings.Repeat("F", 64),
+		strings.Repeat("0aF9", 16),
+	}
+	for _, v := range valid {
+		if !isSHA256Hex(v) {
+			t.Errorf("isSHA256Hex(%q) = false, want true", v)
+		}
+	}
+	invalid := []string{
+		"",
+		strings.Repeat("a", 63),
+		strings.Repeat("a", 65),
+		strings.Repeat("/", 64),
+		strings.Repeat(":", 64),
+		strings.Repeat("`", 64),
+		strings.Repeat("g", 64),
+		strings.Repeat("@", 64),
+		strings.Repeat("G", 64),
+		strings.Repeat("a", 63) + " ",
+	}
+	for _, v := range invalid {
+		if isSHA256Hex(v) {
+			t.Errorf("isSHA256Hex(%q) = true, want false", v)
+		}
+	}
+}
+
+func TestVerifiedManualInstallCommandRejectsInvalidMetadata(t *testing.T) {
+	validURL := "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh"
+	validDigest := strings.Repeat("a", 64)
+	cases := map[string]ReleaseInfo{
+		"empty url":          {InstallScriptSHA256: validDigest},
+		"empty digest":       {InstallScriptURL: validURL},
+		"untrusted host":     {InstallScriptURL: "https://evil.example/install.sh", InstallScriptSHA256: validDigest},
+		"malformed url":      {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/%zz/install.sh", InstallScriptSHA256: validDigest},
+		"wrong prefix":       {InstallScriptURL: "https://github.com/other/releases/download/v1.2.3/install.sh", InstallScriptSHA256: validDigest},
+		"wrong suffix":       {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh.bak", InstallScriptSHA256: validDigest},
+		"unsafe quote":       {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/v\"1/install.sh", InstallScriptSHA256: validDigest},
+		"unsafe dollar":      {InstallScriptURL: "https://github.com/allisonhere/tidemail/releases/download/$v/install.sh", InstallScriptSHA256: validDigest},
+		"invalid digest":     {InstallScriptURL: validURL, InstallScriptSHA256: "not-a-digest"},
+		"upper/lower digest": {InstallScriptURL: validURL, InstallScriptSHA256: strings.Repeat("A", 64)},
+	}
+	for name, release := range cases {
+		got := VerifiedManualInstallCommand(release)
+		if name == "upper/lower digest" {
+			if got == "" {
+				t.Errorf("%s: valid uppercase digest was rejected", name)
+			}
+			continue
+		}
+		if got != "" {
+			t.Errorf("%s: VerifiedManualInstallCommand returned %q, want empty", name, got)
+		}
+	}
+}
+
+func TestVerifyReleaseMetadataRejectsUntrustedOrInvalidInstaller(t *testing.T) {
+	const sums = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  install.sh\n"
+	cases := map[string]struct {
+		installURL string
+		sums       string
+		wantDigest string
+	}{
+		"untrusted installer URL": {
+			installURL: "https://evil.example/install.sh",
+			sums:       sums,
+		},
+		"invalid installer digest": {
+			installURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh",
+			sums:       "nothex  install.sh\n",
+		},
+		"valid installer digest": {
+			installURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh",
+			sums:       sums,
+			wantDigest: strings.Repeat("a", 64),
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			const sumsURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS"
+			const sigURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS.sig"
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case sumsURL:
+					return responseWithBody(http.StatusOK, tc.sums), nil
+				case sigURL:
+					return responseWithBody(http.StatusOK, signRelease(testKey, tc.sums, "v1.2.3")), nil
+				}
+				return responseWithBody(http.StatusNotFound, "not found"), nil
+			})}
+			u := &Updater{HTTPClient: client}
+			info := ReleaseInfo{
+				Version:          "v1.2.3",
+				ChecksumsURL:     sumsURL,
+				SignatureURL:     sigURL,
+				InstallScriptURL: tc.installURL,
+			}
+			if err := u.verifyReleaseMetadata(&info); err != nil {
+				t.Fatalf("verifyReleaseMetadata: %v", err)
+			}
+			if info.InstallScriptSHA256 != tc.wantDigest {
+				t.Fatalf("installer digest = %q, want %q", info.InstallScriptSHA256, tc.wantDigest)
+			}
+		})
+	}
+}
+
+func TestManualUpdateCommandUsesOwningPackageManager(t *testing.T) {
+	setUpdatesManagedExternally(t, "")
+	stubOwnerProbe(t, "pacman", "tidemail-bin\n", nil)
+	if got, want := ManualUpdateCommand(), "sudo pacman -Syu tidemail-bin"; got != want {
+		t.Fatalf("ManualUpdateCommand() = %q, want %q", got, want)
+	}
+}
+
+func TestManualUpdateCommandEmptyWithoutPackageOwner(t *testing.T) {
+	setUpdatesManagedExternally(t, "")
+	stubOwnerProbeWith(t, nil, "", errors.New("no owner"), "", errors.New("not foreign"))
+	if got := ManualUpdateCommand(); got != "" {
+		t.Fatalf("ManualUpdateCommand() = %q, want empty", got)
 	}
 }
 

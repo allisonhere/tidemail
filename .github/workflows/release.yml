@@ -60,16 +60,22 @@ jobs:
             rm "dist/$name"
             echo "Built dist/$name.tar.gz"
           done
+          # The installer and launcher icon are release assets too, so their
+          # digests are covered by the signed SHA256SUMS and the installer can
+          # fetch and verify the icon it installs.
+          cp install.sh dist/install.sh
+          cp images/tidemail-icon.png dist/tidemail-icon.png
           # Checksums for in-app self-update integrity verification. The updater
-          # refuses to install an archive whose SHA-256 isn't listed here.
-          ( cd dist && sha256sum -- *.tar.gz *.zip > SHA256SUMS )
+          # refuses to install an archive whose SHA-256 isn't listed here. The
+          # installer script and icon are verified before use too.
+          ( cd dist && sha256sum -- *.tar.gz *.zip install.sh tidemail-icon.png > SHA256SUMS )
           echo "----- SHA256SUMS -----"
           cat dist/SHA256SUMS
 
       # Theme Studio imports TideMail's internal packages, so it can only be
       # built here. Its tarballs go into dist/plugins, kept apart from the app
       # archives so SHA256SUMS (which the updater and the AUR package read)
-      # stays exactly as it was. The official plugin catalog points at these.
+      # does not change shape. The official plugin catalog points at these.
       - name: Build Theme Studio plugin
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -116,5 +122,7 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/install.sh
+            dist/tidemail-icon.png
             dist/SHA256SUMS
             dist/plugins/*

@@ -5,8 +5,15 @@
 On Linux or macOS (amd64 or arm64), run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | sh
 ```
+
+The `v1.16.0` URL points to an immutable release asset. That version is the
+version of `install.sh`, not the TideMail version it installs: the script
+resolves the latest release, checks its signed `SHA256SUMS`, and installs that
+release. The pinned URL stays the same across later TideMail releases and is
+updated only when the installer script itself changes. GitHub Immutable releases
+keep the pinned tag and asset from being changed.
 
 The installer writes to `~/.local/bin` by default, so it should not ask for a
 system password. If an older `tidemail` earlier on `PATH` would still run first,
@@ -14,7 +21,7 @@ the installer removes it when possible or prints the exact cleanup command. If
 you prefer another writable directory, set `INSTALL_DIR` before running it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/allisonhere/tidemail/main/install.sh | INSTALL_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | INSTALL_DIR="$HOME/bin" sh
 ```
 
 With a folder you choose, the installer leaves any other `tidemail` on your
@@ -96,7 +103,7 @@ your `PATH`.
 
 If your launcher or installer asks for an icon URL instead (Omarchy's TUI
 installer does), use the 1024×1024 PNG with a transparent background:
-`https://raw.githubusercontent.com/allisonhere/tidemail/main/images/tidemail-icon.png`
+`https://github.com/allisonhere/tidemail/releases/download/v1.16.0/tidemail-icon.png`
 
 ## Man page
 

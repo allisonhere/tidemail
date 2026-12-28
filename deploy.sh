@@ -771,8 +771,8 @@ SCROLL=0          # output lines scrolled up from the newest
 SCROLL_MAX=0
 MENU_WIDTH=42
 
-# add_sign_menu offers signing on its own, for a release whose signing was put
-# off or failed, and for one published before releases were signed.
+# add_sign_menu offers signing on its own for a draft release whose signing was
+# put off or failed. Published releases cannot be signed after publication.
 add_sign_menu() {
   signs_releases || return 0
   MENU_LABEL=("Release" "Sign release" "Publish AUR" "Check")
@@ -1068,7 +1068,7 @@ readiness_checks() {
       case "$(release_sign_state "$ST_VERSION")" in
         signed)   check_line ok "the latest release $ST_VERSION is signed" ;;
         draft)    check_line warn "$ST_VERSION is still a draft — choose Sign release to publish it" ;;
-        unsigned) check_line warn "$ST_VERSION is not signed — choose Sign release before pushing" ;;
+        unsigned) check_line warn "$ST_VERSION is public but unsigned — cut a new draft release; published releases cannot be signed" ;;
         *)        check_line warn "could not tell whether $ST_VERSION is signed" ;;
       esac
     fi
@@ -1926,8 +1926,12 @@ sign_release() {
     log_ok "$tag is signed and public"
     return 0
   fi
+  if [ "$state" = unsigned ]; then
+    log_err "$tag is already public and cannot be signed; cut a new draft release instead"
+    log_detail "https://github.com/${REPO}/releases"
+    return 1
+  fi
   question="Sign $tag and make it public?"
-  [ "$state" = unsigned ] && question="$tag is already public. Add its signature?"
   log_info "the terminal will ask for the passphrase of your release key"
   if ! tui_confirm "$question" y; then
     log_info "not signed — choose Sign release when ready"
@@ -1975,8 +1979,7 @@ ensure_latest_signed() {
   fi
   [ "$state" = unsigned ] || return 0
   log_warn "$CURRENT_TAG is public but not signed — after this push, new installs would refuse it"
-  sign_release "$CURRENT_TAG" && return 0
-  log_err "not pushed: sign $CURRENT_TAG first"
+  log_err "not pushed: $CURRENT_TAG cannot be signed after publication; cut a new draft release"
   return 1
 }
 

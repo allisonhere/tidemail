@@ -711,7 +711,7 @@ func TestCIWorkflowReleaseGlobsPreserveChecksumFormat(t *testing.T) {
 		t.Fatalf("read release.yml: %v", err)
 	}
 	release := string(data)
-	if !strings.Contains(release, "sha256sum -- *.tar.gz *.zip > SHA256SUMS") {
+	if !strings.Contains(release, "sha256sum -- *.tar.gz *.zip install.sh tidemail-icon.png > SHA256SUMS") {
 		t.Errorf("release.yml must use dash-safe -- globs while keeping bare filenames in SHA256SUMS")
 	}
 	for _, unwanted := range []string{
