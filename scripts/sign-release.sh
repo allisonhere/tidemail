@@ -45,10 +45,17 @@ release_immutable_state() {
   for attempt in 1 2 3; do
     if out=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .immutable 2>&1); then
       case "$out" in
-        true|false) printf '%s' "$out"; return 0 ;;
+        true|false)
+          if [ "$out" = true ] || [ "$attempt" -eq 3 ]; then
+            printf '%s' "$out"
+            return 0
+          fi
+          ;;
       esac
     fi
-    [ "$attempt" -eq 3 ] || sleep 1
+    if [ "$attempt" -lt 3 ]; then
+      sleep "$attempt"
+    fi
   done
   printf '%s' "$out" >&2
   return 1
