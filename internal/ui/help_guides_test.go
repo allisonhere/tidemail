@@ -15,10 +15,10 @@ func guideType(m Model, s string) Model {
 
 func TestHelpGuideSearchAndScroll(t *testing.T) {
 	m := guideType(helpModel(t, 70, 22), "g")
-	m = guideType(guideType(m, "/"), "FiLTeRs")
+	m = guideType(guideType(m, "/"), "StOp WaItInG")
 	m = helpPress(m, tea.KeyMsg{Type: tea.KeyEnter})
-	if got := m.helpVP.View(); !strings.Contains(got, "Filters move") || m.helpVP.AtTop() {
-		t.Fatalf("expected a jump to the Filters section, got %q", got)
+	if got := m.helpVP.View(); !strings.Contains(got, "Stop waiting") || m.helpVP.AtTop() {
+		t.Fatalf("expected a jump to the Stop waiting passage, got %q", got)
 	}
 	first := m.helpVP.YOffset
 	m = guideType(m, "n")

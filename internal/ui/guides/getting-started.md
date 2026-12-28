@@ -290,8 +290,8 @@ Keys are case-sensitive: `s` and `S` are different. A capital letter means hold
 ## Where to go next
 
 - **Change the colors:** press `T` to try the built-in [themes](themes.md).
-- **Tidy your inbox automatically:** see [Filters](reading-and-organizing-mail.md#filters).
-- **Learn more about reading and sorting mail:** [Read and organize mail](reading-and-organizing-mail.md).
+- **Tidy your inbox automatically:** see [Filters](filters.md).
+- **Learn more about reading and sorting mail:** [Read and organize mail](reading-mail.md).
 - **Signatures, attachments and templates:** [Write mail](writing-mail.md).
 - **Every key in one list:** [Keyboard shortcuts](keyboard-shortcuts.md).
 - **A picture tour:** [Screenshots](screenshots.md).

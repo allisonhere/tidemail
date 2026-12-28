@@ -58,6 +58,8 @@ Plugin permissions are not an OS sandbox. Install only plugins you trust. See [P
 
 ## Using it
 
+This is a quick tour. [PGP encryption and signing](pgp-encryption-and-signing.md) covers every detail, including what to check before you send encrypted mail.
+
 **Read protected mail**
 
 1. Select an encrypted or signed message in the list.

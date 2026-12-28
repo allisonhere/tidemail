@@ -54,8 +54,11 @@ type guideMark struct {
 // in reading order, then include all remaining reference pages by filename.
 var guideLibrary = sync.OnceValue(func() []helpSection {
 	order := strings.Fields(`index getting-started installation first-run accounts-and-authentication
-		reading-and-organizing-mail writing-mail contacts keyboard-shortcuts settings themes
-		configuration-files screenshots plugins plugin-catalog cli-reference architecture
+		reading-mail searching-mail conversations folders tags deleting-and-undo
+		needs-you-and-waiting-on-them filters retention writing-mail attachments
+		sending-and-the-outbox sending-identities contacts keyboard-shortcuts settings themes
+		configuration-files troubleshooting screenshots plugins plugin-catalog
+		pgp-encryption-and-signing cli-reference architecture
 		plugin-overview plugin-getting-started plugin-api plugin-ui`)
 	entries, err := guideFiles.ReadDir("guides")
 	if err != nil {

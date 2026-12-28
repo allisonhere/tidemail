@@ -8,7 +8,7 @@ These screenshots use fictional accounts and mail from TideMail’s bundled demo
 
 *Browse messages from multiple accounts while keeping the selected message visible.*
 
-[Read the guide](reading-and-organizing-mail.md).
+[Read the guide](reading-mail.md).
 
 ## Reading HTML mail
 
@@ -16,7 +16,7 @@ These screenshots use fictional accounts and mail from TideMail’s bundled demo
 
 *Read an HTML newsletter and inspect the domains of its links.*
 
-[Read the guide](reading-and-organizing-mail.md).
+[Read the guide](reading-mail.md).
 
 ## Writing mail
 

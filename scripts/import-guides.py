@@ -28,15 +28,21 @@ Press `/` to search or `o` to open the current guide online with pictures.
 
 - [Install TideMail](installation.md) or [add your first account](first-run.md).
 - [Get an app password](accounts-and-authentication.md#app-passwords-and-sign-in) or [sign in with Outlook](accounts-and-authentication.md#outlook-oauth-sign-in).
-- [Sync your mail](first-run.md#sync-your-mail) or [fix common setup problems](getting-started.md#common-problems).
+- [Sync your mail](first-run.md#sync-your-mail) or [fix a setup problem](troubleshooting.md#setting-up-an-account).
 
-## Work with mail
+## Read and organize mail
 
-- [Read and organize mail](reading-and-organizing-mail.md) or [find older messages on the server](reading-and-organizing-mail.md#search-mail).
-- [Write a message](writing-mail.md#composing), [open attachments](writing-mail.md#saving-and-opening-attachments) or [manage contacts](contacts.md).
-- [Undo a send or retry a failed delivery](writing-mail.md#sending-and-the-outbox).
-- [Sort mail with filters](reading-and-organizing-mail.md#filters) or [move old mail on a schedule](reading-and-organizing-mail.md#retention).
-- [Follow up on replies](reading-and-organizing-mail.md#waiting-on-them) or [snooze a conversation](reading-and-organizing-mail.md#snooze).
+- [Read mail](reading-mail.md), [search it](searching-mail.md) or [find older messages on the server](searching-mail.md#search-the-servers).
+- [Follow a conversation](conversations.md), [tag mail](tags.md) or [manage folders](folders.md).
+- [Delete mail and undo a mistake](deleting-and-undo.md).
+- [Sort mail with filters](filters.md) or [move old mail on a schedule](retention.md).
+- [See what needs you, follow up on replies](needs-you-and-waiting-on-them.md) or [snooze a conversation](needs-you-and-waiting-on-them.md#snooze).
+
+## Write mail
+
+- [Write or reply to a message](writing-mail.md), [add or open attachments](attachments.md) or [manage contacts](contacts.md).
+- [Undo a send or retry a failed delivery](sending-and-the-outbox.md).
+- [Send from another address](sending-identities.md) or [insert a template](writing-mail.md#templates).
 
 ![TideMail inbox with account folders, tagged messages and a reading pane](images/inbox.png)
 
@@ -47,8 +53,12 @@ The [screenshot tour](screenshots.md) uses fictional mail.*
 
 - [Look up a keyboard shortcut](keyboard-shortcuts.md) or [learn how to search Help](keyboard-shortcuts.md#search-help-and-read-guides).
 - [Change settings](settings.md), [choose a theme](themes.md) or [create one in Theme Studio](catalog-theme-studio.md).
-- [Use plugins](plugins.md), [browse the catalog](plugin-catalog.md) or [sign and encrypt mail with PGP](catalog-pgp.md).
+- [Use plugins](plugins.md), [browse the catalog](plugin-catalog.md) or [sign and encrypt mail with PGP](pgp-encryption-and-signing.md).
 - [Edit configuration files](configuration-files.md) or [use the command line](cli-reference.md).
+
+## When something goes wrong
+
+- [Find your problem in Troubleshooting](troubleshooting.md), [read the logs](troubleshooting.md#logs) or [report a bug](troubleshooting.md#reporting-a-bug).
 
 ## Build and extend TideMail
 
@@ -57,28 +67,6 @@ The [screenshot tour](screenshots.md) uses fictional mail.*
 - [Look up the plugin API](plugin-api.md) or [build a plugin screen](plugin-ui.md).
 - [Use development flags](development-flags.md) or [set up Google OAuth for a release](google-oauth-release.md).
 '''
-
-HELP_KEYS = '''## Search Help and read guides
-
-Press `?` to open Help. Press `g` to switch between keyboard shortcuts and
-the guides, or choose **Guides** at the bottom of the shortcuts list. In
-either view, press `/` to search, `Enter` to apply the search or `Esc` to
-clear it.
-
-| In the guides | Key |
-| --- | --- |
-| Choose a guide | `↑` or `↓` |
-| Read the selected guide | `Enter` or `→` |
-| Scroll one page | `PgUp` or `PgDn` |
-| Jump to the start or end of the guide | `Home` or `End` |
-| Jump to the next or previous match | `n` or `N` |
-| Select the next or previous link | `Tab` or `Shift+Tab` |
-| Follow the selected link | `Enter` |
-| Return to the previous guide | `Backspace` |
-| Return to the list | `←` |
-| Go back to the shortcuts from the list | `←` or `g` |
-| Open the current guide online with pictures | `o` |
-| Close Help | `q` |'''
 
 # Titles must make sense outside a sidebar (e.g. in terminal search results).
 TITLES = {
@@ -99,28 +87,12 @@ TITLES = {
     'plugin-views': 'Structured plugin views',
 }
 
-# Give long, previously unheaded stretches of the user guide link targets.
-SECTIONS = {
-    '- Gmail: Google Account': 'App passwords and sign-in',
-    'After you add an account, press': 'Sync your mail',
-    'Press `/` to search, `u`': 'Search mail',
-    'With **Focus line** on,': 'Reading links and opening mail in a browser',
-    '`d` moves a message to Trash': 'Deleting mail and undoing changes',
-    'Each delete, archive or move also writes': 'Checking logs',
-    'Receipt tables keep item descriptions': 'HTML mail and images',
-    'By default, search only reaches': 'Cached mail and sync limits',
-    'After delivery, TideMail saves': 'Sending and the Outbox',
-    'When replying, the quoted original': 'Editing a message',
-    'Mouse-driven text selection': 'Mouse support',
-    '- Display: theme, icons': 'Settings by section',
-}
-
 DIAGRAMS = {
     'getting-started-1': 'Install and open TideMail, add an account, fetch mail, then read and reply.',
     'getting-started-2': 'Choose an app password for Gmail, Yahoo or iCloud, browser sign-in for Outlook, or Custom for other providers.',
     'first-run-1': 'TideMail checks SRV records, then the MX provider, then domain autoconfiguration before asking for manual settings.',
-    'reading-and-organizing-mail-1': 'Search cached mail with /, search servers with Ctrl+G, or edit the query to return to cached results.',
-    'writing-mail-1': 'Undo a send during the delay, retry a failed send in the Outbox or check Sent after an interruption.',
+    'searching-mail-1': 'Search cached mail with /, search servers with Ctrl+G, or edit the query to return to cached results.',
+    'sending-and-the-outbox-1': 'Undo a send during the delay, retry a failed send in the Outbox or check Sent after an interruption.',
     'cli-reference-1': 'Agent mode checks the command capability and requires approval for sends.',
 }
 
@@ -136,19 +108,9 @@ def article(path, diagrams):
     text = path.read_text(encoding='utf-8')
     if name in TITLES:
         text = '# ' + TITLES[name] + '\n' + text.partition('\n')[2]
-    text = re.sub(r'\n---\n\n\[Source in TideMail at .*\n?\Z', '', text)
     text = re.sub(r'^<!-- drift:.* -->\n', '', text, flags=re.M)
     text = text.replace(' Click an image to view it at full size.', '')
-    text = text.replace('Verification),\n  or sign in with OAuth (below)', 'Verification)')
-    text = text.replace('Search only reaches mail TideMail has cached.',
-                        'By default, search only reaches mail TideMail has cached.')
     text = text.replace('the Plugin API v1 docs in', 'the')
-    if name == 'keyboard-shortcuts':
-        text = text.replace('## PGP encryption and signing', HELP_KEYS + '\n\n## PGP encryption and signing')
-    if name == 'getting-started':
-        text = text.replace('**Press `:` to see a menu of actions.**',
-                            'Press `g` in Help to switch to the [guides](Keyboard-shortcuts#search-help-and-read-guides).\n\n'
-                            '**Press `:` to see a menu of actions.**')
     if name == 'cli-reference':
         text = text.replace('## How agent checks apply\n', '''## How agent checks apply
 
@@ -157,9 +119,6 @@ TideMail refuses commands that lack the required capability. A send also needs
 approval with `--yes` or the preview. Once these checks pass, the normal CLI
 rules still apply.
 ''')
-    for start, heading in SECTIONS.items():
-        marker = '\n\n' + start
-        text = text.replace(marker, '\n\n## ' + heading + marker, 1)
 
     number = 0
 

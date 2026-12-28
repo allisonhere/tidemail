@@ -46,7 +46,7 @@ signature_html_file = "~/sigs/side.html"  # blank uses the account's
 
 Each `[[account.identity]]` belongs to the `[[account]]` above it and is written
 by the **Identities** list in the account form (see
-[Sending identities](writing-mail.md#sending-identities)). An identity whose `from` is not an
+[Sending identities](sending-identities.md)). An identity whose `from` is not an
 email address is skipped with a warning when TideMail starts, and the account
 form will not save the account until it is fixed.
 
@@ -90,7 +90,7 @@ it automatically; in replies and forwards it appears before quoted correspondenc
 Move the symbol to change placement, or delete it to send without a signature.
 The actual signature stays out of the editor and uses the sending account selected
 when you send, or the identity's signature when you send as an
-[identity](writing-mail.md#sending-identities). An empty signature simply removes the marker.
+[identity](sending-identities.md). An empty signature simply removes the marker.
 
 Keep at most one marker, in its own paragraph with blank lines around it. Spaces
 or tabs around it are allowed unless indentation makes it a Markdown code block.
