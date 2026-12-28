@@ -363,6 +363,70 @@ func TestQuickTagCreatesATag(t *testing.T) {
 	}
 }
 
+// The open message's header shows its tags as they are now, however they changed.
+func TestReaderHeaderFollowsTagChanges(t *testing.T) {
+	f := newTagFixture(t, 1)
+	f.define(0, "order", "order")
+	f.m.width, f.m.height = 120, 34
+	f.m.setViewportForCurrentRow()
+	message := *f.m.currentContentMessage()
+	header := func() string { return strings.Join(f.m.contentLines, "\n") }
+	apply := func(msg tea.Msg) {
+		next, _ := f.m.Update(msg)
+		f.m = next.(Model)
+	}
+	tag := func(keys ...string) {
+		f.finish(f.press(keys...))
+		apply(f.m.visibleTagMessagesCmd()()) // the reload a saved tag asks for
+	}
+	if strings.Contains(header(), "ORDER") {
+		t.Fatalf("tagged too early:\n%s", header())
+	}
+	tag("#", "o", "r", "d", "enter")
+	if !strings.Contains(header(), "ORDER") {
+		t.Fatalf("header does not show the new tag:\n%s", header())
+	}
+
+	// Renamed in Settings: the message itself does not change.
+	f.m.overlay = overlaySettings
+	f.define(0, "order", "purchase")
+	f.m.reloadMailTags()
+	f.m.overlay = overlayNone
+	apply(idleTestMsg{})
+	if !strings.Contains(header(), "PURCHASE") {
+		t.Fatalf("header kept the old name:\n%s", header())
+	}
+
+	// Corrected with e.
+	apply(classificationOverrideCmd(f.database, message.ID, db.ClassificationNeedsReply, "true", false)())
+	if !strings.Contains(header(), "REPLY") {
+		t.Fatalf("header does not show the correction:\n%s", header())
+	}
+
+	tag("#", "enter")
+	if strings.Contains(header(), "PURCHASE") || !strings.Contains(header(), "REPLY") {
+		t.Fatalf("header kept a removed tag:\n%s", header())
+	}
+}
+
+// idleTestMsg is an event that does nothing by itself.
+type idleTestMsg struct{}
+
+func BenchmarkRefreshContentTags(b *testing.B) {
+	m := NewModel(nil, config.DefaultConfig(), "dev", false)
+	m.width, m.height = 120, 34
+	m.accounts = []db.Account{{ID: 1, Name: "Personal"}}
+	m.mailboxes = []db.Mailbox{{ID: 7, AccountID: 1, Name: "INBOX"}}
+	for i := range 2000 {
+		m.filteredMessages = append(m.filteredMessages, db.Message{ID: int64(i + 1), MailboxID: 7, Flags: []string{"$label1", "order", "photo"}, BodyText: "body"})
+	}
+	m.setViewportMessage(m.filteredMessages[1999])
+	b.ReportAllocs()
+	for b.Loop() {
+		m.refreshContentTags()
+	}
+}
+
 // Tagging and archiving in one go: the archive must not take the message away
 // before its tag is on it.
 func TestArchiveWaitsForItsTag(t *testing.T) {

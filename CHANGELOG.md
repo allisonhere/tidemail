@@ -55,6 +55,9 @@ All notable changes to TideMail are documented in this file.
   date. TideMail can't compare that version, so it says so and names the latest
   release instead.
 - Update messages and the quit window say TideMail instead of Tide.
+- The tags above an open message update right away when you change them, when a
+  plugin or a sync does, and when you rename or recolor a tag. They stayed as they
+  were until you resized the window or restarted.
 - `c` copies an AI summary, as its window says, and `m` saves it. Only capital `C`
   and `M` worked.
 

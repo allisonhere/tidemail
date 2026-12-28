@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -422,6 +423,8 @@ func (m *Model) setViewportMessage(msg db.Message) {
 		len(msg.BodyHTML)+len(msg.BodyText)+len(m.contentAttachments),
 		m.imageRenderKey(msg.ID),
 	)
+	m.contentTags = m.messageTags(&msg)
+	key.tags = m.renderContentMessageTags(msg, m.contentBodyWidth())
 	vc := m.viewportContentFor(key, func() renderedContent { return m.renderMessageContentLayout(msg) })
 	m.contentSearchMatches = collectSearchMatches(vc.content, m.contentSearchQuery)
 	m.viewport.SetContent(vc.content)
@@ -585,6 +588,10 @@ func (m *Model) setViewportThread(thread messageThread) {
 		fingerprint += len(tm.BodyHTML) + len(tm.BodyText)
 	}
 	key := m.viewportContentKey("thread:"+thread.Key, fingerprint, m.threadImageRenderKey(thread))
+	m.contentTags = m.messageTags(&rep)
+	for _, tm := range thread.Messages {
+		key.tags += m.renderContentMessageTags(tm, m.contentBodyWidth()) + "\n"
+	}
 	vc := m.viewportContentFor(key, func() renderedContent { return m.renderThreadContentLayout(thread) })
 	m.contentSearchMatches = collectSearchMatches(vc.content, m.contentSearchQuery)
 	m.viewport.SetContent(vc.content)
@@ -748,13 +755,32 @@ func (m Model) renderContentMessageTags(msg db.Message, width int) string {
 	if !m.cfg.Display.ShowMessageTagsInHeader || width < 1 {
 		return ""
 	}
-	tags := m.mergeMessageTags(m.annotationTags(msg.ID), msg)
-	chips := layoutTags(tags, m.tagStyle(), m.tagEnds(), m.iconsEnabled() && !m.styles.PlainUI, max(1, width-1))
+	chips := layoutTags(m.messageTags(&msg), m.tagStyle(), m.tagEnds(), m.iconsEnabled() && !m.styles.PlainUI, max(1, width-1))
 	if len(chips) == 0 {
 		return ""
 	}
 	base := lipgloss.NewStyle().Background(m.styles.Theme.Bg).Foreground(m.styles.Theme.Fg)
 	return base.Width(width).Render(" " + m.renderChips(chips, base))
+}
+
+// messageTags is the message's local and server tags, as its header shows them.
+func (m *Model) messageTags(msg *db.Message) []annotationTag {
+	return m.mergeMessageTags(m.annotationTags(msg.ID), *msg)
+}
+
+// refreshContentTags redraws the open message when its tags no longer match its
+// header: tagged with # or e, by a plugin or a sync, or a tag renamed or given
+// another color. It runs after every event, so no source of tags has to remember
+// the reading pane, and so it must stay cheap when nothing changed.
+func (m *Model) refreshContentTags() {
+	if m.contentMessageID == 0 || m.overlay != overlayNone {
+		return // behind a dialog it can wait until the dialog closes
+	}
+	msg := m.currentContentMessage()
+	if msg == nil || slices.Equal(m.messageTags(msg), m.contentTags) {
+		return
+	}
+	m.setViewportMessage(*msg)
 }
 
 // renderFullHeaders renders the toggleable full-header block (Date, From, To,

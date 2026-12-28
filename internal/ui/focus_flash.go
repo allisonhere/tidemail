@@ -28,10 +28,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return next, cmd
 	}
+	nm.refreshContentTags()
 	if tick, ok := nm.flash.Moved(was, nm.focusName()); ok {
 		return nm, tea.Batch(cmd, nm.backgroundBuilder(func() tea.Cmd { return flashTick(tick) }))
 	}
-	return next, cmd
+	return nm, cmd
 }
 
 // focusName is the pane that has the keyboard, or "" while a dialog does.

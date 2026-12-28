@@ -122,6 +122,9 @@ type viewportCacheKey struct {
 	actionableLinks         bool
 	fingerprint             int
 	imageKey                string
+	// tags is the drawn row of tags in the header, which changes while the
+	// message stays the same.
+	tags string
 }
 
 // renderedContent carries LINKS row locations through the final pane layout.

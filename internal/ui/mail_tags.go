@@ -61,7 +61,7 @@ func (m *Model) reloadMailTags() {
 // takes the theme's tone. A color the user chose is kept in the config but drawn
 // as the gray of the same lightness, so it still tells tags apart without
 // breaking the monochrome palette.
-func (m Model) mailTagColor(d mailtag.Definition) string {
+func (m *Model) mailTagColor(d mailtag.Definition) string {
 	if !m.styles.Mono || d.Color == "" {
 		return d.Color
 	}

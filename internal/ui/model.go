@@ -273,6 +273,7 @@ type Model struct {
 	contentLinkContext  string
 	contentFocusedLink  string
 	contentMessageID    int64
+	contentTags         []annotationTag // the tags in the header as last drawn
 	contentDraftID      int64
 	contentFocusPending bool // viewport currently has no focusable line
 	contentFocusLine    int
