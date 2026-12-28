@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/allisonhere/tidemail/internal/db"
@@ -73,10 +72,39 @@ func (m *Model) openMovePicker(messages []db.Message) {
 }
 
 func (m *Model) refreshMovePickerEntries() {
-	m.movePicker.entries = buildMoveEntries(m.mailboxes, m.movePicker.accountID, m.movePicker.currentPath, m.movePicker.sources)
+	m.movePicker.entries = buildMoveEntries(m.moveMailboxes(), m.movePicker.accountID, m.movePicker.currentPath, m.movePicker.sources)
 	m.movePicker.cursor = clamp(m.movePicker.cursor, 0, max(0, len(m.movePicker.entries)-1))
 }
 
+// moveMailboxes is the picker's account's folders in the order the sidebar has
+// with everything expanded and hidden folders shown. Folders that can't hold mail
+// have no row there, so they come last.
+func (m *Model) moveMailboxes() []db.Mailbox {
+	accountID := m.movePicker.accountID
+	byID := make(map[int64]db.Mailbox)
+	for _, mb := range m.mailboxes {
+		if mb.AccountID == accountID {
+			byID[mb.ID] = mb
+		}
+	}
+	ordered := make([]db.Mailbox, 0, len(byID))
+	view := folderView{prefs: m.mailboxPrefs, showHidden: true}
+	for _, row := range buildSidebarRows([]db.Account{{ID: accountID}}, m.mailboxes, nil, nil, view) {
+		if mb, ok := byID[row.mailboxID]; ok && row.kind == rowKindMailbox {
+			ordered = append(ordered, mb)
+			delete(byID, mb.ID)
+		}
+	}
+	for _, mb := range m.mailboxes {
+		if _, left := byID[mb.ID]; left {
+			ordered = append(ordered, mb)
+		}
+	}
+	return ordered
+}
+
+// buildMoveEntries lists the folders directly below currentPath, in the order
+// mailboxes first reaches each of them or something inside it.
 func buildMoveEntries(mailboxes []db.Mailbox, accountID int64, currentPath string, sources map[int64]bool) []moveEntry {
 	delimiter := moveDelimiter(mailboxes, accountID, currentPath)
 	var entries []moveEntry
@@ -90,6 +118,7 @@ func buildMoveEntries(mailboxes []db.Mailbox, accountID int64, currentPath strin
 	childByName := make(map[string]moveEntry)
 	childHasChildren := make(map[string]bool)
 	childSelectable := make(map[string]bool)
+	var keys []string
 	for _, mb := range mailboxes {
 		if mb.AccountID != accountID || mb.Name == "" {
 			continue
@@ -102,7 +131,10 @@ func buildMoveEntries(mailboxes []db.Mailbox, accountID int64, currentPath strin
 		childName := parts[len(currentParts)]
 		childPath := strings.Join(parts[:len(currentParts)+1], moveMailboxDelimiter(mb))
 		key := strings.ToLower(childName)
-		entry := childByName[strings.ToLower(childName)]
+		entry, seen := childByName[key]
+		if !seen {
+			keys = append(keys, key)
+		}
 		entry.label = childName
 		entry.path = childPath
 		entry.isDir = true
@@ -116,15 +148,10 @@ func buildMoveEntries(mailboxes []db.Mailbox, accountID int64, currentPath strin
 		}
 		childByName[key] = entry
 	}
-	keys := make([]string, 0, len(childByName))
-	for key := range childByName {
-		if childSelectable[key] || childHasChildren[key] {
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
 	for _, key := range keys {
-		entries = append(entries, childByName[key])
+		if childSelectable[key] || childHasChildren[key] {
+			entries = append(entries, childByName[key])
+		}
 	}
 	return entries
 }
@@ -201,7 +228,7 @@ func moveParentPath(path, delimiter string) string {
 }
 
 // moveFilterCandidates lists every folder in the account that a message can be
-// moved into, in name order.
+// moved into, in the order of mailboxes.
 func moveFilterCandidates(mailboxes []db.Mailbox, accountID int64, sources map[int64]bool) []folderCandidate {
 	var out []folderCandidate
 	for _, mb := range mailboxes {
@@ -210,15 +237,12 @@ func moveFilterCandidates(mailboxes []db.Mailbox, accountID int64, sources map[i
 		}
 		out = append(out, folderCandidate{mailboxID: mb.ID, label: mb.Name})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return strings.ToLower(out[i].label) < strings.ToLower(out[j].label)
-	})
 	return out
 }
 
 // refreshMoveFilterEntries rebuilds the flat result list from the filter text.
 func (m *Model) refreshMoveFilterEntries() {
-	ranked := rankFolders(m.movePicker.filterInput.Value(), moveFilterCandidates(m.mailboxes, m.movePicker.accountID, m.movePicker.sources))
+	ranked := rankFolders(m.movePicker.filterInput.Value(), moveFilterCandidates(m.moveMailboxes(), m.movePicker.accountID, m.movePicker.sources))
 	entries := make([]moveEntry, len(ranked))
 	for i, c := range ranked {
 		entries[i] = moveEntry{label: c.label, mailboxID: c.mailboxID, isConfirm: true, filtered: true}

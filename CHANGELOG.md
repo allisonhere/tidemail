@@ -15,6 +15,9 @@ All notable changes to TideMail are documented in this file.
   they all have removes it, `Tab` keeps the list open, and a new name creates a
   tag. Requested by @norik1931
   ([#295](https://github.com/allisonhere/tidemail/issues/295)).
+- The move picker (`m`) lists folders in the sidebar's order, including the order
+  you set with `Shift+J` / `Shift+K`, instead of by name. Requested by @norik1931
+  ([#317](https://github.com/allisonhere/tidemail/issues/317)).
 - **Settings → Display → Highlight in account color** draws the highlighted
   message in its account's color in Unified Inbox, Needs You, Waiting on Them,
   Snoozed and search results. It is off by default. Requested by @norik1931

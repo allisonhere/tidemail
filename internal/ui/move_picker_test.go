@@ -169,6 +169,97 @@ func movePickerTestModel() Model {
 	return m
 }
 
+// The picker lists folders as the sidebar does, at every level and before a
+// filter is typed (#317).
+func TestMovePickerFollowsTheSidebarOrder(t *testing.T) {
+	folders := func(delimiter string, names ...string) []db.Mailbox {
+		var out []db.Mailbox
+		for i, name := range names {
+			mb := db.Mailbox{ID: int64(i + 1), AccountID: 10, Delimiter: delimiter, Name: strings.TrimPrefix(name, "!")}
+			if mb.Name != name {
+				mb.Flags = []string{"\\Noselect"}
+			}
+			out = append(out, mb)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		mailboxes  []db.Mailbox
+		order      map[string]int
+		hidden     string
+		inside     string
+		tree, flat string
+	}{
+		"never reordered": {
+			mailboxes: folders("/", "INBOX", "Alpha", "Zulu", "Trash", "Sent"),
+			tree:      "Sent,Trash,Alpha,Zulu",
+			flat:      "Sent,Trash,Alpha,Zulu",
+		},
+		"reordered, a new folder last": {
+			mailboxes: folders("/", "INBOX", "Alpha", "Orders", "Photos", "Sent", "Brand new"),
+			order:     map[string]int{"Photos": 10, "Orders": 20, "Sent": 30, "Alpha": 40},
+			tree:      "Photos,Orders,Sent,Alpha,Brand new",
+			flat:      "Photos,Orders,Sent,Alpha,Brand new",
+		},
+		"hidden folders stay listed": {
+			mailboxes: folders("/", "INBOX", "Alpha", "Orders"),
+			order:     map[string]int{"Orders": 10, "Alpha": 20},
+			hidden:    "Orders",
+			tree:      "Orders,Alpha",
+			flat:      "Orders,Alpha",
+		},
+		"subfolders": {
+			mailboxes: folders("/", "INBOX", "Work", "Work/A", "Work/B", "Work/C"),
+			order:     map[string]int{"Work/C": 10, "Work/A": 20, "Work/B": 30},
+			inside:    "Work",
+			tree:      "move here,..,C,A,B",
+			flat:      "Work,Work/C,Work/A,Work/B",
+		},
+		"everything under INBOX": {
+			mailboxes: folders(".", "INBOX", "INBOX.Alpha", "INBOX.Zulu"),
+			order:     map[string]int{"INBOX.Zulu": 10, "INBOX.Alpha": 20},
+			inside:    "INBOX",
+			tree:      "..,Zulu,Alpha",
+			flat:      "INBOX.Zulu,INBOX.Alpha",
+		},
+		"a parent that holds no mail goes where its subfolders are": {
+			mailboxes: folders("/", "INBOX", "Alpha", "!Work", "Work/Client"),
+			order:     map[string]int{"Work/Client": 10, "Alpha": 20},
+			tree:      "Work,Alpha",
+			flat:      "Work/Client,Alpha",
+		},
+		"Gmail's own folders before labels": {
+			mailboxes: folders("/", "INBOX", "Alpha", "Orders", "![Gmail]", "[Gmail]/All Mail", "[Gmail]/Trash"),
+			order:     map[string]int{"Orders": 10, "Alpha": 20},
+			tree:      "[Gmail],Orders,Alpha",
+			flat:      "[Gmail]/All Mail,[Gmail]/Trash,Orders,Alpha",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := movePickerTestModel()
+			m.mailboxes = append(tc.mailboxes, db.Mailbox{ID: 99, AccountID: 20, Name: "Elsewhere", Delimiter: "/"})
+			prefs := map[string]db.MailboxPref{}
+			for folder, order := range tc.order {
+				prefs[folder] = db.MailboxPref{Order: order, Hidden: folder == tc.hidden}
+			}
+			m.mailboxPrefs = map[int64]map[string]db.MailboxPref{10: prefs}
+			// What is open in the sidebar must not matter.
+			m.collapsedSections = map[string]bool{"personal:10": true, "system:10": true, "folder:10:Work": true}
+			m.openMovePicker(m.messages)
+			m.movePicker.currentPath = tc.inside
+			m.refreshMovePickerEntries()
+			tree := strings.TrimPrefix(moveEntryLabels(m.movePicker.entries), "INBOX,")
+			if tree != tc.tree {
+				t.Errorf("tree = %s, want %s", tree, tc.tree)
+			}
+			m.refreshMoveFilterEntries()
+			if flat := moveEntryLabels(m.movePicker.entries); flat != tc.flat {
+				t.Errorf("filter list = %s, want %s", flat, tc.flat)
+			}
+		})
+	}
+}
+
 func moveEntryLabels(entries []moveEntry) string {
 	labels := make([]string, 0, len(entries))
 	for _, entry := range entries {

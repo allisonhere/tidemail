@@ -782,7 +782,8 @@ deleting, and moving messages still work. In the left pane:
   senders not in your address book into a separate `Unbekannt` folder.
 - `Shift+K` / `Shift+J` walk the selected folder up or down the tree one row at a
   time, and it is shown indented while it is inside a parent. Passing a sibling
-  just reorders it (the order is local to TideMail). Moving onto an open folder
+  just reorders it (the order is local to TideMail, and the move picker, `m`,
+  follows it). Moving onto an open folder
   that has subfolders puts it inside, as the first child going down or the last
   going up; moving past a parent's last or first subfolder takes it out, to just
   after or before that parent. Collapsed folders are stepped over, never entered.
@@ -838,7 +839,8 @@ word or path segment, or an exact piece of the name) come first.
   choose, `Enter` jumps to the folder in the sidebar, opening any collapsed
   account or parent folders on the way, and `Esc` cancels. The command palette
   has the same action, "Go to folder".
-- In the move picker (`m`), `/` switches from the tree to a flat, filtered list
+- The move picker (`m`) lists folders in the sidebar's order. In it, `/` switches
+  from the tree to a flat, filtered list
   of every folder in that account that the message(s) can move to. `Enter` moves
   straight to the highlighted folder, and `Esc` returns to the tree.
 
