@@ -51,6 +51,8 @@ All notable changes to TideMail are documented in this file.
 ### Fixed
 
 - `install.sh` no longer prints a stray `\n` in its error messages.
+- `install.sh` no longer deletes your other copies of TideMail when you choose the
+  folder with `INSTALL_DIR`. It tells you if one would still run first.
 - Checking for updates in a copy you built yourself no longer says it is up to
   date. TideMail can't compare that version, so it says so and names the latest
   release instead.

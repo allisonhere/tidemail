@@ -3,6 +3,8 @@ set -e
 
 REPO="allisonhere/tidemail"
 BINARY="tidemail"
+# Someone who picks the folder may want a second copy, so the others stay.
+KEEP_OTHERS="${INSTALL_DIR:-}"
 if [ -z "${INSTALL_DIR:-}" ]; then
   if [ -z "${HOME:-}" ]; then
     INSTALL_DIR=""
@@ -276,6 +278,7 @@ INSTALL_DIR_CANON=$(canon_dir "$INSTALL_DIR") || INSTALL_DIR_CANON=""
 # Walk *every* directory on PATH — not just the ones before our install dir.
 # Copies earlier on PATH would shadow the new build; copies later are already
 # shadowed by it but are still removed so `which -a ${BINARY}` stays clean.
+# With a folder the user chose, nothing is removed; the copies are only named.
 SHADOWED=""
 SHADOWED_CMD=""
 FOUND_INSTALLED=""
@@ -299,7 +302,7 @@ for dir in $PATH; do
     continue
   fi
 
-  if { [ -w "$dir" ] && rm -f "$candidate"; } || sudo_rm "$candidate"; then
+  if [ -z "$KEEP_OTHERS" ] && { { [ -w "$dir" ] && rm -f "$candidate"; } || sudo_rm "$candidate"; }; then
     if [ -n "$PASSED_INSTALL_DIR" ]; then
       success "Removed shadowed ${candidate} that appeared later on PATH"
     else
@@ -308,7 +311,7 @@ for dir in $PATH; do
     continue
   fi
 
-  # Still there — no sudo, no terminal to prompt on, or the user declined.
+  # Still there — kept, no sudo, no terminal to prompt on, or the user declined.
   # A later copy is harmless (ours already wins); just note it. An earlier
   # copy still shadows us: print the command to finish the job and stop.
   if [ -n "$PASSED_INSTALL_DIR" ]; then
@@ -316,7 +319,8 @@ for dir in $PATH; do
     continue
   fi
   SHADOWED="$candidate"
-  SHADOWED_CMD="sudo rm -f $(quote_path "$candidate")"
+  SHADOWED_CMD="rm -f $(quote_path "$candidate")"
+  [ -w "$dir" ] || SHADOWED_CMD="sudo ${SHADOWED_CMD}"
   break
 done
 IFS=$OLD_IFS

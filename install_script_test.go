@@ -74,6 +74,51 @@ func TestInstallScriptRemovesWritableStaleBinaryEarlierOnPath(t *testing.T) {
 	}
 }
 
+// Choosing the folder must never cost someone another copy, wherever it is on PATH.
+func TestInstallScriptKeepsOtherCopiesWhenTheFolderIsChosen(t *testing.T) {
+	for _, onPath := range []bool{true, false} {
+		tmp := t.TempDir()
+		archive := writeInstallTestArchive(t, tmp, "tidemail test-version", 0)
+		fakeBin := filepath.Join(tmp, "fakebin")
+		writeInstallTestTools(t, fakeBin, archive, "")
+		earlier := filepath.Join(tmp, "earlier", "tidemail")
+		later := filepath.Join(tmp, ".local", "bin", "tidemail")
+		for _, other := range []string{earlier, later} {
+			if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeExecutable(t, other, "#!/bin/sh\necho other\n")
+		}
+		chosen := filepath.Join(tmp, "chosen")
+		dirs := []string{fakeBin, filepath.Dir(earlier)}
+		if onPath {
+			dirs = append(dirs, chosen)
+		}
+
+		cmd := exec.Command("sh", "install.sh")
+		cmd.Env = append(installBaseEnv(),
+			"HOME="+tmp,
+			"INSTALL_DIR="+chosen,
+			"PATH="+installTestPath(t, append(dirs, filepath.Dir(later))...),
+		)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("install.sh failed: %v\n%s", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(chosen, "tidemail")); err != nil {
+			t.Fatalf("nothing installed in the chosen folder: %v\n%s", err, out)
+		}
+		for _, other := range []string{earlier, later} {
+			if body, err := os.ReadFile(other); err != nil || !strings.Contains(string(body), "echo other") {
+				t.Errorf("on PATH %v: %s was touched: %v\n%s", onPath, other, err, out)
+			}
+		}
+		if want := "Remove it with: rm -f '" + earlier + "'"; !strings.Contains(string(out), want) {
+			t.Errorf("on PATH %v: output lacks %q:\n%s", onPath, want, out)
+		}
+	}
+}
+
 func TestInstallScriptRemovesUnwritableStaleBinaryViaSudo(t *testing.T) {
 	tmp := t.TempDir()
 	archive := writeInstallTestArchive(t, tmp, "tidemail test-version", 0)
