@@ -817,7 +817,7 @@ func VerifiedManualInstallCommand(release ReleaseInfo) string {
 		return ""
 	}
 	url := strings.TrimSpace(release.InstallScriptURL)
-	const script = `sh -c 'set -e;f=$(mktemp);trap "rm -f \"$f\"" 0;curl -fsSL --proto =https --tlsv1.2 "%s" -o "$f";h=$(sha256sum "$f" 2>/dev/null||shasum -a 256 "$f" 2>/dev/null||openssl dgst -sha256 -r "$f");[ "${h%%%% *}" = "%s" ]||{ echo "Installer checksum mismatch" >&2;exit 1;};sh "$f"'`
+	const script = `sh -c 'set -e;f=$(mktemp);c(){ rm -f -- "$f";};trap c 0;curl -fsSL --proto =https --tlsv1.2 "%s" -o "$f";h=$(sha256sum "$f" 2>/dev/null||shasum -a 256 "$f" 2>/dev/null||openssl dgst -sha256 -r "$f");[ "${h%%%% *}" = "%s" ]||{ echo "Installer checksum mismatch" >&2;exit 1;};sh "$f"'`
 	return fmt.Sprintf(script, url, digest)
 }
 

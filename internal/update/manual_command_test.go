@@ -50,9 +50,13 @@ cp ` + "'" + strings.ReplaceAll(installer, "'", "'\\''") + "'" + ` "$out"
 	if command == "" {
 		t.Fatal("VerifiedManualInstallCommand returned empty")
 	}
+	weirdTmp := filepath.Join(tmp, "tmp $`dir")
+	if err := os.MkdirAll(weirdTmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	run := func() (string, error) {
 		cmd := exec.Command("sh", "-c", command)
-		cmd.Env = append(os.Environ(), "HOME="+tmp, "TMPDIR="+tmp, "PATH="+bin+":/usr/bin:/bin")
+		cmd.Env = append(os.Environ(), "HOME="+tmp, "TMPDIR="+weirdTmp, "PATH="+bin+":/usr/bin:/bin")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -61,6 +65,9 @@ cp ` + "'" + strings.ReplaceAll(installer, "'", "'\\''") + "'" + ` "$out"
 	}
 	if got, err := os.ReadFile(marker); err != nil || string(got) != "ran" {
 		t.Fatalf("verified installer did not run: %q, %v", got, err)
+	}
+	if entries, err := os.ReadDir(weirdTmp); err != nil || len(entries) != 0 {
+		t.Fatalf("temp files left behind: %v, err=%v", entries, err)
 	}
 
 	if err := os.Remove(marker); err != nil {

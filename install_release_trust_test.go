@@ -254,6 +254,9 @@ func TestSignReleaseRequiresDraftAndMatchingTaggedAssets(t *testing.T) {
 		}
 
 		gh := `#!/bin/sh
+if [ "$1" = "api" ]; then
+  case "$*" in *"--jq "*) ;; *) echo "api call missing --jq: $*" >&2; exit 1 ;; esac
+fi
 case "$1 $2" in
   "api repos/allisonhere/tidemail/commits/v9.8.7")
     if [ -f ` + shellQuote(filepath.Join(state, "tag-after-publish")) + ` ]; then
@@ -263,26 +266,46 @@ case "$1 $2" in
     fi
     exit 0 ;;
   "api repos/allisonhere/tidemail/immutable-releases") cat ` + shellQuote(filepath.Join(state, "immutable-enabled")) + ` || exit 1 ; exit 0 ;;
-  "api repos/allisonhere/tidemail/releases/tags/v9.8.7") cat ` + shellQuote(filepath.Join(state, "immutable")) + ` ; exit 0 ;;
+  "api repos/allisonhere/tidemail/releases/tags/v9.8.7")
+    if [ -f ` + shellQuote(filepath.Join(state, "immutable-seq")) + ` ]; then
+      line=$(head -n 1 ` + shellQuote(filepath.Join(state, "immutable-seq")) + `)
+      tail -n +2 ` + shellQuote(filepath.Join(state, "immutable-seq")) + ` > ` + shellQuote(filepath.Join(state, "immutable-seq.next")) + `
+      mv ` + shellQuote(filepath.Join(state, "immutable-seq.next")) + ` ` + shellQuote(filepath.Join(state, "immutable-seq")) + `
+      if [ "$line" = error ]; then echo "temporary api error" >&2; exit 1; fi
+      printf '%s\n' "$line"
+      exit 0
+    fi
+    cat ` + shellQuote(filepath.Join(state, "immutable")) + ` || exit 1
+    exit 0 ;;
   "run list")
     case "$*" in
-      *"--branch v9.8.7"*"--event push"*) printf '1 v9.8.7\n'; exit 0 ;;
+      *"--repo allisonhere/tidemail"*"--workflow release.yml"*"--commit ` + sha + `"*"--branch v9.8.7"*"--event push"*"--status success"*"--json databaseId,headBranch"*"--jq "*) ;;
       *) echo "unexpected run list args: $*" >&2; exit 1 ;;
-    esac ;;
+    esac
+    if [ -f ` + shellQuote(filepath.Join(state, "wrong-branch-run")) + ` ]; then
+      printf '9 v9.9.9\n'
+    else
+      printf '1 v9.8.7\n'
+    fi
+    exit 0 ;;
   "run download")
     shift 2
     dir=""
+    name=""
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --dir) shift; dir="$1" ;;
+        --name) shift; name="$1" ;;
       esac
       shift || break
     done
+    [ "$name" = release-SHA256SUMS ] || { echo "unexpected run download args: $*" >&2; exit 1; }
     mkdir -p "$dir"
     cp ` + shellQuote(filepath.Join(state, "workflow-SHA256SUMS")) + ` "$dir/SHA256SUMS"
     exit 0 ;;
   "release view") cat ` + shellQuote(filepath.Join(state, "draft")) + `; exit 0 ;;
   "release download")
+    case "$*" in *"--repo allisonhere/tidemail"*) ;; *) echo "unexpected release download args: $*" >&2; exit 1 ;; esac
     shift 2
     dir=""
     patterns=""
@@ -307,6 +330,7 @@ case "$1 $2" in
     done
     exit 0 ;;
   "release upload")
+    case "$*" in *"SHA256SUMS.sig"*"--repo allisonhere/tidemail"*"--clobber"*) ;; *) echo "unexpected release upload args: $*" >&2; exit 1 ;; esac
     printf 'upload\n' >> ` + shellQuote(filepath.Join(state, "calls")) + `
     if [ -f SHA256SUMS.sig ]; then
       cp SHA256SUMS.sig ` + shellQuote(filepath.Join(state, "uploaded.sig")) + `
@@ -314,6 +338,7 @@ case "$1 $2" in
     fi
     exit 0 ;;
   "release edit")
+    case "$*" in *"--repo allisonhere/tidemail"*"--draft=false"*"--latest"*) ;; *) echo "unexpected release edit args: $*" >&2; exit 1 ;; esac
     printf 'publish\n' >> ` + shellQuote(filepath.Join(state, "calls")) + `
     printf 'false\n' > ` + shellQuote(filepath.Join(state, "draft")) + `
     if [ -f ` + shellQuote(filepath.Join(state, "tamper-on-publish")) + ` ]; then
@@ -486,6 +511,43 @@ exit 1
 		out, err := runSign(t, f)
 		if err == nil || !strings.Contains(out, "could not check GitHub Immutable releases") {
 			t.Fatalf("immutable API error: err=%v out=\n%s", err, out)
+		}
+	})
+
+	t.Run("wrong branch workflow run rejects", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.state, "wrong-branch-run"), []byte("1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "has not finished") {
+			t.Fatalf("wrong branch run: err=%v out=\n%s", err, out)
+		}
+	})
+
+	for name, seq := range map[string]string{
+		"release immutable retry recovers after false": "false\ntrue\n",
+		"release immutable retry recovers after error": "error\ntrue\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := setup(t, true, nil)
+			if err := os.WriteFile(filepath.Join(f.state, "immutable-seq"), []byte(seq), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := runSign(t, f); err != nil {
+				t.Fatalf("%s: %v\n%s", name, err, out)
+			}
+		})
+	}
+
+	t.Run("release immutable persistent error aborts", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.state, "immutable-seq"), []byte("error\nerror\nerror\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "could not read immutable status") {
+			t.Fatalf("persistent immutable error: err=%v out=\n%s", err, out)
 		}
 	})
 

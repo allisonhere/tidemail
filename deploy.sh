@@ -1061,14 +1061,7 @@ readiness_checks() {
     else
       check_line fail "releases can't be signed: ${sign_problem##*$'\n'}"
     fi
-    local immutable_state
-    immutable_state=$(immutable_releases_state)
-    case "$immutable_state" in
-      enabled)  check_line ok "GitHub Immutable releases is enabled" ;;
-      disabled) check_line fail "GitHub Immutable releases is not enabled — enable it before the next release" ;;
-      error:*)  check_line fail "could not check GitHub Immutable releases: ${immutable_state#error:}" ;;
-      *)        check_line fail "could not check GitHub Immutable releases: $immutable_state" ;;
-    esac
+    check_immutable_releases_readiness
     if ! grep -qE '^ *draft: true *$' "$workflow" 2>/dev/null; then
       check_line fail "release.yml publishes releases before they are signed (no 'draft: true')"
     fi
@@ -1076,11 +1069,7 @@ readiness_checks() {
       case "$(release_sign_state "$ST_VERSION")" in
         signed)
           check_line ok "the latest release $ST_VERSION is signed"
-          if [ "$(gh release view "$ST_VERSION" --repo "$REPO" --json isImmutable --jq .isImmutable 2>/dev/null)" = true ]; then
-            check_line ok "the latest release $ST_VERSION is immutable"
-          else
-            check_line warn "$ST_VERSION is not immutable — enable GitHub Immutable releases before the next release"
-          fi
+          check_latest_release_immutable "$ST_VERSION"
           ;;
         draft)    check_line warn "$ST_VERSION is still a draft — choose Sign release to publish it" ;;
         unsigned) check_line warn "$ST_VERSION is public but unsigned — cut a new draft release; published releases cannot be signed" ;;
@@ -1912,6 +1901,26 @@ act_wait_assets() {
 }
 
 # ── Actions: signing ─────────────────────────────────────────────────────────
+
+check_immutable_releases_readiness() {
+  local state
+  state=$(immutable_releases_state)
+  case "$state" in
+    enabled)  check_line ok "GitHub Immutable releases is enabled" ;;
+    disabled) check_line fail "GitHub Immutable releases is not enabled — enable it before the next release" ;;
+    error:*)  check_line fail "could not check GitHub Immutable releases: ${state#error:}" ;;
+    *)        check_line fail "could not check GitHub Immutable releases: $state" ;;
+  esac
+}
+
+check_latest_release_immutable() {
+  local tag=$1
+  if [ "$(gh release view "$tag" --repo "$REPO" --json isImmutable --jq .isImmutable 2>/dev/null)" = true ]; then
+    check_line ok "the latest release $tag is immutable"
+  else
+    check_line warn "$tag is not immutable — enable GitHub Immutable releases before the next release"
+  fi
+}
 
 # immutable_releases_state prints enabled, disabled, or error:<detail>.
 immutable_releases_state() {
