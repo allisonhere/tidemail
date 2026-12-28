@@ -491,20 +491,20 @@ func TestCheckRejectsUnsignedRelease(t *testing.T) {
 	const releasesURL = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
 	const sumsURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS"
 	const sigURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS.sig"
-	for name, body := range map[string]string{
-		"signed":        `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`,
-		"bad signature": `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`,
-	} {
+	const installerURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh"
+	const validSums = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  install.sh\n"
+	body := `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"install.sh","browser_download_url":"` + installerURL + `"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`
+	for name := range map[string]struct{}{"signed": {}, "bad signature": {}} {
 		t.Run(name, func(t *testing.T) {
 			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch req.URL.String() {
 				case releasesURL:
 					return responseWithBody(http.StatusOK, body), nil
 				case sumsURL:
-					return responseWithBody(http.StatusOK, "abc  install.sh\n"), nil
+					return responseWithBody(http.StatusOK, validSums), nil
 				case sigURL:
 					if name == "signed" {
-						return responseWithBody(http.StatusOK, signRelease(testKey, "abc  install.sh\n", "v1.2.3")), nil
+						return responseWithBody(http.StatusOK, signRelease(testKey, validSums, "v1.2.3")), nil
 					}
 					return responseWithBody(http.StatusOK, "not a signature"), nil
 				}
@@ -520,6 +520,47 @@ func TestCheckRejectsUnsignedRelease(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatalf("Check rejected a signed release: %v", err)
+			}
+		})
+	}
+}
+
+func TestCheckRejectsSignedReleaseWithoutValidInstaller(t *testing.T) {
+	const releasesURL = "https://api.github.com/repos/allisonhere/tidemail/releases/latest"
+	const sumsURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS"
+	const sigURL = "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/SHA256SUMS.sig"
+	cases := map[string]struct {
+		body string
+		sums string
+		want string
+	}{
+		"missing asset": {
+			body: `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`,
+			sums: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  install.sh\n",
+			want: "no valid install.sh asset",
+		},
+		"missing checksum": {
+			body: `{"tag_name":"v1.2.3","assets":[{"name":"tidemail-linux-x86_64.tar.gz","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/tidemail-linux-x86_64.tar.gz"},{"name":"install.sh","browser_download_url":"https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh"},{"name":"SHA256SUMS","browser_download_url":"` + sumsURL + `"},{"name":"SHA256SUMS.sig","browser_download_url":"` + sigURL + `"}]}`,
+			sums: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other\n",
+			want: "no valid checksum for install.sh",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case releasesURL:
+					return responseWithBody(http.StatusOK, tc.body), nil
+				case sumsURL:
+					return responseWithBody(http.StatusOK, tc.sums), nil
+				case sigURL:
+					return responseWithBody(http.StatusOK, signRelease(testKey, tc.sums, "v1.2.3")), nil
+				}
+				return responseWithBody(http.StatusNotFound, "not found"), nil
+			})}
+			u := &Updater{ReleasesURL: releasesURL, HTTPClient: client, GOOS: "linux", GOARCH: "amd64"}
+			if _, err := u.Check("v1.2.2"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Check error = %v, want %q", err, tc.want)
 			}
 		})
 	}
@@ -609,14 +650,17 @@ func TestVerifyReleaseMetadataRejectsUntrustedOrInvalidInstaller(t *testing.T) {
 		installURL string
 		sums       string
 		wantDigest string
+		wantErr    string
 	}{
 		"untrusted installer URL": {
 			installURL: "https://evil.example/install.sh",
 			sums:       sums,
+			wantErr:    "no valid install.sh asset",
 		},
 		"invalid installer digest": {
 			installURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh",
 			sums:       "nothex  install.sh\n",
+			wantErr:    "no valid checksum for install.sh",
 		},
 		"valid installer digest": {
 			installURL: "https://github.com/allisonhere/tidemail/releases/download/v1.2.3/install.sh",
@@ -644,7 +688,14 @@ func TestVerifyReleaseMetadataRejectsUntrustedOrInvalidInstaller(t *testing.T) {
 				SignatureURL:     sigURL,
 				InstallScriptURL: tc.installURL,
 			}
-			if err := u.verifyReleaseMetadata(&info); err != nil {
+			err := u.verifyReleaseMetadata(&info)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("verifyReleaseMetadata error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
 				t.Fatalf("verifyReleaseMetadata: %v", err)
 			}
 			if info.InstallScriptSHA256 != tc.wantDigest {

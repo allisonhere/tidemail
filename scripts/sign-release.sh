@@ -9,11 +9,12 @@
 # from "Sign release" in its menu.
 #
 # Pushing a tag makes the release workflow build the archives into a draft that
-# nobody else can see. This script only signs a draft: it downloads the draft,
-# checks every asset and checks that install.sh and the icon match the tagged
-# source, signs SHA256SUMS with the release key on this computer, uploads
-# SHA256SUMS.sig, and publishes the release. TideMail's updater and install.sh
-# refuse a release that is not signed. Published releases are not modified.
+# nobody else can see. This script only signs a draft: it downloads the draft
+# and the workflow's SHA256SUMS artifact, checks every asset against that
+# artifact, checks that install.sh and the icon match the tagged source, signs
+# SHA256SUMS with the release key on this computer, uploads SHA256SUMS.sig, and
+# publishes the release. TideMail's updater and install.sh refuse a release
+# that is not signed. Published releases are not modified.
 #
 # The key is ~/.ssh/tidemail-release, or $TIDEMAIL_RELEASE_KEY. Its public half
 # must be listed in internal/update/release_signers and in install.sh. It never
@@ -48,8 +49,8 @@ fi
 commit=$(git -C "$ROOT" rev-parse --verify --quiet "$TAG^{commit}") || die "no tag $TAG in this checkout"
 remote=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) || die "GitHub has no tag $TAG"
 [ "$commit" = "$remote" ] || die "$TAG is $commit here but $remote on GitHub"
-built=$(gh run list --repo "$REPO" --workflow release.yml --commit "$commit" --status success --json headSha --jq length)
-[ "$built" -gt 0 ] || die "the release workflow has not finished for $TAG"
+run_id=$(gh run list --repo "$REPO" --workflow release.yml --commit "$commit" --status success --json databaseId --jq '.[0].databaseId // empty')
+[ -n "$run_id" ] || die "the release workflow has not finished for $TAG"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -58,6 +59,9 @@ draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft) || d
 gh release download "$TAG" --repo "$REPO" --dir "$work" \
   --pattern SHA256SUMS --pattern 'tidemail-*.tar.gz' --pattern 'tidemail-*.zip' \
   --pattern install.sh --pattern tidemail-icon.png
+gh run download "$run_id" --repo "$REPO" --name release-SHA256SUMS --dir "$work/artifact"
+artifact_sums=$(find "$work/artifact" -type f -name SHA256SUMS -print -quit)
+[ -n "$artifact_sums" ] || die "the release workflow did not upload its SHA256SUMS artifact"
 
 cd "$work"
 required_sums=(
@@ -87,15 +91,15 @@ awk -v expected="${required_sums[*]}" '
   END { if (NR != n) exit 1 }
 ' SHA256SUMS || die "SHA256SUMS must contain only the expected release assets"
 
-sha256sum --check --strict SHA256SUMS || die "the downloads do not match SHA256SUMS"
-
 # The draft is writable; check the installer and icon against the reviewed tag
-# before the offline key signs anything, so a modified draft with rewritten
-# checksums cannot be signed.
+# and every asset against the workflow's SHA256SUMS artifact before the offline
+# key signs anything.
 git -C "$ROOT" show "$TAG:install.sh" > "$work/tag-install.sh" || die "tag $TAG has no install.sh"
 cmp -s "$work/install.sh" "$work/tag-install.sh" || die "draft install.sh does not match the tagged source"
 git -C "$ROOT" show "$TAG:images/tidemail-icon.png" > "$work/tag-tidemail-icon.png" || die "tag $TAG has no images/tidemail-icon.png"
 cmp -s "$work/tidemail-icon.png" "$work/tag-tidemail-icon.png" || die "draft tidemail-icon.png does not match the tagged source"
+cmp -s "$work/SHA256SUMS" "$artifact_sums" || die "draft SHA256SUMS does not match the release workflow artifact"
+sha256sum --check --strict SHA256SUMS || die "the downloads do not match SHA256SUMS"
 
 namespace="tidemail-release-$TAG"
 ssh-keygen -Y sign -f "$KEY" -n "$namespace" SHA256SUMS
@@ -105,5 +109,7 @@ ssh-keygen -Y verify -f allowed -I tidemail -n "$namespace" -s SHA256SUMS.sig <S
 gh release upload "$TAG" SHA256SUMS.sig --repo "$REPO" --clobber
 if [ "$draft" = true ]; then
   gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+  immutable=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .immutable 2>/dev/null || true)
+  [ "$immutable" = true ] || die "release $TAG is not immutable; enable GitHub Immutable releases before publishing"
   echo "Signed and published $TAG."
 fi

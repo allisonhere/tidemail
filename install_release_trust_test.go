@@ -92,6 +92,8 @@ func TestReleaseWorkflowPublishesInstallerAssetsInSHA256SUMS(t *testing.T) {
 		"cp install.sh dist/install.sh",
 		"cp images/tidemail-icon.png dist/tidemail-icon.png",
 		"sha256sum -- *.tar.gz *.zip install.sh tidemail-icon.png > SHA256SUMS",
+		"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+		"name: release-SHA256SUMS",
 		"dist/install.sh",
 		"dist/tidemail-icon.png",
 	} {
@@ -203,6 +205,12 @@ func TestSignReleaseRequiresDraftAndMatchingTaggedAssets(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(files, "SHA256SUMS"), []byte(sums.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(state, "workflow-SHA256SUMS"), []byte(sums.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(state, "immutable"), []byte("true\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(files, "SHA256SUMS.sig"), []byte("pending"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +225,20 @@ func TestSignReleaseRequiresDraftAndMatchingTaggedAssets(t *testing.T) {
 		gh := `#!/bin/sh
 case "$1 $2" in
   "api repos/allisonhere/tidemail/commits/v9.8.7") printf '%s\n' ` + shellQuote(sha) + ` ; exit 0 ;;
+  "api repos/allisonhere/tidemail/releases/tags/v9.8.7") cat ` + shellQuote(filepath.Join(state, "immutable")) + ` ; exit 0 ;;
   "run list") printf '1\n'; exit 0 ;;
+  "run download")
+    shift 2
+    dir=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --dir) shift; dir="$1" ;;
+      esac
+      shift || break
+    done
+    mkdir -p "$dir"
+    cp ` + shellQuote(filepath.Join(state, "workflow-SHA256SUMS")) + ` "$dir/SHA256SUMS"
+    exit 0 ;;
   "release view") cat ` + shellQuote(filepath.Join(state, "draft")) + `; exit 0 ;;
   "release download")
     shift 2
@@ -319,6 +340,48 @@ exit 1
 		calls, _ := os.ReadFile(filepath.Join(f.state, "calls"))
 		if strings.Contains(string(calls), "upload") {
 			t.Fatalf("tampered icon draft was signed/uploaded:\n%s", calls)
+		}
+	})
+
+	t.Run("tampered draft archive with rewritten sums aborts", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		const tampered = "TAMPERED ARCHIVE\n"
+		if err := os.WriteFile(filepath.Join(f.files, "tidemail-linux-x86_64.tar.gz"), []byte(tampered), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sumsPath := filepath.Join(f.files, "SHA256SUMS")
+		data, err := os.ReadFile(sumsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(data), "\n")
+		for i, line := range lines {
+			if strings.HasSuffix(line, "  tidemail-linux-x86_64.tar.gz") {
+				lines[i] = sha256HexBytes([]byte(tampered)) + "  tidemail-linux-x86_64.tar.gz"
+				break
+			}
+		}
+		if err := os.WriteFile(sumsPath, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "workflow artifact") {
+			t.Fatalf("tampered archive: err=%v out=\n%s", err, out)
+		}
+		calls, _ := os.ReadFile(filepath.Join(f.state, "calls"))
+		if strings.Contains(string(calls), "upload") {
+			t.Fatalf("tampered archive was signed/uploaded:\n%s", calls)
+		}
+	})
+
+	t.Run("published release must be immutable", func(t *testing.T) {
+		f, _ := setup(t, true, nil)
+		if err := os.WriteFile(filepath.Join(f.state, "immutable"), []byte("false\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runSign(t, f)
+		if err == nil || !strings.Contains(out, "not immutable") {
+			t.Fatalf("non-immutable release: err=%v out=\n%s", err, out)
 		}
 	})
 

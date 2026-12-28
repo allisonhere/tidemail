@@ -257,7 +257,7 @@ if [ "$OS" = "linux" ] && { [ -n "${XDG_DATA_HOME:-}" ] || [ -n "${HOME:-}" ]; }
     && install -m 0644 "${TMP}/${ICON_NAME}" "${ICON_DIR}/${BINARY}.png" 2>/dev/null; then
     ICON_OK=1
   else
-    warn "Could not verify the launcher icon; using the built-in icon."
+    warn "Could not verify the launcher icon; using the mail-unread icon."
   fi
   cat > "${TMP}/${BINARY}.desktop" <<DESKTOP
 [Desktop Entry]

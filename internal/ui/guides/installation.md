@@ -8,8 +8,9 @@ On Linux or macOS (amd64 or arm64), run:
 curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | sh
 ```
 
-The `v1.16.0` URL points to an immutable release asset. That version is the
-version of `install.sh`, not the TideMail version it installs: the script
+Once release v1.16.0 is published, the `v1.16.0` URL points to an immutable
+release asset. That version is the version of `install.sh`, not the TideMail
+version it installs: the script
 resolves the latest release, checks its signed `SHA256SUMS`, and installs that
 release. The pinned URL stays the same across later TideMail releases and is
 updated only when the installer script itself changes. GitHub Immutable releases

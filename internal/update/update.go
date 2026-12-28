@@ -221,11 +221,11 @@ func (u *Updater) verifyReleaseMetadata(info *ReleaseInfo) error {
 	}
 	sums := parseChecksums(bytes.NewReader(list))
 	if info.InstallScriptURL == "" || !TrustedAssetHost(info.InstallScriptURL) {
-		return nil
+		return fmt.Errorf("release %s has no valid %s asset", info.Version, installScriptAssetName)
 	}
 	digest, ok := sums[installScriptAssetName]
 	if !ok || !isSHA256Hex(digest) {
-		return nil
+		return fmt.Errorf("release %s has no valid checksum for %s", info.Version, installScriptAssetName)
 	}
 	info.InstallScriptSHA256 = strings.ToLower(digest)
 	return nil

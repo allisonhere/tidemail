@@ -72,6 +72,13 @@ jobs:
           echo "----- SHA256SUMS -----"
           cat dist/SHA256SUMS
 
+      - name: Upload release checksums for signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+
       # Theme Studio imports TideMail's internal packages, so it can only be
       # built here. Its tarballs go into dist/plugins, kept apart from the app
       # archives so SHA256SUMS (which the updater and the AUR package read)

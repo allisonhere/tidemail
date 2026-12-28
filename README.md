@@ -94,9 +94,9 @@ On Linux or macOS (amd64 or arm64), run:
 curl -fsSL https://github.com/allisonhere/tidemail/releases/download/v1.16.0/install.sh | sh
 ```
 
-The `v1.16.0` URL is an immutable release asset and pins the installer script,
-not the TideMail version: it installs the latest signed release. The URL changes
-only when `install.sh` itself changes. The install script writes to
+Once release v1.16.0 is published, the `v1.16.0` URL is an immutable release
+asset and pins the installer script, not the TideMail version: it installs the
+latest signed release. The URL changes only when `install.sh` itself changes. The install script writes to
 `~/.local/bin` and adds a launcher entry and a man page. Windows builds are
 experimental: download them from the
 [latest release](https://github.com/allisonhere/tidemail/releases/latest).

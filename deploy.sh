@@ -1066,7 +1066,14 @@ readiness_checks() {
     fi
     if [ "$ST_VERSION" != "v0.0.0" ]; then
       case "$(release_sign_state "$ST_VERSION")" in
-        signed)   check_line ok "the latest release $ST_VERSION is signed" ;;
+        signed)
+          check_line ok "the latest release $ST_VERSION is signed"
+          if [ "$(gh release view "$ST_VERSION" --repo "$REPO" --json isImmutable --jq .isImmutable 2>/dev/null)" = true ]; then
+            check_line ok "the latest release $ST_VERSION is immutable"
+          else
+            check_line warn "$ST_VERSION is not immutable — enable GitHub Immutable releases before the next release"
+          fi
+          ;;
         draft)    check_line warn "$ST_VERSION is still a draft — choose Sign release to publish it" ;;
         unsigned) check_line warn "$ST_VERSION is public but unsigned — cut a new draft release; published releases cannot be signed" ;;
         *)        check_line warn "could not tell whether $ST_VERSION is signed" ;;
