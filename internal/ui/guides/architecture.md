@@ -422,3 +422,100 @@ supported.
 OAuth transport gates run before IMAP/SMTP plaintext dialing and token refresh.
 SMTP XOAUTH2 also rejects `ServerInfo.TLS == false` before constructing the bearer
 response. Implicit TLS on port 465 remains independent of the STARTTLS setting.
+
+## Pending read/unread changes
+
+Read/unread requests show an animated Braille indicator (four frames per
+second; `~` in plain or icon-disabled display) and lock the affected messages
+against further read/unread changes. Unread-to-read `x` actions advance the
+cursor immediately to the next visible email or collapsed conversation. Other
+messages remain available while the server operation is pending.
+
+Messages retain their local read state, unread count, and sorting classification
+until the server confirms. Successful updates are saved locally and the current
+view reloads using its existing ordering, preserving the highlighted message by
+ID where it remains visible. This includes Unread First ordering and Unread Only
+filtering. The exception is a message marked read by opening it: while it stays
+open in the focused reader it keeps its unread position, and stays listed under
+Unread Only, so the list does not move out from under you. When focus leaves the
+reader or another message opens, it moves to its place among the read messages,
+and the cursor stays on the same row, which is now the next unread message.
+Dialogs opened over the reader, such as a reply, do not end the hold. A conversation's place in the list can change as its members change read state; its parent does not.
+Read reconciliation keeps collapsed selections on their conversation without
+opening it; expanded selections retain their exact email ID. Intentional `x`
+advancement retains its next target through that reconciliation. Passive refreshes
+continue to preserve message identity. A pending message's row number can shift
+as other completed messages move.
+
+The indicator takes the place of the row's unread or cursor marker until the
+server confirms, so the row does not shift; the highlight still marks the
+cursor row. A collapsed parent shows pending while any member in the current
+result is pending, and refuses another conversation toggle until those operations
+finish. Expanded rows show only their own pending state. Failures clear pending and appear in
+the existing status/log mechanism without changing that operation's local read
+state. Mixed bulk actions apply successful groups and leave failed groups
+unchanged. There is no automatic retry or rollback. Other clients and normal
+synchronization can still change server state; a timeout may occur after the
+server applied a change, which later synchronization reconciles.
+
+Grammar checks can be canceled with Esc while retaining editable compose text.
+Ctrl+C or Ctrl+Q during a grammar check cancels it and follows the normal quit flow.
+Late grammar results are ignored; pending draft persistence remains protected.
+OAuth refreshes run independently per account. A malformed COPY acknowledgment
+triggers one fresh-connection source cleanup attempt without repeating COPY;
+if cleanup fails, TideMail reports the completed copy and unconfirmed removal.
+
+Message deletion updates its cached message, attachments, search index, and
+deletion marker in one transaction. Needs You dismiss/restore targets the
+selected email; failures leave the database unchanged. A failed
+Ctrl+Z restore keeps undo available for retry after the write finishes.
+
+Removing an account also removes its cached search entries atomically with the
+account's local mail cache.
+
+OAuth accounts require **IMAP TLS** and encrypted SMTP, including localhost.
+For SMTP port 587, enable **SMTP TLS** (STARTTLS); port 465 uses implicit TLS.
+TideMail rejects plaintext OAuth configurations before connecting or refreshing
+credentials, and never sends the OAuth bearer response over an unencrypted SMTP
+connection.
+
+Message-list focus stays visible after resizing, including after navigating on a
+very short terminal. Full-width plain-text mail reserves its left inset before
+wrapping, preserving the final character on each line. Legacy MIME-encoded
+subjects and address display names are decoded in the message list and reader.
+
+## Message UID safety for integrations
+
+Message UIDs must be greater than zero. The mailcore API rejects UID zero for
+fetching, read/star changes, moving, and deleting, rather than treating it as the
+newest message. Batch operations reject the entire batch if it contains zero.
+Cached body search prefers nonblank plain text and otherwise indexes text
+extracted from HTML. HTML fallback includes link labels, excludes link URLs,
+scripts/styles and document metadata, and fetches no remote resources. Existing
+caches receive a one-time search-index rebuild. CLI `messages read` additionally
+returns `text` and `text_source` (`plain`, `html`, `none`), preserving the
+original `body_text` and `body_html`.
+
+CLI `messages search` also takes quoted phrases and `*` prefixes, which the
+interactive search does not, and `--exact` to match whole words and field values
+only (`#tags` still match by prefix).
+
+CLI `messages read` includes reply headers and attachment names, types, sizes,
+and whether the contents are cached, without the contents; `--headers` adds the
+cached raw header block (up to 64 KiB, possibly absent on older mail).
+`messages thread cache:ID` returns metadata for the same header-based
+conversation the interface builds, across all cached folders, oldest first and
+deduplicated by Message-ID. It requires `messages.metadata` under `--agent`;
+full reads require `messages.read`. `messages list` and `messages search` accept
+`--dedupe`, applied before pagination.
+
+Export a chosen message's attachments with
+`tidemail messages attachments cache:ID --out DIR --agent --json`. This includes
+inline parts and requires the separate `attachments.read` capability, denied by
+default; `messages.read` does not grant it. Cached contents are used when
+present; missing contents come from IMAP without marking mail read or syncing
+the inbox. The IMAP fallback requires a known matching mailbox UIDVALIDITY and
+the configured account; sync in the interface first if needed. Safe basenames
+and numeric suffixes preserve existing files. JSON lists absolute saved paths
+and attachment metadata. Files use mode 0600; a write error may leave earlier
+exports saved. See [CLI reference](cli-reference.md#export-attachments).

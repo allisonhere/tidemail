@@ -4,54 +4,6 @@
 
 *The composer keeps the sending account, recipients, subject, and body together, with keyboard actions along the bottom. The account shown is fictional.*
 
-Press `c` to write a new message; [Composing](writing-mail.md#composing) below has the details.
-
-## Saving and opening attachments
-
-Attachment filenames encoded as MIME words are decoded for display, including
-names in older cached mail. Saving attachments with `Ctrl+D` keeps Chinese and
-other Unicode letters, digits, and combining marks. Only the last part of a name
-that contains a path is used, and leading dots are removed so an attachment
-cannot create a hidden file. Long filenames are shortened at a valid UTF-8
-boundary, retaining short extensions.
-
-`Ctrl+D` opens a folder browser for the open message's attachments, starting in your
-downloads folder: the one set in **Settings → General → Downloads folder**,
-otherwise `XDG_DOWNLOAD_DIR` (the environment variable, or the line in
-`~/.config/user-dirs.dirs` that desktops keep it in), otherwise `~/Downloads`. Browse to
-any folder and choose **✓ select this folder**. In the setting, a leading `~` and
-`$VARIABLES` are expanded and a relative path is taken from your home directory; leave it
-blank to follow the system folder. If the browser can't open the folder, for example
-because it doesn't exist yet, attachments save to `tidemail-attachments/` inside it,
-creating it. Saved logs and plugin reports use the same downloads folder.
-
-**Opening one attachment.** `Alt+O` (or **Open attachment…** in the command palette)
-opens one attachment of the open message with your system's default application,
-without choosing a folder: with several attachments you pick one, with one it goes
-straight on. TideMail saves a temporary copy in a private folder under your cache
-directory (only you can read it) and deletes it when TideMail closes; copies left
-by a crash are removed at the next start. The default application is the system's
-(`xdg-open`, `open`, or Windows' own), not the browser command from Settings.
-
-Opening a file that arrived by mail is how many attacks start, so TideMail is strict:
-
-- Ordinary documents, images and media (PDF, common image formats, plain text and
-  CSV, `.docx`, `.xlsx`, `.pptx`, OpenDocument files, audio and video) open at once.
-- Everything else **asks first, with a warning**: programs, scripts, installers and
-  shortcuts; Office files that can hold macros (including the older `.doc`, `.xls`
-  and `.ppt`); web pages and SVG; archives; types TideMail does not recognize; and
-  files that look disguised. That covers a program with a document's name (it is
-  recognized by its contents), a name with hidden characters such as a right-to-left
-  override, which the confirmation shows as `\u202E`, and a declared type that says
-  program. Only `y` confirms; `Enter`, `Space`, `Esc` and every other key cancel.
-- **Encrypted mail is never opened this way.** An attachment of a PGP or S/MIME
-  encrypted message, or of a message you decrypted, would be written to disk
-  unprotected, which TideMail does not do. Nothing is staged and the status line
-  says why.
-
-Over SSH or with no graphical session the opener has nowhere to show the file, and
-TideMail says so; save the attachment with `Ctrl+D` instead.
-
 ## Composing
 
 Press `c` to compose a message, or `r` to reply and `Ctrl+R` to reply all (from the
@@ -125,79 +77,13 @@ In **Accounts → Edit → Sending identity**, enter additional From addresses i
 addresses still arrives in the account's normal Inbox.
 Your mail provider must permit sending from each additional address.
 An address that needs a different signature belongs under **Identities**
-instead; see [Sending identities](writing-mail.md#sending-identities).
+instead; see [Sending identities](sending-identities.md).
 
 A new message starts from your default account — the one marked `★ [default]`
 in **Accounts**. Set it by highlighting an account there and pressing `Space`.
 Replies and forwards ignore the default and use the account the message
 arrived on. Without a default, a new message starts from the first account in
 your config.
-
-## Sending and the Outbox
-
-After delivery, TideMail saves a copy to the sending account's server-side Sent
-folder. Submission allows up to ten minutes for attachment uploads; connection
-and authentication setup remain bounded to 30 seconds. Multipart Sent copies use
-the same boundaries as the submitted message.
-Gmail already files SMTP submissions itself, so TideMail does not append
-a duplicate there. Other providers use the server's `\Sent` folder flag, with
-common names such as `Sent`, `Sent Items`, and `INBOX.Sent` as fallbacks.
-
-TideMail waits five seconds before sending by default. Press `Ctrl+Z` during
-that window to cancel delivery and reopen the draft. Change the delay under
-Settings → Editor, or set it to `0` to send at once. `Ctrl+Z` never cancels a
-scheduled send or one waiting to retry, so it stays free for undoing your latest
-action; edit or delete those from the Outbox.
-
-![Undo a send during the delay, retry a failed send in the Outbox or check Sent after an interruption.](images/writing-mail-1.svg)
-
-The **Outbox** has a row of its own in the accounts pane, under the Unified
-Inbox — outgoing mail spans accounts the same way. Its badge counts the sends
-that need you; a message passing through on its way out adds nothing to it.
-Resting on the row lists what is waiting and why, and `Enter`, `Space`, or `O`
-from anywhere opens the Outbox itself, where `r` retries a failed message and
-`e` moves an unsent one back into compose.
-
-The row is a doorway rather than a folder: the message pane previews it, but
-archiving, starring and the other folder keys do not apply to a message that
-has not been sent yet.
-
-A send that fails does not go quiet. The status bar reports it — `retrying 1 in
-Outbox` while automatic retries run, then `1 failed send in Outbox (2m)` once
-they are spent — and keeps reporting it until the Outbox has nothing left
-needing you. A message still inside its undo window is not a failure and says
-nothing.
-
-The time in brackets is how long that message has been waiting, which is what
-tells you whether the warning is about the message you just sent or one that
-has been stuck since yesterday. Both look the same otherwise.
-
-A delivery interrupted mid-flight, which TideMail finds when it starts up
-again, reads `1 unconfirmed send in Outbox` instead. That wording is the point:
-the server may have taken the message before the connection went, so it is not
-a failure and TideMail will not retry it on its own. Check Sent mail before
-you retry one by hand.
-
-Every attempt takes the default sending address from the account as it stands
-at that moment. A queued message explicitly sent from an additional address
-keeps it while that address remains configured. If a send failed because the
-account's default **From** was wrong, correcting it and pressing `r`
-is enough — the queued message does not have to be rewritten.
-
-If you send while offline, the message waits in the Outbox. TideMail tries again
-every minute and sends it once there is a connection, however long that takes.
-Attempts made offline do not count toward the maximum. After the computer wakes
-from sleep, anything that came due meanwhile is sent right away. TideMail has to
-be running to send; otherwise the message goes out the next time you open it.
-
-Other failed deliveries retry after one minute. The maximum attempt setting includes
-the first try; it defaults to `3`, and `1` disables automatic retries, also when
-offline. An interrupted delivery is marked uncertain because the server may have accepted
-it. Check Sent mail before manually retrying an uncertain message, with `r`;
-editing one with `e`/`enter` asks the same way, since it gives up the record
-that an unconfirmed delivery existed. A send that
-is still running, such as a large upload, is left alone by a second TideMail or
-`tidemail outbox process` for 15 minutes before it is treated as interrupted.
 
 ## Editing a message
 
@@ -291,58 +177,6 @@ palette.
 
 Replies and forwards quote the readable text of an HTML message, not its markup,
 and a forward keeps the original's attachments.
-
-## Sending identities
-
-An identity is another From address on an account that has signatures of its
-own, like Thunderbird's identities. Use one when a single mailbox sends for
-several businesses or roles and each needs its own signature. It stays one
-account: the mailbox syncs once, and there is one entry in the sidebar.
-
-In **Accounts → Edit → Sending identity**, move to **Identities** (under
-**Email Alias**) and press `Enter`. The list shows each identity's address and
-which signatures it sets:
-
-- `a` adds an identity, and `e` or `Enter` edits the selected one.
-- `d` removes it after asking; `y` confirms.
-- `Shift+J` and `Shift+K` move it down and up. The order is the order of the
-  compose From picker.
-- `Esc` goes back to the account form.
-
-The editor has three rows. **From** is the address the identity sends as.
-**Signature** is a multi-line box like the account's: `Enter` makes a new line.
-**HTML Signature** takes an `.html` file; press `Alt+F` to browse. Leave either
-signature blank to use the account's for that part. `Ctrl+S`, or `Enter` on the
-last row, keeps the identity, and `Esc` drops the changes you made to it.
-
-The editor refuses a From that is not one email address, that is the account's
-own From (or its login, when From is blank), that is already an **Email Alias**,
-or that another identity uses. Addresses are compared without display names or
-case. An HTML file goes through the same checks as the account's
-[HTML signature](configuration-files.md).
-
-Identity changes are kept with the account form and saved with `Ctrl+S` like
-every other field; `Esc` on the form discards them. Saving checks the identities
-again, since the From or the aliases may have changed in the meantime.
-
-In compose, identities appear in the From picker after the account's aliases.
-Sending as one places its signature at the `⁂` marker. A reply to mail
-addressed to an identity selects it, and reply all leaves your identities off
-Cc. **Email Alias** addresses keep the account's signature. Your mail provider
-must permit sending from each identity's address.
-
-In `config.toml` an identity is an `[[account.identity]]` table under its
-account. See [Configuration files](configuration-files.md).
-
-If a send as an identity fails with an error such as `550 Verification failed
-for <name@example.com> … Sender verify failed`, the mail server does not accept
-that address as a sender: it checks that the address exists on its own domain.
-Create the address at your provider first (a mailbox, a forwarder, an alias or
-a verified "send mail as" address, depending on the provider), or give the
-identity an address that already exists. The message stays in the **Outbox**
-as a failed send; press `O` to open it and `r` to retry once
-the address works. TideMail cannot tell ahead of time whether the provider will
-accept an address, so the editor checks only that it is a valid, unused address.
 
 ## Templates
 
