@@ -1006,8 +1006,9 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 	switch section {
 	case ssDisplay:
 		// Keep this order in lockstep with the ssDisplay case in viewSectionBody:
-		// Appearance, Terminal colors (retro themes), Message list, Reading.
-		fields := []settingsField{sfBackToSections, sfTheme}
+		// 2.0 rendering, Appearance, Terminal colors (retro themes), Message list,
+		// Reading.
+		fields := []settingsField{sfBackToSections, sfHTMLLayout, sfTheme}
 		if isMatchSystem(s.themeName) {
 			fields = append(fields, sfThemeLight, sfThemeDark)
 		}
@@ -1016,7 +1017,7 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 			fields = append(fields, sfRetroBg, sfRetroFg, sfRetroAccent)
 		}
 		fields = append(fields, sfShowSender, sfAccountColorHighlight, sfThreadedConversations, sfConversationsOpen, sfConversationNewestParent, sfDefaultUnreadOnly, sfUnreadFirst, sfStarredFirst)
-		fields = append(fields, sfReadingWidth, sfShowHeaders, sfMarkReadOnOpen, sfMarkReadOnFocus, sfActionableLinks, sfFilterLinks, sfHTMLLayout, sfImages)
+		fields = append(fields, sfReadingWidth, sfShowHeaders, sfMarkReadOnOpen, sfMarkReadOnFocus, sfActionableLinks, sfFilterLinks, sfImages)
 		return fields
 	case ssGeneral:
 		// Keep this order in lockstep with the ssGeneral case in viewSectionBody.
@@ -2596,6 +2597,10 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 	switch s.activeSection {
 	case ssDisplay:
 		// Keep this order in lockstep with the ssDisplay case in sectionFields.
+		b.addGroup("TideMail 2.0 rendering (testing)")
+		b.addHint("Help test how TideMail 2.0 will draw email. Turn it on, read your mail as usual, and report anything that looks wrong. Turn it off at any time.")
+		b.addBlank()
+		b.addToggle("New email layout (preview)", s.htmlLayout, sfHTMLLayout)
 		b.addGroup("Appearance")
 		b.addThemeSelector()
 		b.addDensitySelector()
@@ -2638,7 +2643,6 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		b.addToggle("Mark read on focus", s.markReadOnFocus, sfMarkReadOnFocus)
 		b.addToggle("Actionable article links", s.actionableLinks, sfActionableLinks)
 		b.addToggle("Filter links from articles", s.filterLinks, sfFilterLinks)
-		b.addToggle("New email layout (preview)", s.htmlLayout, sfHTMLLayout)
 		b.markAnchor(sfImages)
 		b.addLine(s.renderImagesSelector(b.width, b.chrome))
 		b.addFieldHint(sfImages, s.fieldHint(sfImages))

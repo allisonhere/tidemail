@@ -293,6 +293,8 @@ func TestOverlaySettingsSectionClick(t *testing.T) {
 
 func TestOverlaySettingsPickerCyclesOnSecondClick(t *testing.T) {
 	m := settingsMouseModel(t)
+	resized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 70}) // the picker is below the first screenful
+	m = resized.(Model)
 	id := settingsHitField + strconv.Itoa(int(sfDateFormat))
 	click := clickOverlayHit(t, m, id)
 	next, _ := m.Update(click)

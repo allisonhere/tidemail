@@ -1057,8 +1057,9 @@ and then top to bottom. Quoted and forwarded messages are not grouped.
 ### The new email layout (preview)
 
 Turn on **Settings → Display → New email layout (preview)** (`html_layout = true`
-under `[display]`) to see HTML mail laid out the way the sender designed it. It is
-off by default while it is new.
+under `[display]`) to see HTML mail laid out the way the sender designed it. This is
+the rendering planned for TideMail 2.0, open for testing: it is the first option
+in Display, and off by default.
 
 - **Columns** sit side by side when there is room to read them, and stack in
   reading order when the pane is narrow. Images can share a row.

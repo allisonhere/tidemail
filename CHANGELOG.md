@@ -10,8 +10,9 @@ All notable changes to TideMail are documented in this file.
 
 - **New email layout (preview)** in Settings → Display draws HTML mail the way it
   was designed: columns side by side, centered text, colored buttons and banners,
-  and the sender's colors adjusted to stay readable on your theme. It is off by
-  default while it is new.
+  and the sender's colors adjusted to stay readable on your theme. This is the
+  rendering planned for TideMail 2.0, off by default while it is tested. Turn it
+  on and report anything that looks wrong.
 
 ### Fixed
 
