@@ -80,23 +80,29 @@ func Prepare(account config.AccountConfig, draft db.Draft, signature bool) (smtp
 		return msg, fmt.Errorf("configure a valid sender address for this account")
 	}
 	msg.Subject = draft.Subject
+	plain := sendsPlain(account, draft)
 	msg.Body = draft.BodyText
-	msg.HTMLBody = smtp.MarkdownToHTML(draft.BodyText)
+	if plain {
+		msg.Body = wrapPlain(msg.Body)
+	} else {
+		msg.HTMLBody = smtp.MarkdownToHTML(draft.BodyText)
+	}
 	msg.InReplyTo = draft.InReplyTo
 	msg.References = draft.References
 	if signature {
-		sigHTML, images, err := signatureHTMLFor(account, true)
-		if err != nil {
-			return msg, err
+		var sigHTML string
+		if !plain {
+			if sigHTML, msg.InlineImages, err = signatureHTMLFor(account, true); err != nil {
+				return msg, err
+			}
 		}
 		if sig := strings.TrimSpace(account.Signature); sig != "" {
 			msg.Body = strings.TrimRight(msg.Body, "\n") + "\n\n-- \n" + sig + "\n"
-			if sigHTML == "" {
+			if sigHTML == "" && !plain {
 				msg.HTMLBody += smtp.SignatureHTML(sig)
 			}
 		}
 		msg.HTMLBody += sigHTML
-		msg.InlineImages = images
 	}
 	for _, a := range draft.Attachments {
 		if strings.ContainsAny(a.Filename, "\r\n") {

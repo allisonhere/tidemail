@@ -156,6 +156,13 @@ type ComposeModel struct {
 	pgpSign      bool
 	pgpEncrypt   bool
 
+	// format is the message's format (mailapp.FormatHTML or FormatPlain). Until
+	// the user picks one it follows the sending account and original, the
+	// message being answered.
+	format       string
+	formatChosen bool
+	original     *db.Message
+
 	grammarRequest *grammarRequest
 	busy           bool
 	statusMsg      string
@@ -205,6 +212,33 @@ func NewCompose(acfg config.AccountConfig, accounts []config.AccountConfig, addr
 		c.toInput.Focus()
 	}
 	c.SetAddressBook(addressBook)
+	c.followFormat(nil)
+	return c
+}
+
+// followFormat gives the message its account's format, matched to original when
+// the account asks for that.
+func (c *ComposeModel) followFormat(original *db.Message) {
+	c.original = original
+	c.format = mailapp.FormatFor(c.selectedAccount(), original)
+}
+
+func (c ComposeModel) plainText() bool { return c.format == mailapp.FormatPlain }
+
+// toggleFormat switches the message between HTML and plain text.
+func (c ComposeModel) toggleFormat() ComposeModel {
+	c.formatChosen, c.isErr = true, false
+	if c.plainText() {
+		c.format = mailapp.FormatHTML
+		c.statusMsg = "Format: HTML"
+		return c
+	}
+	c.format = mailapp.FormatPlain
+	c.statusMsg = "Format: plain text"
+	account := c.selectedAccount()
+	if strings.TrimSpace(account.Signature) == "" && strings.TrimSpace(account.SignatureHTMLFile) != "" {
+		c.statusMsg += " — no text signature set"
+	}
 	return c
 }
 
@@ -244,6 +278,10 @@ func NewComposeFromDraft(draft db.Draft, accounts []config.AccountConfig, addres
 	c.accountIndex = draft.AccountIndex
 	c.senderFrom = draft.SenderFrom
 	c.pgpSign, c.pgpEncrypt = draft.PGPSign, draft.PGPEncrypt
+	c.followFormat(nil)
+	if draft.Format != "" {
+		c.format, c.formatChosen = draft.Format, true
+	}
 	if c.senderFrom != "" {
 		found := false
 		for _, choice := range c.senderChoices() {
@@ -371,6 +409,7 @@ func formatParticipant(p conversation.Participant) string {
 // headers, and the quoted original.
 func newReplyBase(original db.Message, acfg config.AccountConfig, accounts []config.AccountConfig, addressBook []string) ComposeModel {
 	c := NewCompose(acfg, accounts, addressBook)
+	c.followFormat(&original)
 	for _, recipient := range conversation.ParseParticipants(original.To, original.CC) {
 		for _, alias := range c.selectedAccount().SendingAddresses() {
 			if parsed, err := mail.ParseAddress(alias); err == nil && strings.EqualFold(parsed.Address, recipient.Addr) {
@@ -404,6 +443,7 @@ func newReplyBase(original db.Message, acfg config.AccountConfig, accounts []con
 func NewForward(original db.Message, acfg config.AccountConfig, accounts []config.AccountConfig, addressBook []string) ComposeModel {
 	c := NewCompose(acfg, accounts, addressBook)
 	c.isForward = true
+	c.followFormat(&original)
 
 	subject := original.Subject
 	if !strings.HasPrefix(strings.ToLower(subject), "fwd:") {
@@ -885,6 +925,9 @@ func (c ComposeModel) Update(msg tea.Msg, keys KeyMap) (ComposeModel, tea.Cmd, b
 		c.openTemplates()
 		return c, nil, false
 
+	case keyMatches(km, keys.ComposeFormat):
+		return c.toggleFormat(), nil, false
+
 	case keyMatches(km, keys.PGPSign):
 		return c.togglePGP("sign"), nil, false
 
@@ -1287,6 +1330,9 @@ func (c *ComposeModel) chooseSender(index int) {
 	choices := c.senderChoices()
 	choice := choices[clamp(index, 0, len(choices)-1)]
 	c.accountIndex, c.senderFrom = choice.accountIndex, choice.from
+	if !c.formatChosen {
+		c.followFormat(c.original)
+	}
 }
 
 // A generated marker alone is not an authored message or template.
@@ -1315,6 +1361,7 @@ func (c ComposeModel) toDraftRecord() db.Draft {
 		SenderFrom:      c.senderFrom,
 		PGPSign:         c.pgpSign,
 		PGPEncrypt:      c.pgpEncrypt,
+		Format:          c.format,
 		To:              strings.TrimSpace(c.toInput.Value()),
 		CC:              strings.TrimSpace(c.ccInput.Value()),
 		BCC:             strings.TrimSpace(c.bccInput.Value()),

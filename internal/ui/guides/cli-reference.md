@@ -65,6 +65,7 @@ nonempty body or an attachment. Incomplete messages cannot authorize delivery.
 | `--template NAME` | Fill the body from a template (case-insensitive name; see below). One body source only; `--subject` overrides the template's subject |
 | `--attach PATH` | Add a file, repeatable |
 | `--in-reply-to cache:ID` | Thread the message as a reply to a cached message, using the ID from `messages list`. Sets In-Reply-To and References; recipients and subject are still yours to give |
+| `--format html\|plain` | Send HTML with a plain text copy, or plain text only. The default is the account's format |
 | `--signature` | Append the configured account signature, enabled by default |
 | `--no-signature` | Omit the configured signature |
 | `--dry-run` | Validate and build MIME without saving, queueing, or delivering |

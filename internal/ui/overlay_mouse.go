@@ -481,7 +481,7 @@ func (m Model) clickAccountField(id string) (tea.Model, tea.Cmd, bool) {
 	case amFieldIMAPTLS, amFieldSMTPTLS, amFieldOAuthSignIn:
 		next, cmd := m.update(tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}})
 		return next, cmd, true
-	case amFieldProvider, amFieldColor, amFieldAuthMethod:
+	case amFieldProvider, amFieldColor, amFieldAuthMethod, amFieldFormat:
 		next, cmd := m.update(tea.KeyMsg{Type: tea.KeyRight})
 		return next, cmd, true
 	case amFieldIdentities:

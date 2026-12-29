@@ -14,6 +14,12 @@ All notable changes to TideMail are documented in this file.
   rendering planned for TideMail 2.0, off by default while it is tested. Turn it
   on and report anything that looks wrong. The command palette switches between it
   and the classic layout.
+- **Plain text mail.** `Alt+T` in compose sends a message as plain text only, with
+  long lines wrapped at 72 columns. Each account has a **Format**: HTML, plain
+  text, or match, which writes plain text but answers HTML mail in HTML.
+  `tidemail send --format plain` does the same on the command line. Asked for by
+  [@assistcontrol](https://github.com/assistcontrol)
+  ([#320](https://github.com/allisonhere/tidemail/discussions/320)).
 - `o` on a line with more than one link lists them so you can choose.
 
 ### Fixed

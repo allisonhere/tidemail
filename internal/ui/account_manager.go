@@ -278,6 +278,7 @@ const (
 	amFieldFrom
 	amFieldAliases
 	amFieldIdentities
+	amFieldFormat
 	amFieldSignature
 	amFieldSignatureHTML
 	amFieldSyncInterval
@@ -286,6 +287,17 @@ const (
 	amFieldSMTPPassCmd
 	amFieldCount
 )
+
+// mailFormats are the choices for AccountConfig.MailFormat.
+var mailFormats = []struct{ Name, Value, Hint string }{
+	{"HTML", "", "Formatted mail, with a plain text copy inside"},
+	{"Plain text", config.MailFormatPlain, "No HTML part; long lines wrap at 72 columns"},
+	{"Match", config.MailFormatMatch, "Plain text, but HTML when answering HTML mail"},
+}
+
+func mailFormatIndex(value string) int {
+	return max(0, slices.IndexFunc(mailFormats, func(f struct{ Name, Value, Hint string }) bool { return f.Value == value }))
+}
 
 var accountColorList = []struct {
 	Name string
@@ -385,6 +397,7 @@ type AccountManager struct {
 	// block to update rather than which one happens to share the new name.
 	editConfigID string
 	colorIdx     int
+	formatIdx    int // into mailFormats
 
 	// OAuth sign-in state for the Gmail and Outlook providers. useOAuth is the
 	// Auth-method selector (App password ⇄ OAuth). Gmail uses browser sign-in;
@@ -601,6 +614,7 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.sigArea.SetValue(acfg.Signature)
 	am.sigHTMLInput.SetValue(acfg.SignatureHTMLFile)
 	am.embedSignatureImages = acfg.EmbedSignatureImages
+	am.formatIdx = mailFormatIndex(acfg.MailFormat)
 	// Auth method comes from the explicit marker, never from "a token exists".
 	am.useOAuth = acfg.AuthMethod == config.AuthOAuth2
 	// Carry the existing refresh token so buildCfg preserves OAuth on save.
@@ -638,6 +652,7 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		Identities:        slices.Clone(am.identities),
 
 		EmbedSignatureImages: am.embedSignatureImages,
+		MailFormat:           mailFormats[am.formatIdx].Value,
 
 		PasswordCommand:     strings.TrimSpace(am.passCmdInput.Value()),
 		SMTPPasswordCommand: strings.TrimSpace(am.smtpPassCmdInput.Value()),
@@ -1203,6 +1218,12 @@ func (am AccountManager) updateForm(msg tea.Msg, keys KeyMap) (AccountManager, t
 		} else {
 			am.colorIdx = (am.colorIdx - 1 + len(accountColorList)) % len(accountColorList)
 		}
+	case am.focusedField == amFieldFormat && (keyMatches(km, keys.Left) || keyMatches(km, keys.Right) || km.String() == " "):
+		step := 1
+		if keyMatches(km, keys.Left) {
+			step = len(mailFormats) - 1
+		}
+		am.formatIdx = (am.formatIdx + step) % len(mailFormats)
 	case am.focusedField == amFieldAuthMethod && (keyMatches(km, keys.Left) || keyMatches(km, keys.Right)):
 		am.useOAuth = !am.useOAuth
 		if !am.useOAuth {
@@ -1747,7 +1768,7 @@ func (am AccountManager) signatureCursorCanMove(delta int) bool {
 
 func (am AccountManager) focusedIsTextInput() bool {
 	switch am.focusedField {
-	case amFieldProvider, amFieldColor, amFieldAuthMethod, amFieldIMAPTLS, amFieldSMTPTLS, amFieldOAuthSignIn, amFieldIdentities:
+	case amFieldProvider, amFieldColor, amFieldAuthMethod, amFieldIMAPTLS, amFieldSMTPTLS, amFieldOAuthSignIn, amFieldIdentities, amFieldFormat:
 		return false
 	}
 	return true
@@ -2076,6 +2097,7 @@ func (am *AccountManager) resetForm() {
 	am.discoveredFrom = false
 	am.provider = "Custom"
 	am.colorIdx = 0
+	am.formatIdx = 0
 	am.nameInput.Reset()
 	am.imapHostInput.Reset()
 	am.imapPortInput.SetValue("993")
@@ -2597,6 +2619,9 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 	identitiesVal := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(identitiesFg).Width(max(1, fieldW-2)).Padding(0, 1).Render(am.identitiesSummary())
 	addControl(amFieldIdentities, padStyled(labelCell("Identities", amFieldIdentities)+identitiesVal, width, chrome.baseBg))
 	addHint("From addresses with signatures of their own", identitiesFocused)
+	format := mailFormats[am.formatIdx]
+	addControl(amFieldFormat, padStyled(labelCell("Format", amFieldFormat)+pickerVal(format.Name, "", am.focusedField == amFieldFormat), width, chrome.baseBg))
+	addHint(format.Hint, am.focusedField == amFieldFormat)
 	addControl(amFieldSignature, sigRow("Signature", am.sigArea, amFieldSignature))
 	for _, line := range strings.Split(ansi.Wrap("A ⁂ symbol will mark signature placement. The signature is inserted on send. Delete it to send without a signature.", max(8, fieldW-4), ""), "\n") {
 		addHint(line, am.focusedField == amFieldSignature)

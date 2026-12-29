@@ -61,10 +61,12 @@ func BuildDraftMessage(acfg config.AccountConfig, d db.Draft) smtp.OutgoingMessa
 		BCC:        recipients(d.BCC),
 		Subject:    strings.NewReplacer("\r", " ", "\n", " ").Replace(d.Subject),
 		Body:       d.BodyText,
-		HTMLBody:   smtp.MarkdownToHTML(d.BodyText),
 		InReplyTo:  strings.NewReplacer("\r", "", "\n", "").Replace(d.InReplyTo),
 		References: strings.NewReplacer("\r", "", "\n", "").Replace(d.References),
 		Draft:      true,
+	}
+	if !sendsPlain(acfg, d) {
+		msg.HTMLBody = smtp.MarkdownToHTML(d.BodyText)
 	}
 	for _, a := range d.Attachments {
 		msg.Attachments = append(msg.Attachments, smtp.Attachment{Name: strings.NewReplacer("\r", "", "\n", "").Replace(a.Filename), Data: a.Data})

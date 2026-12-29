@@ -85,6 +85,28 @@ Replies and forwards ignore the default and use the account the message
 arrived on. Without a default, a new message starts from the first account in
 your config.
 
+## Plain text mail
+
+Mail is normally sent as HTML with a plain text copy inside. To send plain text
+only, as many mailing lists ask, press `Alt+T` in compose or choose **Send as plain
+text** in the command palette; the same key switches back. The footer shows
+`plain text` while it is on, and drafts keep the choice.
+
+To set what an account starts with, open it in the account manager (`M`) and
+change **Format** with `←`/`→` (`mail_format` in `config.toml`):
+
+| Format | `mail_format` | New messages | Replies and forwards |
+| --- | --- | --- | --- |
+| HTML | `"html"` or not set | HTML | HTML |
+| Plain text | `"plain"` | Plain text | Plain text |
+| Match | `"match"` | Plain text | HTML if the original has it, otherwise plain text |
+
+Changing the sender changes the format too, until you pick one yourself with
+`Alt+T`. Plain text goes out as you typed it, Markdown marks included. Lines
+longer than 72 columns wrap at a space when the message is sent; quotes, tables,
+indented or fenced code and links are left whole. The account's text
+signature is used, never its HTML signature file.
+
 ## Editing a message
 
 When replying, the quoted original is editable text inside the message body;

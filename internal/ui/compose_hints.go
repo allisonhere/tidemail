@@ -140,6 +140,15 @@ func (c ComposeModel) composeStateLine(width int, chrome managerChrome) string {
 		left = append(left, base.Foreground(fg).Render(c.statusMsg))
 	}
 	if !c.senderPickerOpen && !c.busy {
+		// Shown when it matters: this message is plain text, or its account
+		// does not simply send HTML.
+		if f := c.selectedAccount().MailFormat; c.plainText() || f == config.MailFormatPlain || f == config.MailFormatMatch {
+			key := "⌥t"
+			if chrome.plainUI {
+				key = "alt+t"
+			}
+			state = append(state, composeToggleHint(key, "plain text", c.plainText(), chrome))
+		}
 		if c.pgpAvailable {
 			// The ⌥ form matches the Find pills; plain themes spell it out.
 			sign, encrypt := "⌥s", "⌥e"

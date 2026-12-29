@@ -499,6 +499,7 @@ func (db *DB) migrate() error {
 		return err
 	}
 	db.Exec(`ALTER TABLE drafts ADD COLUMN sender_from TEXT NOT NULL DEFAULT ''`) //nolint:errcheck
+	db.Exec(`ALTER TABLE drafts ADD COLUMN format TEXT NOT NULL DEFAULT ''`)      //nolint:errcheck
 	// How often and when the user last picked a tag; see mailtag.Definition.
 	db.Exec(`ALTER TABLE mail_tags ADD COLUMN uses REAL NOT NULL DEFAULT 0`)         //nolint:errcheck
 	db.Exec(`ALTER TABLE mail_tags ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0`) //nolint:errcheck

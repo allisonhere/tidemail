@@ -44,6 +44,11 @@ Current release: **v1.15.1**. Changes on `main` since then are listed under
   file-browser key (`Alt+F`) in the account form. The file is vetted (HTML only,
   no scripts, frames or forms) when chosen and again at send.
 
+- **Plain text mail**: `Alt+T` in compose sends a message without an HTML part,
+  wrapped at 72 columns. An account's **Format** (`mail_format`) is HTML, plain
+  text, or match (plain text unless answering HTML). Drafts keep the choice, and
+  `tidemail send --format` sets it on the command line.
+
 - **Additional sending addresses**: configure multiple From addresses on one
   account as a comma-separated list, select one in compose, and retain it in
   drafts and queued retries.
