@@ -151,6 +151,40 @@ description, and button, and a thin rule separates one card from the next.
 Cards that sit side by side in a browser stack in reading order, left to right
 and then top to bottom. Quoted and forwarded messages are not grouped.
 
+### The new email layout (preview)
+
+Turn on **Settings → Display → New email layout (preview)** (`html_layout = true`
+under `[display]`) to see HTML mail laid out the way the sender designed it. This is
+the rendering planned for TideMail 2.0, open for testing: it is the first option
+in Display, and off by default.
+
+- **Columns** sit side by side when there is room to read them, and stack in
+  reading order when the pane is narrow. Images can share a row.
+- **Centered and right-aligned** text stays that way, and line spacing follows
+  the sender's.
+- **Buttons** are drawn as solid blocks in the sender's color, and a colored
+  banner keeps its background.
+- **Text colors** are kept, made lighter or darker where your theme needs it.
+  Page whites, blacks and grays follow the theme.
+- **Every link** in the text is a terminal hyperlink. One whose text names a
+  different site than it opens is followed by the real host in parentheses.
+- **Tables** line amounts up on the right under a ruled heading. One that is too
+  wide for the pane becomes a labelled record per row.
+
+Text is at most 100 columns wide; **Reading width** can make it narrower.
+Replies, the LINKS list, remote image blocking and the plain UI work as before.
+
+Columns change two habits. When the focus line holds more than one link, `o` or
+`Enter` lists them so you can choose. Selecting text copies straight across the
+columns; to copy from one column only, open the message in your browser with
+`Ctrl+B`.
+
+To compare with the classic layout, open the command palette and choose **Switch to
+the classic email layout**; the same entry switches back. If a message looks
+wrong, please [report it](https://github.com/allisonhere/tidemail/issues/new/choose).
+
+### Images
+
 On a terminal with Kitty graphics support — Ghostty, Kitty, Rio —
 images embedded in the message (CID parts, inline data URIs, and
 content-location references) are drawn as real raster images inside the reading

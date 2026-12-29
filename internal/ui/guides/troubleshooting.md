@@ -35,7 +35,7 @@ prints the version you have.
 | --- | --- |
 | No mail appears | Press `s` to sync. Check that the account's connection test passes. |
 | Older mail is missing | TideMail downloads recent mail first. Scroll past the last message to fetch more, or search the servers with `/` then `Ctrl+G`. See [Searching mail](searching-mail.md#cached-mail-and-sync-limits). |
-| `sync failed: uid search: … Bad token (expecting date specification)` | Update to version 1.14 or newer. Some servers, such as Seznam's, reject the search older versions used. |
+| `sync failed: uid search: … Bad token (expecting date specification)` | Update to the newest version. Some servers, such as Seznam's, reject the search older versions used for syncing and for [retention](retention.md). |
 | A sync never finishes | Send the end of `fetch.log` with your bug report. See [Logs](troubleshooting.md#logs) below. |
 | A deleted or archived message came back | The server refused the change. The status line says why; see [Deleting mail and undoing changes](deleting-and-undo.md). |
 

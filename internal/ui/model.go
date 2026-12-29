@@ -136,6 +136,7 @@ const (
 	commandPaletteCompose
 	commandPaletteSummary
 	commandPaletteSaveAttach
+	commandPaletteLinks // choose one of the links on the focused line
 )
 
 type updateState int
@@ -285,6 +286,7 @@ type Model struct {
 	// including explicit LINKS destinations when OSC 8 is unavailable. Body
 	// targets come from OSC 8 escapes stripped from the displayed text.
 	contentLineLinks       []string
+	contentLineChoices     map[int][]string // lines with more than one link
 	contentSearchInput     textinput.Model
 	contentSearchQuery     string
 	contentSearchMatches   []int
@@ -352,6 +354,7 @@ type Model struct {
 	commandCursor         int
 	commandPaletteOrigin  overlayMode
 	commandPaletteContext commandPaletteContext
+	commandPaletteLinks   []string
 
 	// confirmedThemeName and activeThemeName are the Name of a pickable theme
 	// (see PickableThemes): the saved selection and the one currently shown
@@ -4796,6 +4799,11 @@ func (m *Model) openContentLinkCmd() (tea.Cmd, bool) {
 	}
 	if m.contentFocusedLink != "" && m.contentLineVisible(m.contentFocusLine) {
 		if link, ok := m.focusedLineLink(); ok && link == m.contentFocusedLink {
+			if choices := m.contentLineChoices[m.contentFocusLine]; len(choices) > 1 {
+				m.openCommandPalette(overlayNone, commandPaletteLinks)
+				m.commandPaletteLinks = choices
+				return nil, true
+			}
 			return m.openReaderLink(link), true
 		}
 	}

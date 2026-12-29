@@ -90,6 +90,7 @@ type bodyCacheKey struct {
 	theme       string
 	plainUI     bool
 	filterLinks bool
+	htmlLayout  bool
 	// fingerprint distinguishes two versions of the same message, so a body
 	// replaced by a re-fetch cannot serve a stale render. Mail bodies do not
 	// change in place once stored, so their length tells versions apart
@@ -116,6 +117,7 @@ type viewportCacheKey struct {
 	theme                   string
 	plainUI                 bool
 	filterLinks             bool
+	htmlLayout              bool
 	showHeaders             bool
 	showMessageTagsInHeader bool
 	quotesCollapsed         bool
@@ -141,8 +143,10 @@ type viewportContent struct {
 	content   string
 	lines     []string
 	lineLinks []string
-	focusable []bool
-	images    []renderImage
+	// lineChoices holds the targets of lines with more than one link.
+	lineChoices map[int][]string
+	focusable   []bool
+	images      []renderImage
 }
 
 const (

@@ -3,6 +3,7 @@ package ui
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -308,19 +309,40 @@ func osc8Link(uri, label string, plainUI bool) string {
 // the content. Reading these back matters because ansi.Strip removes the whole
 // escape, so a link rendered this way has no URL left in its visible text.
 func firstOSC8Target(line string) string {
+	target, _ := nextOSC8Target(line)
+	return target
+}
+
+// osc8Targets returns every different hyperlink on line, in order. Columns can
+// put more than one there.
+func osc8Targets(line string) []string {
+	var targets []string
+	for {
+		target, rest := nextOSC8Target(line)
+		if target == "" {
+			return targets
+		}
+		if !slices.Contains(targets, target) {
+			targets = append(targets, target)
+		}
+		line = rest
+	}
+}
+
+func nextOSC8Target(line string) (target, rest string) {
 	const intro = "\x1b]8;"
-	rest := line
+	rest = line
 	for {
 		i := strings.Index(rest, intro)
 		if i < 0 {
-			return ""
+			return "", ""
 		}
 		rest = rest[i+len(intro):]
 		// Params end at the next ';'. OSC 8 separates its own params with ':',
 		// so the first ';' always closes the params section.
 		semi := strings.IndexByte(rest, ';')
 		if semi < 0 {
-			return ""
+			return "", ""
 		}
 		rest = rest[semi+1:]
 
@@ -332,12 +354,12 @@ func firstOSC8Target(line string) string {
 			end, termLen = j, 1
 		}
 		if end < 0 {
-			return ""
+			return "", ""
 		}
 		uri := rest[:end]
 		rest = rest[end+termLen:]
 		if uri != "" {
-			return uri
+			return uri, rest
 		}
 	}
 }

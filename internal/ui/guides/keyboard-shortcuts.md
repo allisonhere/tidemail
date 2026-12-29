@@ -56,7 +56,7 @@
 | `Tab`, `↑`/`↓`, `←`/`→`, `Ctrl+D`, `Ctrl+S` in the filter form | Next cell, next row, change a choice, remove a condition, go to review |
 | `Tab` in Manage filters | Switch between Filters and Retention. In Retention: `n` new, `e` edit, `p` preview or run now, `Space` on/off, `l` history, `d` `d` delete |
 | `O` | Open the Outbox |
-| `o` or `Enter` | Open an explicitly selected LINKS entry or a visible link deliberately focused with the keyboard |
+| `o` or `Enter` | Open an explicitly selected LINKS entry or a visible link deliberately focused with the keyboard; a line with several links lists them to choose from |
 | `Ctrl+U` | Unsubscribe from the mailing list for the open message |
 | `Ctrl+U` in compose | Cycle the sending account or address; focus From and press `Enter` to open the sender picker |
 | `Ctrl+N` / `Alt+N` | Select the next LINKS entry and scroll it into view |

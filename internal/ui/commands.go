@@ -2,10 +2,12 @@ package ui
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/allisonhere/tidemail/internal/db"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 func (m Model) handleCommandPaletteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -76,6 +78,8 @@ func (m Model) commandItems() []commandItem {
 		return m.summaryCommandItems()
 	case commandPaletteSaveAttach:
 		return m.saveAttachCommandItems()
+	case commandPaletteLinks:
+		return m.linkCommandItems()
 	default:
 		return m.mainCommandItems()
 	}
@@ -122,6 +126,11 @@ func (m Model) mainCommandItems() []commandItem {
 	items = append(items, m.needsYouCommandItems()...)
 	items = append(items, m.waitingCommandItems()...)
 	items = append(items, m.snoozeCommandItems()...)
+	layout := "Switch to the 2.0 email layout (preview)"
+	if m.cfg.Display.HTMLLayout {
+		layout = "Switch to the classic email layout"
+	}
+	items = append(items, commandItem{id: "email-layout", label: layout, enabled: true})
 	items = append(items, commandItem{id: "view-source", label: "View message source", enabled: hasMessage || hasContent})
 	items = append(items, commandItem{id: "save-eml", label: "Save message as .eml file…", enabled: hasMessage || hasContent})
 	items = append(items, commandItem{id: "open-attachment", label: "Open attachment…", enabled: hasContent && len(m.contentAttachments) > 0})
@@ -164,6 +173,32 @@ func (m Model) summaryCommandItems() []commandItem {
 	}
 }
 
+const openLinkCommand = "open-link:"
+
+// linkCommandItems lists the links on the focused line, each with the host it
+// really opens.
+func (m Model) linkCommandItems() []commandItem {
+	items := make([]commandItem, len(m.commandPaletteLinks))
+	room := min(m.width-6, 72) - 12 // the row's width after its margins and "Open "
+	withHost := func(label, link string) string {
+		host := linkDestinationSuffix(link)
+		return truncate(label, max(8, room-lipgloss.Width(host))) + host // never cut the host
+	}
+	for i, link := range m.commandPaletteLinks {
+		label := m.contentLinkLabels[link]
+		switch {
+		case label == "" || label == link:
+			label = link
+		case linkLabelMismatch(label, link):
+			label = withHost("! "+label, link)
+		default:
+			label = withHost(label, link)
+		}
+		items[i] = commandItem{id: openLinkCommand + strconv.Itoa(i), label: "Open " + label, enabled: true}
+	}
+	return items
+}
+
 func (m Model) saveAttachCommandItems() []commandItem {
 	canSave := m.saveAttachPicker.currentDir != "" && (m.saveAttachPickerKind != saveAttachKindAttachments || len(m.contentAttachments) > 0)
 	canUp := m.saveAttachPicker.currentDir != "" && filepath.Dir(m.saveAttachPicker.currentDir) != m.saveAttachPicker.currentDir
@@ -190,7 +225,25 @@ func (m Model) filteredCommandItems() []commandItem {
 }
 
 func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
+	if n, ok := strings.CutPrefix(id, openLinkCommand); ok {
+		if i, err := strconv.Atoi(n); err == nil && i < len(m.commandPaletteLinks) {
+			return m, m.openReaderLink(m.commandPaletteLinks[i])
+		}
+		return m, nil
+	}
 	switch id {
+	case "email-layout":
+		m.cfg.Display.HTMLLayout = !m.cfg.Display.HTMLLayout
+		if m.saveConfig() != nil {
+			return m, m.clearStatusCmd() // saveConfig said why
+		}
+		m.refreshContentAfterPaneResize()
+		name := "classic"
+		if m.cfg.Display.HTMLLayout {
+			name = "2.0 preview"
+		}
+		m.setStatus("email layout: "+name, false)
+		return m, m.clearStatusCmd()
 	case "outbox":
 		m.openOutbox()
 		return m, nil

@@ -256,7 +256,11 @@ type DisplayConfig struct {
 	ActionableLinks         bool   `toml:"actionable_links"`
 	MouseSupport            bool   `toml:"mouse_support"`
 	FilterLinks             bool   `toml:"filter_links"`
-	ShowSender              bool   `toml:"show_sender"`
+	// HTMLLayout draws HTML mail with the layout engine, which keeps the
+	// sender's columns, alignment and colors, instead of converting it to
+	// Markdown. Off by default while it is new.
+	HTMLLayout bool `toml:"html_layout"`
+	ShowSender bool `toml:"show_sender"`
 	// AccountColorHighlight draws the message list's cursor row in the message's
 	// account color in views that mix accounts. Off uses the theme's highlight.
 	AccountColorHighlight bool `toml:"account_color_highlight"`

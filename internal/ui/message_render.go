@@ -15,6 +15,7 @@ type messageRenderContext struct {
 	theme       Theme
 	plainUI     bool
 	filterLinks bool
+	htmlLayout  bool
 	bodyStyle   lipgloss.Style
 	images      *imageRenderContext
 }
@@ -37,6 +38,7 @@ func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderR
 		theme:       m.styles.Theme.Name,
 		plainUI:     m.styles.PlainUI,
 		filterLinks: m.cfg.Display.FilterLinks,
+		htmlLayout:  m.cfg.Display.HTMLLayout,
 		fingerprint: len(msg.BodyHTML) + len(msg.BodyText),
 		imageKey:    m.imageRenderKey(msg.ID),
 		pgpPlugin:   m.hasPGPPlugin(),
@@ -62,6 +64,7 @@ func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderR
 		theme:       m.styles.Theme,
 		plainUI:     m.styles.PlainUI,
 		filterLinks: m.cfg.Display.FilterLinks,
+		htmlLayout:  m.cfg.Display.HTMLLayout,
 		bodyStyle:   m.styles.ContentBody.Width(width),
 		images:      m.imageContext(msg, width),
 	}
@@ -142,7 +145,15 @@ func renderHTMLMessage(ctx messageRenderContext) messageRenderResult {
 	if ctx.msg.BodyHTML == "" {
 		return messageRenderResult{}
 	}
-	body, images := renderHTMLBodyWithImages(ctx.msg.BodyHTML, ctx.width, ctx.theme, ctx.plainUI, ctx.filterLinks, ctx.images)
+	var body string
+	var images []renderImage
+	if ctx.htmlLayout {
+		inner, inset := indentedBody(ctx)
+		body, images = renderHTMLLayout(ctx.msg.BodyHTML, inner.width, ctx.theme, ctx.plainUI, ctx.filterLinks, ctx.images)
+		body = indentBlock(body, inset)
+	} else {
+		body, images = renderHTMLBodyWithImages(ctx.msg.BodyHTML, ctx.width, ctx.theme, ctx.plainUI, ctx.filterLinks, ctx.images)
+	}
 	if strings.TrimSpace(body) == "" {
 		return messageRenderResult{}
 	}
