@@ -85,6 +85,12 @@ Replies and forwards ignore the default and use the account the message
 arrived on. Without a default, a new message starts from the first account in
 your config.
 
+## Links
+
+In HTML mail, text that will be sent as a link is underlined as you write: web and
+email addresses, and the label of a Markdown link. Nothing is underlined in plain
+text mail or inside code, where no link is made.
+
 ## Plain text mail
 
 Mail is normally sent as HTML with a plain text copy inside. To send plain text

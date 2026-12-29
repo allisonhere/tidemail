@@ -84,6 +84,9 @@ The compose body is Markdown. It is sent as HTML, with the text you typed as the
 plain-text part. The GitHub-flavored extensions work: pipe tables, `~~strikethrough~~`,
 bare web addresses that become links, and `- [ ]` task lists (shown as checkboxes,
 which some mail programs hide).
+In HTML mail, text that will be sent as a link is underlined as you write: web and
+email addresses, and the label of a Markdown link. Nothing is underlined in plain
+text mail or inside code, where no link is made.
 HTML tags you type or quote are not interpreted: they arrive as the text you see.
 
 A standalone `⁂` in the compose body marks where your signature will be inserted

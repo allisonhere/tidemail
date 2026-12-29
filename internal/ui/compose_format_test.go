@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
@@ -149,5 +151,51 @@ func TestAccountFormKeepsMailFormat(t *testing.T) {
 	am, _, _ = am.Update(tea.KeyMsg{Type: tea.KeyRight}, DefaultKeys)
 	if got := am.buildCfg().MailFormat; got != config.MailFormatPlain {
 		t.Fatalf("right arrow chose %q", got)
+	}
+}
+
+func TestComposeUnderlinesLinksOnlyInHTML(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
+	setEditorSpell(false, "", nil)
+	m := NewModel(nil, config.DefaultConfig(), "dev", false)
+	account := config.AccountConfig{ID: "a", User: "me@example.com"}
+	c := NewCompose(account, []config.AccountConfig{account}, nil)
+	c.bodyInput.SetValue("日本 see https://example.com/a now `https://code.example`")
+	// underlined collects the body text drawn with an underline.
+	underlined := func(c ComposeModel) string {
+		var sb strings.Builder
+		on := false
+		var state byte
+		view := c.View(100, 34, m.styles)
+		for len(view) > 0 {
+			seq, width, n, next := ansi.DecodeSequence(view, state, nil)
+			state, view = next, view[n:]
+			switch {
+			case width > 0 && on:
+				sb.WriteString(seq)
+			case strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m"):
+				params := ";" + strings.TrimSuffix(strings.TrimPrefix(seq, "\x1b["), "m") + ";"
+				if strings.HasPrefix(params, ";4;") || strings.HasPrefix(params, ";1;4;") {
+					on = true
+				} else if params == ";0;" || params == ";;" {
+					on = false
+				}
+			}
+		}
+		return sb.String()
+	}
+	if got := underlined(c); got != "https://example.com/a" {
+		t.Fatalf("underlined %q in HTML", got)
+	}
+	c, _, _ = c.Update(altT, DefaultKeys)
+	if got := underlined(c); got != "" {
+		t.Fatalf("underlined %q in plain text", got)
+	}
+	c, _, _ = c.Update(altT, DefaultKeys)
+	c.bodyInput.SetValue("no links here")
+	if got := underlined(c); got != "" {
+		t.Fatalf("underlined %q after the link was removed", got)
 	}
 }
