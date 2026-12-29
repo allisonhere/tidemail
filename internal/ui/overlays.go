@@ -410,7 +410,11 @@ func (m Model) renderOverlay(base string) string {
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
 		inner := m.renderCommandPalette(winW, chrome)
 		inner = clampView(inner, winW, strings.Count(inner, "\n")+1, chrome.baseBg)
-		box = renderSoftPanelBox(inner, winW, "tidemail", "command", chrome)
+		title := "command"
+		if m.commandPaletteContext == commandPaletteLinks {
+			title = "links on this line"
+		}
+		box = renderSoftPanelBox(inner, winW, "tidemail", title, chrome)
 
 	case overlayScheduleSend:
 		winW := min(m.width-6, 56)

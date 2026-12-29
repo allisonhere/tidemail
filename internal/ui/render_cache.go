@@ -143,8 +143,10 @@ type viewportContent struct {
 	content   string
 	lines     []string
 	lineLinks []string
-	focusable []bool
-	images    []renderImage
+	// lineChoices holds the targets of lines with more than one link.
+	lineChoices map[int][]string
+	focusable   []bool
+	images      []renderImage
 }
 
 const (

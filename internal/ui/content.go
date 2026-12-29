@@ -383,13 +383,28 @@ func (m *Model) viewportContentFor(key viewportCacheKey, render func() renderedC
 			}
 		}
 	}
+	var choices map[int][]string
+	if lineLinks != nil {
+		for i, line := range strings.Split(content, "\n") {
+			if lineLinks[i] == "" {
+				continue
+			}
+			if targets := osc8Targets(line); len(targets) > 1 {
+				if choices == nil {
+					choices = make(map[int][]string)
+				}
+				choices[i] = targets
+			}
+		}
+	}
 	vc := viewportContent{
-		linkRows:  linkRows,
-		content:   content,
-		lines:     lines,
-		lineLinks: lineLinks,
-		focusable: focusableFromLines(lines),
-		images:    images,
+		lineChoices: choices,
+		linkRows:    linkRows,
+		content:     content,
+		lines:       lines,
+		lineLinks:   lineLinks,
+		focusable:   focusableFromLines(lines),
+		images:      images,
 	}
 	m.viewportCache.put(key, vc)
 	return vc
@@ -433,6 +448,7 @@ func (m *Model) setViewportMessage(msg db.Message) {
 	m.contentDraftID = 0
 	m.clearReaderMouseSelection()
 	m.contentLines, m.contentLineLinks = vc.lines, vc.lineLinks
+	m.contentLineChoices = vc.lineChoices
 	m.contentLinkRows = vc.linkRows
 	m.updateContentLinkLine()
 	m.contentLineCount = len(m.contentLines)
@@ -561,6 +577,7 @@ func (m *Model) setViewportDraft(d db.Draft) {
 	m.contentDraftID = d.ID
 	m.clearReaderMouseSelection()
 	m.contentLines, m.contentLineLinks = vc.lines, vc.lineLinks
+	m.contentLineChoices = vc.lineChoices
 	m.contentLinkRows = nil
 	m.contentLineCount = len(m.contentLines)
 	m.contentFocusable = vc.focusable
@@ -601,6 +618,7 @@ func (m *Model) setViewportThread(thread messageThread) {
 	m.contentDraftID = 0
 	m.clearReaderMouseSelection()
 	m.contentLines, m.contentLineLinks = vc.lines, vc.lineLinks
+	m.contentLineChoices = vc.lineChoices
 	m.contentLinkRows = vc.linkRows
 	m.updateContentLinkLine()
 	m.contentLineCount = len(m.contentLines)

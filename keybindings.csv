@@ -30,7 +30,7 @@ PluginScreenPage,"[,]",[/],previous / next page of a long plugin list,plugin scr
 PluginThemePreviewApply,a,a,apply the previewed theme after confirming (saved themes only),plugin theme preview
 PluginCardUnsubscribe,u,u,unsubscribe when offered,plugin result card
 MarkAllRead,"R,ctrl+x",R/ctrl+x,"mark the sidebar folder, or every folder of the sidebar account, read on the server including uncached mail; asks first with the folder and unread count (retry if message operations are pending)",main
-OpenBrowser,o,o,open explicitly selected or keyboard-focused visible link; mailto opens TideMail compose,main
+OpenBrowser,o,o,open explicitly selected or keyboard-focused visible link; lists them if the line has several; mailto opens TideMail compose,main
 Unsubscribe,ctrl+u,ctrl+u,unsubscribe,content
 NextLink,"ctrl+n,alt+n",ctrl+n,next LINKS entry (scroll into view; ctrl+c copies full URL),content
 PrevLink,alt+p,alt+p,previous LINKS entry (scroll into view),content

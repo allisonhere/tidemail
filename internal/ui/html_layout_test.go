@@ -182,3 +182,63 @@ func BenchmarkHTMLReaders(b *testing.B) {
 		}
 	})
 }
+
+func TestOpenListsEveryLinkOnAColumnLine(t *testing.T) {
+	m := NewModel(nil, config.DefaultConfig(), "dev", false)
+	m.width, m.height = 100, 40
+	m.cfg.Display.HTMLLayout, m.cfg.Display.ActionableLinks = true, true
+	msg := db.Message{ID: 5, BodyHTML: `<table><tr><td width="50%"><b>Tea</b><br><a href="https://shop.example/tea">Shop tea</a></td>
+		<td width="50%"><b>Bank</b><br><a href="https://evil.example/x">paypal.com ` + strings.Repeat("account ", 12) + `</a></td></tr></table>`}
+	m.filteredMessages = []db.Message{msg}
+	m.focused = paneContent
+	m.viewport.Width, m.viewport.Height = m.contentBodyWidth(), m.contentBodyHeight()
+	m.setViewportMessage(msg)
+	line := -1
+	for i, text := range m.contentLines {
+		if strings.Contains(text, "Shop tea") && strings.Contains(text, "paypal") {
+			line = i
+			break
+		}
+	}
+	if line < 0 {
+		t.Fatalf("no line holds both links:\n%s", strings.Join(m.contentLines, "\n"))
+	}
+	m.contentFocusLine, m.contentFocusPending = line, false
+	m.contentFocusedLink, _ = m.focusedLineLink()
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	m = next.(Model)
+	if cmd != nil || m.overlay != overlayCommandPalette {
+		t.Fatalf("o should list the links, overlay=%v", m.overlay)
+	}
+	items := m.commandItems()
+	if len(items) != 2 || items[0].label != "Open Shop tea (shop.example)" {
+		t.Fatalf("items = %+v", items)
+	}
+	if l := items[1].label; !strings.HasPrefix(l, "Open ! paypal.com") || !strings.HasSuffix(l, "(evil.example)") || lipgloss.Width(l) > 65 {
+		t.Fatalf("a misleading label must be marked and keep its host in view: %q", l)
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if next.(Model).overlay != overlayNone {
+		t.Fatal("Esc should close the list")
+	}
+	m.commandCursor = 1
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil || next.(Model).overlay != overlayNone {
+		t.Fatal("Enter should open the chosen link and close the list")
+	}
+}
+
+func TestPaletteSwitchesTheEmailLayout(t *testing.T) {
+	m := NewModel(nil, config.DefaultConfig(), "dev", false)
+	next, _ := m.executeCommand("email-layout")
+	if m = next.(Model); !m.cfg.Display.HTMLLayout {
+		t.Fatal("the palette should turn the new layout on")
+	}
+	if saved, err := config.Load(); err != nil || !saved.Display.HTMLLayout {
+		t.Fatalf("the choice was not saved: %v", err)
+	}
+	next, _ = m.executeCommand("email-layout")
+	if m = next.(Model); m.cfg.Display.HTMLLayout {
+		t.Fatal("and off again")
+	}
+}

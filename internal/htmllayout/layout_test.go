@@ -81,6 +81,7 @@ func TestRender(t *testing.T) {
 		"Japanese breaks between characters, not before a full stop": {10, `<p>日本語です。次</p>`, "日本語で\nす。次"},
 		"a word wider than the line":                                 {8, `<p>abcdefghijkl</p>`, "abcdefgh\nijkl"},
 		"divider from an empty bordered block":                       {10, `<p>a</p><p style="border-top:1px solid #ddd"></p><p>b</p>`, "a\n\n──────────\n\nb"},
+		"a banner needs no divider":                                  {12, `<p>a</p><hr><div style="background:#1a5fb4">Sale</div><hr><p>b</p>`, "a\n\n  Sale\n\nb"},
 		"no divider at either end":                                   {10, `<hr><p>a</p><hr>`, "a"},
 	} {
 		t.Run(name, func(t *testing.T) {

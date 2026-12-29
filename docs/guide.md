@@ -1076,8 +1076,15 @@ in Display, and off by default.
 
 Text is at most 100 columns wide; **Reading width** can make it narrower.
 Replies, the LINKS list, remote image blocking and the plain UI work as before.
-If a message looks wrong, turn the setting off to compare, and please
-[report it](https://github.com/allisonhere/tidemail/issues/new/choose).
+
+Columns change two habits. When the focus line holds more than one link, `o` or
+`Enter` lists them so you can choose. Selecting text copies straight across the
+columns; to copy from one column only, open the message in your browser with
+`Ctrl+B`.
+
+To compare with the classic layout, open the command palette and choose **Switch to
+the classic email layout**; the same entry switches back. If a message looks
+wrong, please [report it](https://github.com/allisonhere/tidemail/issues/new/choose).
 
 ### Images
 

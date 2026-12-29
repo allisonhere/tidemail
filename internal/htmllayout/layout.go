@@ -154,13 +154,14 @@ type output struct {
 	images  []Placement
 	pending separator
 	lead    separator // requested before the first line
+	fillEnd int       // len(lines) just after a painted block, which needs no rule
 	cell    bool      // inside a column, where story rules would look like cells
 	width   int
 	plain   bool
 }
 
 func (o *output) separate(s separator) {
-	if o.cell && s == sepRule {
+	if s == sepRule && (o.cell || o.fillEnd > 0 && o.fillEnd == len(o.lines)) {
 		s = sepBlank
 	}
 	if len(o.lines) == 0 {
@@ -318,8 +319,11 @@ func (l *layouter) filled(x *box, width int, out *output) {
 	for i := range sub.images {
 		sub.images[i].Col += 2
 	}
-	sub.lead, sub.pending = max(sub.lead, sepBlank), max(sub.pending, sepBlank)
+	out.pending = min(out.pending, sepBlank)
+	sub.lead, sub.pending = sepBlank, sepNone
 	out.append(sub, nil, 0)
+	out.fillEnd = len(out.lines)
+	out.separate(sepBlank)
 }
 
 func hasPlainBackground(x *box) bool {

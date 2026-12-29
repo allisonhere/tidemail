@@ -141,8 +141,14 @@ func TestReaderActivationDeliberatelyFocusedBodyLink(t *testing.T) {
 			if target != "https://example.com/first" {
 				t.Fatalf("multiple-link body line resolved %q", target)
 			}
-			m = apply(m, tea.KeyMsg{Type: tea.KeyEnter})
-			m = apply(m, readerOpenKey)
+			// Both keys list the line's links; Enter opens the first one listed.
+			for _, open := range []tea.Msg{tea.KeyMsg{Type: tea.KeyEnter}, readerOpenKey} {
+				m = apply(m, open)
+				if m.overlay != overlayCommandPalette || len(m.commandItems()) != 2 {
+					t.Fatalf("expected a list of two links, overlay=%v items=%v", m.overlay, m.commandItems())
+				}
+				m = apply(m, tea.KeyMsg{Type: tea.KeyEnter})
+			}
 			if !reflect.DeepEqual(*requests, []string{target, target}) {
 				t.Fatalf("focused activations = %v, want %q twice", *requests, target)
 			}

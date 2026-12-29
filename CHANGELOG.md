@@ -12,7 +12,9 @@ All notable changes to TideMail are documented in this file.
   was designed: columns side by side, centered text, colored buttons and banners,
   and the sender's colors adjusted to stay readable on your theme. This is the
   rendering planned for TideMail 2.0, off by default while it is tested. Turn it
-  on and report anything that looks wrong.
+  on and report anything that looks wrong. The command palette switches between it
+  and the classic layout.
+- `o` on a line with more than one link lists them so you can choose.
 
 ### Fixed
 

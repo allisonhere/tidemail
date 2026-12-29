@@ -2598,7 +2598,7 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 	case ssDisplay:
 		// Keep this order in lockstep with the ssDisplay case in sectionFields.
 		b.addGroup("TideMail 2.0 rendering (testing)")
-		b.addHint("Help test how TideMail 2.0 will draw email. Turn it on, read your mail as usual, and report anything that looks wrong. Turn it off at any time.")
+		b.addHint("Help test how TideMail 2.0 will draw email: with its columns, centering, buttons and readable colors. Report anything that looks wrong at github.com/allisonhere/tidemail/issues")
 		b.addBlank()
 		b.addToggle("New email layout (preview)", s.htmlLayout, sfHTMLLayout)
 		b.addGroup("Appearance")
@@ -4077,8 +4077,6 @@ func (s Settings) fieldHint(field settingsField) string {
 		return "enable ctrl+n / ctrl+p to select links in article content; o opens selected link"
 	case sfFilterLinks:
 		return "strip bare URLs from the article body text"
-	case sfHTMLLayout:
-		return "draw HTML email with its columns, centering, buttons and readable colors"
 	case sfFocusLine:
 		return "highlight the current readable line in the content pane"
 	case sfSupportReminder:
