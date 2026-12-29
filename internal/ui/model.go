@@ -194,6 +194,9 @@ type Model struct {
 	// function prevents superseded commands from producing a message at all.
 	folderSettleSeq    int
 	folderSettleCancel func()
+	// folderLoadCancel stops loading the folder the cursor last moved to; see
+	// folderLoadContext.
+	folderLoadCancel func()
 	// folderSettlePending remembers a settled folder whose passive refresh was
 	// deferred because another mailbox for the same account was already syncing.
 	// The completion handler rearms it only if the user is still on that folder.
@@ -3337,14 +3340,15 @@ func (m Model) selectSidebarRow(idx int) (tea.Model, tea.Cmd) {
 	m.cancelFolderSettle()
 	m.sidebarCursor = idx
 	m.clampSidebarOffset()
+	ctx := m.folderLoadContext()
 	if m.searchActive() {
 		return m, focusCmd
 	}
-	if cmd := m.virtualViewCmd(); cmd != nil {
+	if cmd := m.virtualViewContextCmd(ctx); cmd != nil {
 		return m, tea.Batch(focusCmd, cmd)
 	}
 	if selected := m.selectedMailbox(); selected != nil {
-		cmd := m.loadMailboxMessagesCmd(selected.ID)
+		cmd := m.loadMailboxMessagesContextCmd(ctx, selected.ID)
 		if m.selectedDraftsMailbox() {
 			cmd = tea.Batch(cmd, m.loadDraftsCmd(selected.ID))
 		}

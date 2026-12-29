@@ -341,14 +341,15 @@ func (m *Model) setSelectedFolderCollapsed(want *bool) bool {
 // the cursor with Up/Down does.
 func (m *Model) loadSelectedFolderCmd() tea.Cmd {
 	m.cancelFolderSettle()
+	ctx := m.folderLoadContext()
 	if m.searchActive() {
 		return nil
 	}
-	if cmd := m.virtualViewCmd(); cmd != nil {
+	if cmd := m.virtualViewContextCmd(ctx); cmd != nil {
 		return cmd
 	}
 	if selected := m.selectedMailbox(); selected != nil {
-		cmd := m.loadMailboxMessagesCmd(selected.ID)
+		cmd := m.loadMailboxMessagesContextCmd(ctx, selected.ID)
 		if m.selectedDraftsMailbox() {
 			cmd = tea.Batch(cmd, m.loadDraftsCmd(selected.ID))
 		}
