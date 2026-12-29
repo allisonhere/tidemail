@@ -25,6 +25,7 @@ behaviour see [`guide.md`](guide.md); for contribution rules see
 | `internal/pgpmail` | PGP/MIME and inline-PGP structure for received mail: finds the encrypted or signed part (exact signed bytes included) and decodes it layer by layer through a plugin's `message.decode`. Pure MIME work, no cryptography; the plugin does that. Outgoing PGP/MIME is assembled in `internal/smtp/protection.go` and protected by `mailapp.Protect` before a message is queued. |
 | `internal/pluginquery` | Executes plugin report queries against the cache: header columns only, fixed allowlists, keyset pagination, sanitized strings, and aggregate analytics. Also loads synthetic fixture mailboxes for `tidemail plugin test`. |
 | `internal/conversation` | Pure conversation model shared by the UI and plugin queries: Message-ID threading, participant parsing, and Waiting on Them. |
+| `internal/htmllayout` | HTML email layout for terminals: CSS cascade, box tree, columns, tables and text wrapping. Knows nothing about themes or escape codes. |
 | `internal/richmail` | Email image model: source parsing, MIME-part resolution, decode limits, remote-fetch SSRF policy, and cell layout. |
 | `internal/termimage` | Terminal graphics: protocol detection, cell geometry, and the Kitty Unicode-placeholder backend. |
 | `internal/clipboard` | System clipboard access. |
@@ -107,6 +108,12 @@ text. For HTML:
    then glamour renders it (`render_markdown.go`).
 4. Private-use sentinels are expanded after rendering: image markers become
    Kitty placeholder rows or text placeholders, and group markers become rules.
+
+With `[display] html_layout` on, `html_layout.go` replaces steps 1, 3 and 4:
+`visibleEmailDocument` drops hidden content, `internal/htmllayout` resolves the
+sender's CSS and places text, tables, columns and images in cells, and
+`layoutPen` turns the result into the theme's colors, OSC 8 links and Kitty
+placeholder rows. Quoting a message in a reply always uses the Markdown path.
 
 Rendered bodies and viewport content are cached (`render_cache.go`); cache keys
 include the image store's generation.

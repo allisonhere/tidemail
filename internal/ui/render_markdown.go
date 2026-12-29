@@ -160,16 +160,16 @@ func tidemailDarkStyle(th Theme) string {
 }` + "\n"
 }
 
-func renderMarkdown(src string, width int, th Theme, plainUI bool) string {
+func renderMarkdown(src string, width int, th Theme, plainUI bool, opts ...glamour.TermRendererOption) string {
 	if strings.TrimSpace(src) == "" {
 		return ""
 	}
 	if plainUI {
 		// Plain UI: render without ANSI styles.
-		r, err := glamour.NewTermRenderer(
+		r, err := glamour.NewTermRenderer(append([]glamour.TermRendererOption{
 			glamour.WithStyles(styles.NoTTYStyleConfig),
 			glamour.WithWordWrap(width),
-		)
+		}, opts...)...)
 		if err != nil {
 			return src
 		}
@@ -180,13 +180,13 @@ func renderMarkdown(src string, width int, th Theme, plainUI bool) string {
 		return strings.TrimSpace(out)
 	}
 
-	r, err := glamour.NewTermRenderer(
+	r, err := glamour.NewTermRenderer(append([]glamour.TermRendererOption{
 		glamour.WithStylesFromJSONBytes([]byte(tidemailDarkStyle(th))),
 		// terminal256 would quantize theme colors and leave code-block text
 		// off the palette the rest of the message uses.
 		glamour.WithChromaFormatter("terminal16m"),
 		glamour.WithWordWrap(width),
-	)
+	}, opts...)...)
 	if err != nil {
 		return src
 	}

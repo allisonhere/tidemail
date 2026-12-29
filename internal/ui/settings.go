@@ -53,6 +53,7 @@ const (
 	sfStarredFirst
 	sfActionableLinks
 	sfFilterLinks
+	sfHTMLLayout
 	sfImages
 	sfReadingWidth
 	sfDisplayDensity
@@ -390,6 +391,7 @@ type Settings struct {
 	imagesOff                bool
 	imagesSupported          bool
 	filterLinks              bool
+	htmlLayout               bool
 	confirmQuit              bool
 	showHeaders              bool
 	notifications            bool
@@ -564,6 +566,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		starredFirst:             cfg.Display.StarredFirst,
 		actionableLinks:          cfg.Display.ActionableLinks,
 		filterLinks:              cfg.Display.FilterLinks,
+		htmlLayout:               cfg.Display.HTMLLayout,
 		imagesOff:                strings.EqualFold(strings.TrimSpace(cfg.Display.Images), "off"),
 		imagesSupported:          termimage.DetectFromEnv().GraphicsEnabled(),
 		confirmQuit:              cfg.Display.ConfirmQuit,
@@ -708,6 +711,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 		cfg.Display.Images = "off"
 	}
 	cfg.Display.FilterLinks = s.filterLinks
+	cfg.Display.HTMLLayout = s.htmlLayout
 	cfg.Display.ConfirmQuit = s.confirmQuit
 	cfg.Display.FiltersEnabled = s.filtersEnabled
 	cfg.Display.RetentionEnabled = s.retentionEnabled
@@ -1012,7 +1016,7 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 			fields = append(fields, sfRetroBg, sfRetroFg, sfRetroAccent)
 		}
 		fields = append(fields, sfShowSender, sfAccountColorHighlight, sfThreadedConversations, sfConversationsOpen, sfConversationNewestParent, sfDefaultUnreadOnly, sfUnreadFirst, sfStarredFirst)
-		fields = append(fields, sfReadingWidth, sfShowHeaders, sfMarkReadOnOpen, sfMarkReadOnFocus, sfActionableLinks, sfFilterLinks, sfImages)
+		fields = append(fields, sfReadingWidth, sfShowHeaders, sfMarkReadOnOpen, sfMarkReadOnFocus, sfActionableLinks, sfFilterLinks, sfHTMLLayout, sfImages)
 		return fields
 	case ssGeneral:
 		// Keep this order in lockstep with the ssGeneral case in viewSectionBody.
@@ -2040,6 +2044,15 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 			s.setFocusedField(s.prevField())
 		}
 
+	case sfHTMLLayout:
+		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
+			s.htmlLayout = !s.htmlLayout
+		} else if keyMatches(key, keys.Down) {
+			s.setFocusedField(s.nextField())
+		} else if keyMatches(key, keys.Up) {
+			s.setFocusedField(s.prevField())
+		}
+
 	case sfConfirmQuit:
 		if keyMatches(key, keys.Space) || keyMatches(key, keys.Enter) {
 			s.confirmQuit = !s.confirmQuit
@@ -2625,6 +2638,7 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		b.addToggle("Mark read on focus", s.markReadOnFocus, sfMarkReadOnFocus)
 		b.addToggle("Actionable article links", s.actionableLinks, sfActionableLinks)
 		b.addToggle("Filter links from articles", s.filterLinks, sfFilterLinks)
+		b.addToggle("New email layout (preview)", s.htmlLayout, sfHTMLLayout)
 		b.markAnchor(sfImages)
 		b.addLine(s.renderImagesSelector(b.width, b.chrome))
 		b.addFieldHint(sfImages, s.fieldHint(sfImages))
@@ -4059,6 +4073,8 @@ func (s Settings) fieldHint(field settingsField) string {
 		return "enable ctrl+n / ctrl+p to select links in article content; o opens selected link"
 	case sfFilterLinks:
 		return "strip bare URLs from the article body text"
+	case sfHTMLLayout:
+		return "draw HTML email with its columns, centering, buttons and readable colors"
 	case sfFocusLine:
 		return "highlight the current readable line in the content pane"
 	case sfSupportReminder:

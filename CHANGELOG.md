@@ -6,8 +6,19 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- **New email layout (preview)** in Settings → Display draws HTML mail the way it
+  was designed: columns side by side, centered text, colored buttons and banners,
+  and the sender's colors adjusted to stay readable on your theme. It is off by
+  default while it is new.
+
 ### Fixed
 
+- Text a sender hides with a style sheet, such as a newsletter's preview line, no
+  longer appears at the top of the message.
+- A single line break in HTML mail no longer leaves a blank line, so addresses and
+  product details stay together.
 - Retention works on mail servers that reject date searches, such as Seznam's.
   TideMail now reads the messages' dates and compares them itself there, instead
   of failing with "Bad token (expecting date specification)".

@@ -5,32 +5,48 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	xhtml "golang.org/x/net/html"
+
+	"github.com/allisonhere/tidemail/internal/htmllayout"
 )
 
-func normalizeHTMLForRendering(raw string) string {
+// visibleEmailDocument parses mail and drops what a mail client would not show:
+// scripts and form controls, hidden elements and tracking pixels. <style> blocks
+// have been applied to visibility but are still in the document.
+func visibleEmailDocument(raw string) (*goquery.Document, error) {
 	// The group sentinel is TideMail's own marker; mail must not forge one.
 	raw = stripGroupSentinels(raw)
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
 	if err != nil {
-		return raw
+		return nil, err
 	}
-	doc.Find("script,style,noscript,template,head,meta,link,input,textarea,select").Remove()
+	doc.Find("script,noscript,template,meta,link,title,input,textarea,select").Remove()
 	doc.Find("[hidden]").Remove()
 	doc.Find("[aria-hidden]").Each(func(_ int, s *goquery.Selection) {
 		if strings.EqualFold(strings.TrimSpace(attrFirst(s, "aria-hidden")), "true") {
 			s.Remove()
 		}
 	})
-	doc.Find("[style]").Each(func(_ int, s *goquery.Selection) {
-		if hiddenByInlineStyle(parseInlineStyle(attrFirst(s, "style"))) {
-			s.Remove()
+	for _, root := range doc.Nodes {
+		for n, style := range htmllayout.Cascade(root, htmllayout.HidingProperty) {
+			if htmllayout.Hidden(style) && n.Parent != nil {
+				n.Parent.RemoveChild(n)
+			}
 		}
-	})
+	}
 	doc.Find("img").Each(func(_ int, s *goquery.Selection) {
 		if isTrackingImage(s) {
 			s.Remove()
 		}
 	})
+	return doc, nil
+}
+
+func normalizeHTMLForRendering(raw string) string {
+	doc, err := visibleEmailDocument(raw)
+	if err != nil {
+		return raw
+	}
+	doc.Find("head,style").Remove()
 	removeZeroFontText(doc)
 	removeEmailSpacerElements(doc)
 	normalizeEmailQuotes(doc)

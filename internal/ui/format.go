@@ -10,6 +10,7 @@ import (
 
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/PuerkitoBio/goquery"
+	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	xhtml "golang.org/x/net/html"
@@ -542,7 +543,8 @@ func renderHTMLBodyWithImages(html string, width int, th Theme, plainUI, filterL
 	if filterLinks {
 		markdown = filterLinksFromMarkdown(markdown)
 	}
-	rendered := renderMarkdown(markdown, width, th, plainUI)
+	// foldSourceNewlines left no line ends but the ones <br> asked for.
+	rendered := renderMarkdown(markdown, width, th, plainUI, glamour.WithPreservedNewLines())
 	rendered = expandGroupSeparators(rendered, width, th, plainUI)
 
 	var images []renderImage
@@ -577,8 +579,8 @@ func renderHTMLBodyWithImages(html string, width int, th Theme, plainUI, filterL
 // rendered in the reader.
 func convertEmailHTMLToMarkdown(html string, width int, opts *md.Options, plans map[int]imagePlan, buttons *[]buttonLink) string {
 	converter := md.NewConverter("", true, opts)
-	converter.Before(stripButtonMarkersFromDocument)
-	converter.AddRules(spanStyleRule())
+	converter.Before(stripButtonMarkersFromDocument, foldSourceNewlines)
+	converter.AddRules(lineBreakRule(), spanStyleRule())
 	converter.AddRules(buttonLinkRuleWithPlans(plans, buttons))
 	converter.AddRules(imagePlaceholderRuleWithPlans(plans))
 	converter.AddRules(preformattedRule(width))
@@ -588,6 +590,68 @@ func convertEmailHTMLToMarkdown(html string, width int, opts *md.Options, plans 
 		return ""
 	}
 	return stripEmailInvisibles(markdown)
+}
+
+// foldSourceNewlines replaces the line ends of the HTML source, which mean no
+// more than a space, everywhere but in preformatted text.
+func foldSourceNewlines(selec *goquery.Selection) {
+	fold := strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+	var walk func(*xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode && (n.DataAtom == atom.Pre || n.DataAtom == atom.Textarea) {
+			return
+		}
+		if n.Type == xhtml.TextNode {
+			n.Data = fold.Replace(n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, n := range selec.Nodes {
+		walk(n)
+	}
+}
+
+// lineBreakRule keeps a single <br> a line break; the converter's own rule makes
+// a paragraph of it, which put a blank line between every line of an address.
+func lineBreakRule() md.Rule {
+	return md.Rule{
+		Filter: []string{"br"},
+		Replacement: func(_ string, selec *goquery.Selection, _ *md.Options) *string {
+			prev, next := inlineNeighbor(selec.Get(0), false), inlineNeighbor(selec.Get(0), true)
+			if prev && next {
+				return md.String("  \n")
+			}
+			return md.String("\n\n")
+		},
+	}
+}
+
+// inlineNeighbor reports whether text or inline markup sits directly before or
+// after a line break, so the break falls inside a paragraph.
+func inlineNeighbor(n *xhtml.Node, forward bool) bool {
+	for {
+		if forward {
+			n = n.NextSibling
+		} else {
+			n = n.PrevSibling
+		}
+		switch {
+		case n == nil:
+			return false
+		case n.Type == xhtml.TextNode:
+			if strings.TrimSpace(n.Data) != "" {
+				return true
+			}
+		case n.Type == xhtml.ElementNode:
+			switch n.DataAtom {
+			case atom.A, atom.B, atom.Strong, atom.I, atom.Em, atom.U, atom.Span, atom.Font, atom.Small, atom.Code:
+				return goquery.NewDocumentFromNode(n).Find("img,div,p,table,br").Length() == 0 && strings.TrimSpace(goquery.NewDocumentFromNode(n).Text()) != ""
+			}
+			return false
+		}
+	}
 }
 
 func messageHeadingColor(th Theme) lipgloss.Color {

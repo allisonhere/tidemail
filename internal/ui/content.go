@@ -348,6 +348,7 @@ func (m Model) viewportContentKey(id string, fingerprint int, imageKey string) v
 		theme:                   m.styles.Theme.Name,
 		plainUI:                 m.styles.PlainUI,
 		filterLinks:             m.cfg.Display.FilterLinks,
+		htmlLayout:              m.cfg.Display.HTMLLayout,
 		showHeaders:             m.contentShowHeaders,
 		showMessageTagsInHeader: m.cfg.Display.ShowMessageTagsInHeader,
 		quotesCollapsed:         m.contentQuotesCollapsed,
