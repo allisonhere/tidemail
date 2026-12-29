@@ -168,6 +168,11 @@ Current release: **v1.15.1**. Changes on `main` since then are listed under
 - **Newsletter cards**: layout cells holding an image, heading, description, or
   button stay together and are separated by a thin rule. Side-by-side cards
   stack in reading order; quoted mail is not grouped.
+- **New email layout** (preview, opt-in, Settings → Display): `internal/htmllayout`
+  lays out HTML mail with the sender's columns, alignment, buttons, banners and
+  readable colors instead of converting it to Markdown. Planned as the 2.0
+  default; the command palette switches between the two. Selecting text copies
+  across columns, and quoting a reply still uses the Markdown path.
 - **Downloads folder**: Settings → General → Downloads folder sets where
   saving attachments (`Ctrl+D`), the log and plugin reports starts. Blank follows
   `XDG_DOWNLOAD_DIR` (the variable, or `user-dirs.dirs`), then `~/Downloads`.
