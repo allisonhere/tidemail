@@ -143,7 +143,7 @@ func mailResult(out, errOut io.Writer, j bool, data any, code int, id, message s
 func runComposeCLI(draftOnly bool, args []string, in io.Reader, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
 	fs.SetOutput(errOut)
-	var account, to, cc, bcc, subject, body, file, markdown, templateName, replyTo string
+	var account, to, cc, bcc, subject, body, file, markdown, templateName, replyTo, format string
 	var attachments []string
 	var yes, now, j, dry, preview, noSignature, signature, agent, interactive, noInteractive bool
 	fs.StringVar(&account, "account", "", "stable account ID or unambiguous name")
@@ -157,6 +157,7 @@ func runComposeCLI(draftOnly bool, args []string, in io.Reader, out, errOut io.W
 	fs.StringVar(&markdown, "markdown", "", "Markdown body file")
 	fs.StringVar(&templateName, "template", "", "fill the body from a template (see: tidemail templates list)")
 	fs.StringVar(&replyTo, "in-reply-to", "", "thread as a reply to a cached message, for example cache:123 (see messages list)")
+	fs.StringVar(&format, "format", "", "html or plain (default: the account's format)")
 	fs.Var(stringList(&attachments), "attach", "attachment path, repeatable")
 	fs.BoolVar(&signature, "signature", true, "append configured signature")
 	fs.BoolVar(&noSignature, "no-signature", false, "omit signature")
@@ -205,6 +206,9 @@ func runComposeCLI(draftOnly bool, args []string, in io.Reader, out, errOut io.W
 	})
 	if sources > 1 {
 		return fail(2, "body_conflict", "choose one body source")
+	}
+	if format != "" && format != mailapp.FormatHTML && format != mailapp.FormatPlain {
+		return fail(2, "invalid_arguments", "--format must be html or plain")
 	}
 	if interactive && noInteractive || preview && noInteractive {
 		return fail(2, "invalid_arguments", "interactive options conflict with --no-interactive")
@@ -270,11 +274,16 @@ func runComposeCLI(draftOnly bool, args []string, in io.Reader, out, errOut io.W
 		}
 		var code int
 		var id, msg string
-		if inReplyTo, references, code, id, msg = replyHeaders(replyTo); code != 0 {
+		var original db.Message
+		if original, references, code, id, msg = replyHeaders(replyTo); code != 0 {
 			return fail(code, id, msg)
 		}
+		inReplyTo = original.MessageID
+		if format == "" && a.MailFormat == config.MailFormatMatch {
+			format = mailapp.FormatFor(a, &original)
+		}
 	}
-	d := db.Draft{To: to, CC: cc, BCC: bcc, Subject: subject, BodyText: body, InReplyTo: inReplyTo, References: references}
+	d := db.Draft{To: to, CC: cc, BCC: bcc, Subject: subject, BodyText: body, InReplyTo: inReplyTo, References: references, Format: format}
 	for _, p := range attachments {
 		att, e := cliform.LoadAttachment(p)
 		if e != nil {

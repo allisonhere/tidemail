@@ -38,6 +38,7 @@ password = "app-password"
 from = "Alice <alice@example.com>"
 signature = "Alice\nSent with TideMail"
 sync_minutes = 0  # 0 = push (IDLE), N = poll every N min, -1 = manual only
+mail_format = "html"  # "html" (default), "plain", or "match" (plain unless answering HTML)
 
 [[account.identity]]                      # optional, one table per identity
 from = "Alice <alice@side.example>"

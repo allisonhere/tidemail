@@ -145,6 +145,10 @@ func (m Model) composeCommandItems() []commandItem {
 	canRemove := len(m.compose.attachments) > 0
 	canCycleSender := len(m.compose.accounts) > 1
 	_, hasPGP := m.pgpComposePlugin()
+	formatLabel := "Send as plain text"
+	if m.compose.plainText() {
+		formatLabel = "Send as HTML"
+	}
 	items := []commandItem{
 		{id: "compose-send", label: "Send message", enabled: true},
 		{id: "compose-schedule", label: "Schedule send", enabled: true},
@@ -153,6 +157,7 @@ func (m Model) composeCommandItems() []commandItem {
 		{id: "compose-template", label: "Insert template…", enabled: true},
 		{id: "compose-attach", label: "Attach file", enabled: true},
 		{id: "compose-remove-attach", label: "Remove last attachment", enabled: canRemove},
+		{id: "compose-format", label: formatLabel, enabled: true},
 		{id: "compose-cycle-sender", label: "Change sender", enabled: canCycleSender},
 		{id: "compose-close", label: "Close compose", enabled: true},
 	}
@@ -419,6 +424,8 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "compose-spell":
 		return m.handleCompose(tea.KeyMsg{Type: tea.KeyF7})
+	case "compose-format":
+		return m.handleCompose(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t"), Alt: true})
 	case "compose-pgp-sign":
 		return m.handleCompose(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s"), Alt: true})
 	case "compose-pgp-encrypt":

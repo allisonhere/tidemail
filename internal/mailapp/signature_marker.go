@@ -23,8 +23,13 @@ const SignatureMarker = "⁂"
 // protection. A body without a marker is intentionally unsigned, including old
 // drafts. The draft itself is never modified, so undo/edit restores the marker.
 func PrepareCompose(account config.AccountConfig, draft db.Draft) (smtp.OutgoingMessage, error) {
-	sigHTML, images, err := signatureHTMLFor(account, strings.Contains(draft.BodyText, SignatureMarker))
-	if err != nil {
+	plain := sendsPlain(account, draft)
+	var sigHTML string
+	var images []smtp.InlineImage
+	var err error
+	if plain {
+		draft.BodyText = wrapPlain(draft.BodyText) // before the signature, which keeps its lines
+	} else if sigHTML, images, err = signatureHTMLFor(account, strings.Contains(draft.BodyText, SignatureMarker)); err != nil {
 		return smtp.OutgoingMessage{}, err
 	}
 	body, html, err := composeBody(draft.BodyText, account.Signature, sigHTML)
@@ -37,6 +42,9 @@ func PrepareCompose(account config.AccountConfig, draft db.Draft) (smtp.Outgoing
 	msg, err := Prepare(account, draft, false)
 	if err != nil {
 		return msg, err
+	}
+	if plain {
+		html = ""
 	}
 	msg.Body, msg.HTMLBody, msg.InlineImages = body, html, images
 	return msg, nil

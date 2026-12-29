@@ -1778,6 +1778,7 @@ password = "app-password"
 from = "Alice <alice@example.com>"
 signature = "Alice\nSent with TideMail"
 sync_minutes = 0  # 0 = push (IDLE), N = poll every N min, -1 = manual only
+mail_format = "html"  # "html" (default), "plain", or "match" (plain unless answering HTML)
 
 [[account.identity]]                      # optional, one table per identity
 from = "Alice <alice@side.example>"
@@ -1824,6 +1825,30 @@ plain-text part. The GitHub-flavored extensions work: pipe tables, `~~strikethro
 bare web addresses that become links, and `- [ ]` task lists (shown as checkboxes,
 which some mail programs hide).
 HTML tags you type or quote are not interpreted: they arrive as the text you see.
+
+### Plain text mail
+
+Mail is normally sent as HTML with a plain text copy inside. To send plain text
+only, as many mailing lists ask, press `Alt+T` in compose or choose **Send as plain
+text** in the command palette; the same key switches back. The footer shows
+`plain text` while it is on, and drafts keep the choice.
+
+To set what an account starts with, open it in the account manager (`M`) and
+change **Format** with `←`/`→` (`mail_format` in `config.toml`):
+
+| Format | `mail_format` | New messages | Replies and forwards |
+| --- | --- | --- | --- |
+| HTML | `"html"` or not set | HTML | HTML |
+| Plain text | `"plain"` | Plain text | Plain text |
+| Match | `"match"` | Plain text | HTML if the original has it, otherwise plain text |
+
+Changing the sender changes the format too, until you pick one yourself with
+`Alt+T`. Plain text goes out as you typed it, Markdown marks included. Lines
+longer than 72 columns wrap at a space when the message is sent; quotes, tables,
+indented or fenced code and links are left whole. The account's text
+signature is used, never its HTML signature file.
+
+### Signatures
 
 A standalone `⁂` in the compose body marks where your signature will be inserted
 when sending. New messages, replies, forwards, and email-link compositions include
@@ -2208,6 +2233,7 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Alt+M` in compose | Maximize the compose panel across the full terminal; press again to restore. The application status bar is hidden; compose notifications (including autosave failures) appear in the composer footer. Each new compose, reply, forward, or reopened draft starts compact. |
 | `F6` in compose | Template picker; `Enter` inserts, `e` edits, `n` saves the message as a new template |
 | `D` | Decrypt and verify the open PGP message (needs a PGP plugin) |
+| `Alt+T` in compose | Switch this message between plain text and HTML |
 | `Alt+S` / `Alt+E` in compose | Sign / encrypt the message with PGP (needs a PGP plugin); `F8` / `F9` also work if your terminal or desktop doesn't claim them |
 | Standard compose editor | Selection, system clipboard, undo/redo, word movement, and Home/End |
 | Spell check in compose | Off by default. Turn on **Settings → Editor → Spell check in compose (F7)** to underline misspelled words in the body as you type (the word you are still typing is left alone until you move on). Press `F7` to step through them: `Enter` replaces with the highlighted suggestion (or press `1`–`5`), `←`/`→` choose another, `s` skips, `i` ignores the word until you restart, `a` adds it to your personal dictionary (kept in TideMail's database), and `Esc` closes. To see, add, or remove those words later, open **Settings → Editor → Personal dictionary** (`a` adds, `d` removes, `Esc` goes back); changes apply right away. The language is **Settings → Editor → Spell check language**: English (US and GB spellings), Español or Français. French accepts elided forms such as `l'ami`, `qu'il` and `jusqu'à` when the word after the apostrophe is right, and corrects a typo in it while keeping the prefix. It works offline and never sends text anywhere. It ignores URLs, email addresses, numbers, ALL-CAPS words and quoted or forwarded text, and it accepts the names, addresses and domains of people in your mail, so correspondents are not flagged. Suggestions put the likeliest fix first: swapped or doubled letters, neighbouring-key slips and sound-alikes are weighed, favouring everyday words. `Ctrl+G` still runs the AI grammar check |
@@ -2545,7 +2571,7 @@ selection while it's enabled.
 
 - Editor: compose keys, vim keys, advanced regex search, spell check and its language, send delay, and maximum delivery attempts
 - CLI: quit after send or draft, skip the review step, and the default signature for the interactive `tidemail cli` wizard
-- Accounts: connection details, From address, aliases and identities, signature, color, and sync interval.
+- Accounts: connection details, From address, aliases and identities, mail format, signature, color, and sync interval.
   An account's color accents its own mailbox pane (unread text, the focused
   header, and the border) when that mailbox is selected directly, and tints
   each of its messages in mixed views — Unified Inbox, Needs You, Waiting on

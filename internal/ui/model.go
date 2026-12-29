@@ -4488,7 +4488,7 @@ func composeChanged(a, b ComposeModel) bool {
 	if a.accountIndex != b.accountIndex || a.senderFrom != b.senderFrom || len(a.attachments) != len(b.attachments) {
 		return true
 	}
-	if a.pgpSign != b.pgpSign || a.pgpEncrypt != b.pgpEncrypt {
+	if a.pgpSign != b.pgpSign || a.pgpEncrypt != b.pgpEncrypt || a.format != b.format {
 		return true
 	}
 	for i := range a.attachments {

@@ -471,6 +471,13 @@ const (
 	AuthOAuth2   = "oauth2"   // SASL XOAUTH2 with a keychain refresh token
 )
 
+// Values of AccountConfig.MailFormat.
+const (
+	MailFormatHTML  = "html"
+	MailFormatPlain = "plain"
+	MailFormatMatch = "match"
+)
+
 type AccountConfig struct {
 	// ID is the account's stable identity. It survives renames and is what the
 	// database row, the keychain items, and the IMAP session pool key off.
@@ -530,6 +537,10 @@ type AccountConfig struct {
 	// The account form accepts literal \n escapes for multi-line signatures;
 	// TOML multi-line strings work too when editing the file directly.
 	Signature string `toml:"signature"`
+	// MailFormat is the format new mail from this account starts in: "html"
+	// (or empty), "plain", or "match", which writes plain text unless it
+	// answers HTML mail. The composer can change it for one message.
+	MailFormat string `toml:"mail_format,omitempty"`
 	// SignatureHTMLFile is an optional .html file sent as the signature in the
 	// HTML part of outgoing mail. Signature stays the plain-text part.
 	SignatureHTMLFile string `toml:"signature_html_file,omitempty"`
