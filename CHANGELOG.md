@@ -24,6 +24,10 @@ All notable changes to TideMail are documented in this file.
 
 ### Fixed
 
+- Scrolling through the folder list no longer stalls behind a large folder.
+  TideMail stops loading a folder as soon as the cursor leaves it. Measured by
+  [@praffulomg](https://github.com/praffulomg)
+  ([#236](https://github.com/allisonhere/tidemail/discussions/236)).
 - Text a sender hides with a style sheet, such as a newsletter's preview line, no
   longer appears at the top of the message.
 - A single line break in HTML mail no longer leaves a blank line, so addresses and

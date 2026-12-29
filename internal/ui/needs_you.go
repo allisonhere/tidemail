@@ -7,6 +7,7 @@ package ui
 // dismissal is TideMail's own state and never changes mail or annotations.
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/allisonhere/tidemail/internal/db"
@@ -84,9 +85,13 @@ func loadNeedsYouCountCmd(database *db.DB) tea.Cmd {
 // virtualViewCmd reloads the selected cross-account view (Unified Inbox or
 // Needs You), or returns nil when a real mailbox is selected.
 func (m *Model) virtualViewCmd() tea.Cmd {
+	return m.virtualViewContextCmd(context.Background())
+}
+
+func (m *Model) virtualViewContextCmd(ctx context.Context) tea.Cmd {
 	switch {
 	case m.selectedUnifiedInbox():
-		return m.loadUnifiedInboxCmd()
+		return m.loadUnifiedInboxContextCmd(ctx)
 	case m.selectedNeedsYou():
 		return m.loadNeedsYouCmd()
 	case m.selectedWaiting():

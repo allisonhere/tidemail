@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -45,7 +46,12 @@ type Message struct {
 }
 
 func (db *DB) ListMessages(mailboxID int64) ([]Message, error) {
-	rows, err := db.Query(`
+	return db.ListMessagesContext(context.Background(), mailboxID)
+}
+
+// ListMessagesContext is ListMessages, stopped when ctx is done.
+func (db *DB) ListMessagesContext(ctx context.Context, mailboxID int64) ([]Message, error) {
+	rows, err := db.QueryContext(ctx, `
 		SELECT id, mailbox_id, uid, message_id, in_reply_to, references_text, subject, from_addr, to_addr, cc_addr,
 		       reply_to, date, body_text, body_html, summary,		flags, read, starred, has_attachment, headers
 		FROM messages WHERE mailbox_id = ?
@@ -58,7 +64,12 @@ func (db *DB) ListMessages(mailboxID int64) ([]Message, error) {
 }
 
 func (db *DB) ListMessagesUnreadFirst(mailboxID int64) ([]Message, error) {
-	rows, err := db.Query(`
+	return db.ListMessagesUnreadFirstContext(context.Background(), mailboxID)
+}
+
+// ListMessagesUnreadFirstContext is ListMessagesUnreadFirst, stopped when ctx is done.
+func (db *DB) ListMessagesUnreadFirstContext(ctx context.Context, mailboxID int64) ([]Message, error) {
+	rows, err := db.QueryContext(ctx, `
 		SELECT id, mailbox_id, uid, message_id, in_reply_to, references_text, subject, from_addr, to_addr, cc_addr,
 		       reply_to, date, body_text, body_html, summary,		flags, read, starred, has_attachment, headers
 		FROM messages WHERE mailbox_id = ?
@@ -123,18 +134,23 @@ const messageColumns = `messages.id, messages.mailbox_id, messages.uid, messages
 		       messages.summary, messages.flags, messages.read, messages.starred, messages.has_attachment, messages.headers`
 
 func (db *DB) ListUnifiedInbox(unreadOnly bool) ([]Message, error) {
+	return db.ListUnifiedInboxContext(context.Background(), unreadOnly)
+}
+
+// ListUnifiedInboxContext is ListUnifiedInbox, stopped when ctx is done.
+func (db *DB) ListUnifiedInboxContext(ctx context.Context, unreadOnly bool) ([]Message, error) {
 	readClause := ""
 	if unreadOnly {
 		readClause = " AND messages.read = 0"
 	}
-	rows, err := db.Query(`
+	rows, err := db.QueryContext(ctx, `
 		SELECT messages.id, messages.mailbox_id, messages.uid, messages.message_id,
 		       messages.in_reply_to, messages.references_text, messages.subject, messages.from_addr, messages.to_addr, messages.cc_addr,
 		       messages.reply_to, messages.date, messages.body_text, messages.body_html,
 		       messages.summary, messages.flags, messages.read, messages.starred, messages.has_attachment, messages.headers
 		FROM messages
 		JOIN mailboxes ON mailboxes.id = messages.mailbox_id
-		WHERE ` + inboxMailboxPredicate + readClause + `
+		WHERE `+inboxMailboxPredicate+readClause+`
 		ORDER BY messages.date DESC, messages.id DESC`)
 	if err != nil {
 		return nil, err
@@ -144,18 +160,23 @@ func (db *DB) ListUnifiedInbox(unreadOnly bool) ([]Message, error) {
 }
 
 func (db *DB) ListUnifiedInboxUnreadFirst(unreadOnly bool) ([]Message, error) {
+	return db.ListUnifiedInboxUnreadFirstContext(context.Background(), unreadOnly)
+}
+
+// ListUnifiedInboxUnreadFirstContext is ListUnifiedInboxUnreadFirst, stopped when ctx is done.
+func (db *DB) ListUnifiedInboxUnreadFirstContext(ctx context.Context, unreadOnly bool) ([]Message, error) {
 	readClause := ""
 	if unreadOnly {
 		readClause = " AND messages.read = 0"
 	}
-	rows, err := db.Query(`
+	rows, err := db.QueryContext(ctx, `
 		SELECT messages.id, messages.mailbox_id, messages.uid, messages.message_id,
 		       messages.in_reply_to, messages.references_text, messages.subject, messages.from_addr, messages.to_addr, messages.cc_addr,
 		       messages.reply_to, messages.date, messages.body_text, messages.body_html,
 		       messages.summary, messages.flags, messages.read, messages.starred, messages.has_attachment, messages.headers
 		FROM messages
 		JOIN mailboxes ON mailboxes.id = messages.mailbox_id
-		WHERE ` + inboxMailboxPredicate + readClause + `
+		WHERE `+inboxMailboxPredicate+readClause+`
 		ORDER BY messages.read ASC, messages.date DESC, messages.id DESC`)
 	if err != nil {
 		return nil, err

@@ -223,7 +223,25 @@ func ensureConfiguredAccounts(database *db.DB, accounts []db.Account, configs []
 	return database.ListAccounts()
 }
 
+// folderLoadContext starts a load for the row the sidebar cursor just reached
+// and stops the one for the row it left. The database has one connection, so a
+// large folder still loading behind the cursor would hold up every other read,
+// including the ones the screen waits for.
+func (m *Model) folderLoadContext() context.Context {
+	if m.folderLoadCancel != nil {
+		m.folderLoadCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.folderLoadCancel = cancel
+	return ctx
+}
+
 func (m *Model) loadMailboxMessagesCmd(mailboxID int64) tea.Cmd {
+	return m.loadMailboxMessagesContextCmd(context.Background(), mailboxID)
+}
+
+// loadMailboxMessagesContextCmd yields no message once ctx is done.
+func (m *Model) loadMailboxMessagesContextCmd(ctx context.Context, mailboxID int64) tea.Cmd {
 	database := m.db
 	readVersion := m.readVersion
 	unreadFirst := m.cfg.Display.UnreadFirst
@@ -233,9 +251,12 @@ func (m *Model) loadMailboxMessagesCmd(mailboxID int64) tea.Cmd {
 			err  error
 		)
 		if unreadFirst {
-			msgs, err = database.ListMessagesUnreadFirst(mailboxID)
+			msgs, err = database.ListMessagesUnreadFirstContext(ctx, mailboxID)
 		} else {
-			msgs, err = database.ListMessages(mailboxID)
+			msgs, err = database.ListMessagesContext(ctx, mailboxID)
+		}
+		if ctx.Err() != nil {
+			return nil // the cursor moved on
 		}
 		if err != nil {
 			return MessagesLoadedMsg{ReadVersion: readVersion, MailboxID: mailboxID, Err: err}
@@ -246,6 +267,10 @@ func (m *Model) loadMailboxMessagesCmd(mailboxID int64) tea.Cmd {
 }
 
 func (m *Model) loadUnifiedInboxCmd() tea.Cmd {
+	return m.loadUnifiedInboxContextCmd(context.Background())
+}
+
+func (m *Model) loadUnifiedInboxContextCmd(ctx context.Context) tea.Cmd {
 	database := m.db
 	readVersion := m.readVersion
 	unreadOnly := m.showUnreadOnly
@@ -256,9 +281,12 @@ func (m *Model) loadUnifiedInboxCmd() tea.Cmd {
 			err  error
 		)
 		if unreadFirst {
-			msgs, err = database.ListUnifiedInboxUnreadFirst(unreadOnly)
+			msgs, err = database.ListUnifiedInboxUnreadFirstContext(ctx, unreadOnly)
 		} else {
-			msgs, err = database.ListUnifiedInbox(unreadOnly)
+			msgs, err = database.ListUnifiedInboxContext(ctx, unreadOnly)
+		}
+		if ctx.Err() != nil {
+			return nil // the cursor moved on
 		}
 		if err != nil {
 			return MessagesLoadedMsg{ReadVersion: readVersion, Err: err}
