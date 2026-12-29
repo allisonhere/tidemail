@@ -48,6 +48,9 @@ type Client struct {
 	// sinceRejected records that the server refused a UID SEARCH with SINCE,
 	// so incremental sync searches by UID alone on this connection.
 	sinceRejected bool
+	// beforeRejected records that the server refused a UID SEARCH with BEFORE,
+	// so retention compares the messages' dates itself on this connection.
+	beforeRejected bool
 	// onUpdate, when set, is invoked from the client's read goroutine whenever
 	// the server sends unilateral mailbox data for the selected mailbox. Used
 	// by Watcher for IMAP IDLE push notifications.

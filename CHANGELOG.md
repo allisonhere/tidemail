@@ -4,6 +4,14 @@ Please report bugs ;)
 
 All notable changes to TideMail are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- Retention works on mail servers that reject date searches, such as Seznam's.
+  TideMail now reads the messages' dates and compares them itself there, instead
+  of failing with "Bad token (expecting date specification)".
+
 ## v1.16.0
 
 ### Security
