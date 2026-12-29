@@ -3,12 +3,10 @@ package ui
 import (
 	"context"
 	"errors"
-	"os/exec"
-	"runtime"
 	"strings"
-	"time"
 
 	"github.com/allisonhere/tidemail/internal/auth"
+	browserpkg "github.com/allisonhere/tidemail/internal/browser"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -26,34 +24,7 @@ var startGoogleBrowser = auth.StartGoogleBrowserFlow
 var openSignInBrowser = launchSignInBrowser
 
 func launchSignInBrowser(ctx context.Context, browser, url string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if browser == "" {
-		browser = "xdg-open"
-		if runtime.GOOS == "darwin" {
-			browser = "open"
-		}
-	}
-	// Settings name an executable. Never pass an authorization URL to a shell.
-	cmd := exec.Command(browser, url)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	// Catch launcher failures (e.g. no desktop handler) without waiting for a
-	// browser that stays open until the user closes its window.
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
-	select {
-	case err := <-exited:
-		return err
-	case <-timer.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	return browserpkg.OpenContext(ctx, browser, url)
 }
 
 func (am AccountManager) startGoogleBrowserSignIn() (AccountManager, tea.Cmd, bool) {
