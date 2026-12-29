@@ -15,11 +15,24 @@ All notable changes to TideMail are documented in this file.
   whose files GitHub no longer lets anyone change; it still installs the latest
   TideMail. If you saved the old command, replace it with the new one. The
   installation guide shows how to check the installer against a copy of the
-  release key kept outside GitHub before running it. When TideMail can't write to its install folder, it no longer suggests the
-  install script: it downloads and verifies the update itself, then gives the
-  command that copies that verified file into place. Thanks to
-  [@sgmakgg](https://github.com/sgmakgg) for the report and much of the fix
+  release key kept outside GitHub before running it. When TideMail can't write to
+  its install folder, it no longer suggests the install script: it downloads and
+  verifies the update itself, then gives the command that copies that verified
+  file into place. Thanks to [@sgmakgg](https://github.com/sgmakgg) for the report
+  and much of the fix
   ([GHSA-75c4-92vc-62gm](https://github.com/allisonhere/tidemail/security/advisories/GHSA-75c4-92vc-62gm)).
+- Microsoft sign-in checks that the address you paste back belongs to the sign-in
+  you started, and refuses one from any other attempt or site. Reported and fixed
+  by [@sgmakgg](https://github.com/sgmakgg)
+  ([GHSA-6mmr-8v97-mjjv](https://github.com/allisonhere/tidemail/security/advisories/GHSA-6mmr-8v97-mjjv)).
+- Google sign-in opens your browser the same checked way as every other link, and
+  on macOS a link can't be read as an option. Reported and fixed by
+  [@sgmakgg](https://github.com/sgmakgg)
+  ([GHSA-fwrc-rj35-xv8x](https://github.com/allisonhere/tidemail/security/advisories/GHSA-fwrc-rj35-xv8x)).
+- The match-system theme follows light and dark changes only from the desktop
+  itself, so another program can't fake one. Reported and fixed by
+  [@sgmakgg](https://github.com/sgmakgg)
+  ([GHSA-m6r7-9987-x87x](https://github.com/allisonhere/tidemail/security/advisories/GHSA-m6r7-9987-x87x)).
 
 ## v1.15.1
 
