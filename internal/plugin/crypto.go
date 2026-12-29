@@ -97,7 +97,9 @@ type PrepareResult struct {
 	Encrypted []byte `json:"encrypted,omitempty"`
 }
 
-var micalgPattern = regexp.MustCompile(`^pgp-[a-z0-9]{3,12}$`)
+// micalgPattern accepts RFC 3156 names, including hyphenated ones such as
+// pgp-sha3-256.
+var micalgPattern = regexp.MustCompile(`^pgp-[a-z0-9]{3,12}(-[0-9]{3})?$`)
 
 var (
 	armorSignature = []byte("-----BEGIN PGP SIGNATURE-----")

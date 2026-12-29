@@ -35,6 +35,7 @@ func init() {
 	helpers["tidemail-plugin-verifydata"] = helperCrypto(`{"data":"aGk=","signature":{"status":"good"}}`)
 	helpers["tidemail-plugin-prepenc"] = helperCrypto(`{"encrypted":` + q(btoa(armoredMessage)) + `}`)
 	helpers["tidemail-plugin-prepsig"] = helperCrypto(`{"signature":` + q(btoa(armoredSignature)) + `,"micalg":"pgp-sha256"}`)
+	helpers["tidemail-plugin-prepsigsha3"] = helperCrypto(`{"signature":` + q(btoa(armoredSignature)) + `,"micalg":"pgp-sha3-256"}`)
 	helpers["tidemail-plugin-prepsigbadalg"] = helperCrypto(`{"signature":` + q(btoa(armoredSignature)) + `,"micalg":"sha256; evil"}`)
 	helpers["tidemail-plugin-prepplain"] = helperCrypto(`{"encrypted":"cGxhaW50ZXh0"}`)
 }
@@ -111,6 +112,9 @@ func TestPrepareMustReturnWhatWasAskedFor(t *testing.T) {
 	}
 	if res, err := cryptoManager(t, "tidemail-plugin-prepsig", composePermission).Prepare(ctx, "p", sig); err != nil || res.MicAlg != "pgp-sha256" {
 		t.Fatalf("sign: %+v %v", res, err)
+	}
+	if res, err := cryptoManager(t, "tidemail-plugin-prepsigsha3", composePermission).Prepare(ctx, "p", sig); err != nil || res.MicAlg != "pgp-sha3-256" {
+		t.Fatalf("sign with SHA-3: %+v %v", res, err)
 	}
 	// A plugin that returns plaintext, a signature when encryption was asked
 	// for, or a hostile micalg must fail: nothing unprotected goes out.

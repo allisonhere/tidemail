@@ -30,6 +30,10 @@ All notable changes to TideMail are documented in this file.
   TideMail stops loading a folder as soon as the cursor leaves it. Measured by
   [@praffulomg](https://github.com/praffulomg)
   ([#236](https://github.com/allisonhere/tidemail/discussions/236)).
+- TideMail accepts PGP signatures made with SHA-3 when sending signed mail. The PGP
+  plugin needs an update too. Reported by
+  [@stemberajan](https://github.com/stemberajan)
+  ([#329](https://github.com/allisonhere/tidemail/issues/329)).
 - Text a sender hides with a style sheet, such as a newsletter's preview line, no
   longer appears at the top of the message.
 - A single line break in HTML mail no longer leaves a blank line, so addresses and
