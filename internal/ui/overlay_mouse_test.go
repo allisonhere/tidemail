@@ -293,18 +293,16 @@ func TestOverlaySettingsSectionClick(t *testing.T) {
 
 func TestOverlaySettingsPickerCyclesOnSecondClick(t *testing.T) {
 	m := settingsMouseModel(t)
-	resized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 70}) // the picker is below the first screenful
-	m = resized.(Model)
-	id := settingsHitField + strconv.Itoa(int(sfDateFormat))
+	id := settingsHitField + strconv.Itoa(int(sfPaneCorners))
 	click := clickOverlayHit(t, m, id)
 	next, _ := m.Update(click)
 	m = next.(Model)
-	before := m.settings.dateFormatIdx
-	if m.settings.focusedField != sfDateFormat {
+	before := m.settings.paneCornersIdx
+	if m.settings.focusedField != sfPaneCorners {
 		t.Fatalf("first click should focus the picker, got %v", m.settings.focusedField)
 	}
 	next, _ = m.Update(clickOverlayHit(t, m, id))
-	if next.(Model).settings.dateFormatIdx == before {
+	if next.(Model).settings.paneCornersIdx == before {
 		t.Fatal("second click should cycle the picker")
 	}
 }
