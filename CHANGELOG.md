@@ -20,6 +20,8 @@ All notable changes to TideMail are documented in this file.
   `tidemail send --format plain` does the same on the command line. Asked for by
   [@assistcontrol](https://github.com/assistcontrol)
   ([#320](https://github.com/allisonhere/tidemail/discussions/320)).
+- Compose underlines text that will be sent as a link in HTML mail. Suggested by
+  [@assistcontrol](https://github.com/assistcontrol).
 - `o` on a line with more than one link lists them so you can choose.
 
 ### Fixed

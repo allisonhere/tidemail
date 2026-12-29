@@ -8,6 +8,8 @@ import (
 	"github.com/allisonhere/tidespell/lang/fr"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/allisonhere/tidemail/internal/smtp"
 )
 
 // systemClipboard adapts internal/clipboard to ripple.Clipboard so the editor
@@ -142,6 +144,17 @@ type editorArea struct {
 	SearchErrorStyle   lipgloss.Style
 	TypoStyle          lipgloss.Style // underline for misspelled words
 	typo               *typoCache
+
+	// ShowLinks underlines text that will be sent as a link, in LinkStyle.
+	ShowLinks bool
+	LinkStyle lipgloss.Style
+	links     *linkCache
+}
+
+// linkCache memoizes the last search for links, like typoCache.
+type linkCache struct {
+	text  string
+	flags []bool // per rune: part of a link; nil when there are none
 }
 
 func newEditorArea() editorArea {
@@ -166,6 +179,8 @@ func newEditorArea() editorArea {
 		SearchErrorStyle:   lipgloss.NewStyle().Foreground(lipgloss.Color("#e5707c")),
 		TypoStyle:          lipgloss.NewStyle().Underline(true).Foreground(lipgloss.Color("#e5707c")),
 		typo:               &typoCache{},
+		LinkStyle:          lipgloss.NewStyle().Underline(true),
+		links:              &linkCache{},
 	}
 }
 
@@ -233,19 +248,26 @@ func (e editorArea) View() string {
 		Selected:      func(s string) string { return e.SelectedStyle.Render(s) },
 		Placeholder:   func(s string) string { return e.PlaceholderStyle.Render(s) },
 	}
-	if flags := e.typoFlags(); flags != nil {
+	if typos, links := e.typoFlags(), e.linkFlags(); typos != nil || links != nil {
 		opts.StyleKey = func(off int) string {
-			if off >= 0 && off < len(flags) && flags[off] {
+			switch {
+			case off < 0:
+			case off < len(typos) && typos[off]:
 				return "typo"
+			case off < len(links) && links[off]:
+				return "link"
 			}
 			return ""
 		}
 		opts.Style = func(key, s string) string {
 			// Style sees every run, including the unflagged ones (key "").
-			if key != "typo" {
-				return s
+			switch key {
+			case "typo":
+				return e.TypoStyle.Render(s)
+			case "link":
+				return e.LinkStyle.Render(s)
 			}
-			return e.TypoStyle.Render(s)
+			return s
 		}
 	}
 	// Every mode draws the same solid block. CursorRune styles the character
@@ -256,6 +278,31 @@ func (e editorArea) View() string {
 	opts.Cursor = markCaret(e.CursorStyle.Render(" "))
 	opts.CursorRune = func(s string) string { return markCaret(e.CursorStyle.Render(s)) }
 	return e.ed.View(opts)
+}
+
+// linkFlags is a per-rune "will be a link" lookup, or nil when there is none.
+func (e editorArea) linkFlags() []bool {
+	if !e.ShowLinks || e.links == nil {
+		return nil
+	}
+	text := e.Value()
+	if e.links.text == text {
+		return e.links.flags
+	}
+	*e.links = linkCache{text: text}
+	spans := smtp.LinkSpans(text)
+	if len(spans) == 0 {
+		return nil
+	}
+	flags := make([]bool, 0, len(text))
+	for at := range text { // one step per rune
+		for len(spans) > 0 && at >= spans[0].End {
+			spans = spans[1:]
+		}
+		flags = append(flags, len(spans) > 0 && at >= spans[0].Start)
+	}
+	e.links.flags = flags
+	return flags
 }
 
 // Misspellings returns the misspelled words in what the user wrote (the quoted

@@ -1714,6 +1714,9 @@ func (c ComposeModel) viewWithBodyTop(width, height int, styles Styles) (string,
 	c.bodyInput.SearchErrorStyle = lipgloss.NewStyle().Background(bodyBg).Foreground(chrome.accent).Bold(true)
 	c.bodyInput.SelectedStyle = lipgloss.NewStyle().Background(chrome.muted).Foreground(chrome.text)
 	c.bodyInput.PlaceholderStyle = lipgloss.NewStyle().Background(bodyBg).Foreground(chrome.muted)
+	// Plain text mail has no links, so nothing is marked there.
+	c.bodyInput.ShowLinks = !c.plainText()
+	c.bodyInput.LinkStyle = lipgloss.NewStyle().Underline(true).Foreground(accentReadableOn(chrome.theme.LinkColor(), bodyBg, 4.5))
 	if isMonochromeTheme(chrome.theme) {
 		// No hue to lean on: typos keep their underline but lose the fixed
 		// pink, and search matches gain bold next to their tint.
