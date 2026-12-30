@@ -48,7 +48,7 @@ func helpSections(keys KeyMap) []helpSection {
 				bind(keys.AccountManager),
 				bind(keys.ContactManager),
 				bind(keys.Settings),
-				{"Change shortcuts", "Settings → General → Keyboard shortcuts, or \"Change keyboard shortcuts\" in the command palette"},
+				{"Change shortcuts", "Settings → Keyboard, which also has the Vim style keymap (gg, G, gi); or \"Change keyboard shortcuts\" in the command palette"},
 				bind(keys.Outbox),
 				bind(keys.ThemePicker),
 				bind(keys.Quit),
@@ -256,7 +256,7 @@ func helpSections(keys KeyMap) []helpSection {
 		{
 			name: "Message Body Editor — Vim Mode",
 			entries: []helpEntry{
-				{"enable", "Settings → Editor → \"Vim keys in compose\" (off by default)"},
+				{"enable", "Settings → Keyboard → \"Vim keys in compose\" (off by default)"},
 				{"i a o O I A", "enter Insert mode (the body starts in Insert)"},
 				{"esc", "Insert → Normal; a second esc from Normal cancels (save/discard prompt)"},
 				{"h j k l / arrows", "move; w/b/e by word; 0/^/$ line; gg/G document; counts e.g. 3j"},
@@ -369,6 +369,7 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Left.Help().Key + "/" + keys.Right.Help().Key, "change picker fields"},
 				{keys.Save.Help().Key + "/f2", "save settings and close"},
 				{"esc/q", "close from the section list; with unsaved changes it asks first: y/enter discard, ctrl+s save, esc/n keep editing"},
+				{"Keyboard", "keymap (Standard or Vim style), Vim keys in compose, and your own shortcuts"},
 				{"General", "browser command, downloads folder (where saving attachments and logs starts), quit confirmation, notifications, mouse"},
 				{"Editor", "set compose keys and the " + keyText(keys.Undo) + " send delay"},
 				{"CLI", "tidemail cli: quit after send, skip review, default signature (interactive use only)"},

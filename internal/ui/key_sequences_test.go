@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -14,8 +13,9 @@ import (
 
 func vimKeys() config.KeyOverrides {
 	out := config.KeyOverrides{}
-	for _, v := range vimStyle {
-		out[v.id] = v.keys
+	at, _ := keymapIndex("vim")
+	for _, entry := range keymaps[at].keys {
+		out[entry.id] = entry.keys
 	}
 	return out
 }
@@ -94,7 +94,7 @@ func TestNextKeyListFitsAnyWindow(t *testing.T) {
 }
 
 func TestTwoKeyShortcutsInConfig(t *testing.T) {
-	if _, list, problems := buildShortcuts(vimKeys()); len(problems) > 0 {
+	if _, list, problems := buildShortcuts(vimKeys(), ""); len(problems) > 0 {
 		t.Fatal(problems)
 	} else if a, _, k := findClash(list); a >= 0 {
 		t.Fatalf("the Vim set clashes on %s", k)
@@ -104,7 +104,7 @@ func TestTwoKeyShortcutsInConfig(t *testing.T) {
 		want string
 	}{
 		"as people write it":            {config.KeyOverrides{"GoInbox": {"Ctrl+W  Shift+I"}}, ""},
-		"first key is a shortcut":       {config.KeyOverrides{"GoInbox": {"g i"}}, "already"},
+		"first key is a shortcut":       {config.KeyOverrides{"GoInbox": {"g i"}, "Archive": {"g"}}, "already"},
 		"first key is one elsewhere":    {config.KeyOverrides{"NextLink": {"n i"}}, ""},
 		"three keys":                    {config.KeyOverrides{"GoInbox": {"w i n"}}, "not a key"},
 		"a key that always moves first": {config.KeyOverrides{"GoInbox": {"j i"}}, "already Down"},
@@ -112,7 +112,7 @@ func TestTwoKeyShortcutsInConfig(t *testing.T) {
 		"where text is typed":           {config.KeyOverrides{"AttachFile": {"w i"}}, "only in the message list"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, problems := buildShortcuts(tc.keys)
+			_, _, problems := buildShortcuts(tc.keys, "")
 			if tc.want == "" && len(problems) > 0 || tc.want != "" && !strings.Contains(strings.Join(problems, "\n"), tc.want) {
 				t.Errorf("problems %q, want %q", problems, tc.want)
 			}
@@ -170,45 +170,6 @@ func TestShortcutEditorTwoKeys(t *testing.T) {
 			if !strings.HasPrefix(k, "g ") || !probe.free(s, k) {
 				t.Errorf("%s: suggested %q", s.id, k)
 			}
-		}
-	}
-}
-
-func TestShortcutEditorVimStyle(t *testing.T) {
-	enter, back := tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyBackspace}
-	vim := []tea.KeyMsg{scRune('?'), scRune('v')}
-	on := scPress(t, scAt(t, "Archive"), vim...)
-	if on.keysOf("GoTop") != "home,g g" || on.keysOf("GoFolder") != "g t" || !strings.Contains(on.toast, "Vim style is on") {
-		t.Fatalf("top %q, folder %q, %q", on.keysOf("GoTop"), on.keysOf("GoFolder"), on.toast)
-	}
-	if a, b, k := findClash(on.all); a >= 0 {
-		t.Fatalf("%s and %s clash on %s", on.all[a].id, on.all[b].id, k)
-	}
-	if _, _, problems := buildShortcuts(overridesOf(on.all)); len(problems) > 0 {
-		t.Fatalf("what it saves is refused: %q", problems)
-	}
-	if off := scPress(t, on, vim...); !strings.Contains(off.toast, "off") {
-		t.Fatal(off.toast)
-	} else if n, _ := off.changes(); n != 0 {
-		t.Errorf("%d still changed after turning it off", n)
-	}
-	if undone := scPress(t, on, back); undone.keysOf("GoFolder") != "G" {
-		t.Error("undo")
-	}
-	// Your own use of G gives way, and it says so.
-	mine := scPress(t, scAt(t, "GoFolder"), enter, tea.KeyMsg{Type: tea.KeyF4})
-	i := slices.IndexFunc(mine.all, func(s shortcut) bool { return s.id == "Archive" })
-	mine.all[i].keys = []string{"a", "G"}
-	if on = scPress(t, mine, vim...); on.keysOf("Archive") != "a" || !strings.Contains(on.toast, "1 of your own") {
-		t.Errorf("archive %q, %q", on.keysOf("Archive"), on.toast)
-	}
-	on.width, on.height = 126, 40
-	for _, id := range []string{"GoTop", "ToggleThreads"} {
-		for !strings.Contains(on.current().id, id) {
-			on.move(1)
-		}
-		if w := lipgloss.Width(on.box()); w > 122 {
-			t.Errorf("%s: %d wide", id, w)
 		}
 	}
 }

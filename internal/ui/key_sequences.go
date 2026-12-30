@@ -146,14 +146,3 @@ func (m *Model) pressPaneKey(msg tea.KeyMsg) (act string, done bool, cmd tea.Cmd
 	}
 	return "", false, nil
 }
-
-// vimStyle is the set the shortcut editor turns on in one go. Suggested in #335.
-var vimStyle = []struct {
-	id   string
-	keys []string
-}{
-	{"GoTop", []string{"home", "g g"}}, {"GoBottom", []string{"end", "G"}},
-	{"GoFolders", []string{"g f"}}, {"GoMessages", []string{"g l"}}, {"GoReader", []string{"g m"}},
-	{"GoInbox", []string{"g i"}}, {"GoUnified", []string{"g u"}}, {"GoWaiting", []string{"g w"}}, {"GoTrash", []string{"g d"}},
-	{"GoFolder", []string{"g t"}}, {"ToggleThreads", []string{"g r"}},
-}

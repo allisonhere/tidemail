@@ -4269,7 +4269,12 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case settingsActionTagColors:
 		return m.openTagColors(overlaySettings)
 	case settingsActionShortcuts:
-		return m.openShortcuts(overlaySettings)
+		return m.openShortcuts(overlaySettings, m.settings.chosenKeymap(m.cfg.Keymap))
+	case settingsActionResetShortcuts:
+		next, cmd := m.openShortcuts(overlaySettings, m.settings.chosenKeymap(m.cfg.Keymap))
+		m = next.(Model)
+		m.shortcutEditor, _ = m.shortcutEditor.command("restore")
+		return m, cmd
 	case settingsActionCopyManualInstall:
 		cmd := strings.TrimSpace(m.settings.update.manualCommand)
 		if cmd == "" {
@@ -4294,6 +4299,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			aiBefore := m.cfg.AI
 			m.cfg = m.settings.ApplyTo(m.cfg)
+			m.applyShortcuts()
 			m.applyImageSetting()
 			m.showUnreadOnly = m.cfg.Display.DefaultUnreadOnly
 			m.starredFirst = m.cfg.Display.StarredFirst

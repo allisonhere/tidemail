@@ -24,8 +24,9 @@ All notable changes to TideMail are documented in this file.
   Them or Trash: they are in the command palette, and Keyboard shortcuts can give
   them keys.
 - A shortcut can be two keys in a row, such as `g` then `i`. The first key shows what
-  can come next. **Vim style** in Keyboard shortcuts turns on `gg`, `G`, `gi` and
-  eight more at once. Both suggested by [@assistcontrol](https://github.com/assistcontrol)
+  can come next. The new **Vim style** keymap has `gg`, `G`, `gi` and eight more.
+- **Settings → Keyboard** brings the keymap, Vim keys in compose (it was under Editor)
+  and your own shortcuts together. Both suggested by [@assistcontrol](https://github.com/assistcontrol)
   ([#335](https://github.com/allisonhere/tidemail/discussions/335)).
 
 ### Fixed

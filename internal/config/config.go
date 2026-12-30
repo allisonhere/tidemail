@@ -48,7 +48,10 @@ type Config struct {
 	// system, keyed by plugin ID. A missing entry means every setting is off.
 	Plugins PluginSettingsMap `toml:"plugins,omitempty"`
 
-	// Keys holds the shortcuts the user changed; the rest follow the defaults.
+	// Keymap names the set of keys to start from, such as "vim". Empty is the
+	// standard one.
+	Keymap string `toml:"keymap,omitempty"`
+	// Keys holds the shortcuts the user changed; the rest follow the keymap.
 	Keys KeyOverrides `toml:"keys,omitempty"`
 }
 

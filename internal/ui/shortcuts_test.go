@@ -263,12 +263,12 @@ func TestKeysTableProblemsAreReportedAndSkipped(t *testing.T) {
 		"letter where one types":  {config.KeyOverrides{"AttachFile": {"w"}}, "You type w there", "AttachFile", "alt+f"},
 		"key that always moves":   {config.KeyOverrides{"Archive": {"up"}}, "arrow keys", "Archive", "a"},
 		"fixed shortcut":          {config.KeyOverrides{"Up": {"w"}}, "can't be changed", "Up", "k,up"},
-		"key already used":        {config.KeyOverrides{"Archive": {"m"}}, "already Move to a folder", "Archive", "a"},
+		"key already used":        {config.KeyOverrides{"Archive": {"m"}}, "", "Move", ""},
 		"text editor's key":       {config.KeyOverrides{"AttachFile": {"ctrl+x"}}, "already Cut", "AttachFile", "alt+f"},
 		"two asking for the same": {config.KeyOverrides{"Archive": {"f4"}, "Move": {"f4"}}, "already Archive", "Archive", "f4"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, list, problems := buildShortcuts(tc.keys)
+			_, list, problems := buildShortcuts(tc.keys, "")
 			if tc.want == "" && len(problems) > 0 || tc.want != "" && (len(problems) != 1 || !strings.Contains(problems[0], tc.want)) {
 				t.Errorf("problems %q, want %q", problems, tc.want)
 			}
@@ -353,7 +353,7 @@ func TestShortcutEditorSavesAndTakesEffect(t *testing.T) {
 		t.Fatalf("after a restart: %v, %q", got, again.statusMsg)
 	}
 	// From Settings it goes back to Settings, and leaving unsaved keeps the keys.
-	next, _ = again.openShortcuts(overlaySettings)
+	next, _ = again.openShortcuts(overlaySettings, "")
 	m = next.(Model)
 	press(scRune('T'), enter, tea.KeyMsg{Type: tea.KeyF5}, tea.KeyMsg{Type: tea.KeyEsc}, scRune('d'))
 	if m.overlay != overlaySettings || !slices.Equal(m.keys.ThemePicker.Keys(), []string{"T"}) {

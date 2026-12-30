@@ -98,7 +98,9 @@ const (
 	sfShowHeaders
 	sfNotifications
 	sfMouseSupport
-	sfShortcuts // opens the shortcut editor
+	sfKeymap
+	sfShortcuts      // opens the shortcut editor
+	sfResetShortcuts // opens it on the restore box
 	sfComposeVim
 	sfComposeSearchRegex
 	sfComposeWordWrap
@@ -136,6 +138,7 @@ type settingsSection int
 const (
 	ssDisplay settingsSection = iota
 	ssGeneral
+	ssKeyboard
 	ssEditor
 	ssCLI
 	ssUpdates
@@ -171,6 +174,7 @@ const (
 	settingsActionCopyManualInstall
 	settingsActionTagColors
 	settingsActionShortcuts
+	settingsActionResetShortcuts
 	settingsActionMailTags
 	settingsActionOpenFilters
 	settingsActionBuildFilter
@@ -236,6 +240,7 @@ var (
 	settingsSectionLabels = [settingsSectionCount]string{
 		"DISPLAY",
 		"GENERAL",
+		"KEYBOARD",
 		"EDITOR",
 		"CLI",
 		"UPDATES",
@@ -399,6 +404,11 @@ type Settings struct {
 	notifications            bool
 	mouseSupport             bool
 	composeVim               bool
+	keymapIdx                int
+	keymapTouched            bool                // an unknown keymap stays in config.toml until another is picked
+	ownKeys                  config.KeyOverrides // the user's [keys]
+	ownKeyCount              int                 // how many are in effect over the chosen keymap
+	keysLeftOut              string              // keymap shortcuts they took a key from
 	composeSearchRegex       bool
 	composeWordWrap          bool
 	replyFocusBody           bool
@@ -624,6 +634,7 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		sectionField: [settingsSectionCount]settingsField{
 			ssDisplay:   sfBackToSections,
 			ssGeneral:   sfBackToSections,
+			ssKeyboard:  sfBackToSections,
 			ssEditor:    sfBackToSections,
 			ssCLI:       sfBackToSections,
 			ssUpdates:   sfBackToSections,
@@ -637,11 +648,47 @@ func newSettings(cfg config.Config, updateState settingsUpdateState) Settings {
 		},
 		focusedField: sfBackToSections,
 	}
+	s.ownKeys = cfg.Keys
+	s.keymapIdx, _ = keymapIndex(cfg.Keymap)
+	s.countOwnKeys()
 	s.syncMaskedEchoChars()
 	s.applyFocus()
 	s.openedCfg = cfg
 	s.openedApplied = s.ApplyTo(cfg)
 	return s
+}
+
+// countOwnKeys works out what the user's shortcuts come to over the chosen keymap.
+func (s *Settings) countOwnKeys() {
+	_, list, _ := buildShortcuts(s.ownKeys, keymaps[s.keymapIdx].id)
+	s.ownKeyCount, s.keysLeftOut = len(overridesOf(list)), leftOut(list)
+}
+
+func (s Settings) ownKeysText(none string) string {
+	switch s.ownKeyCount {
+	case 0:
+		return none
+	case 1:
+		return "1 of your own"
+	}
+	return fmt.Sprintf("%d of your own", s.ownKeyCount)
+}
+
+// chosenKeymap is the keymap picked here, or the one in config.toml.
+func (s Settings) chosenKeymap(saved string) string {
+	if s.keymapTouched {
+		return keymaps[s.keymapIdx].id
+	}
+	return saved
+}
+
+// keysSaved takes over what the shortcut editor saved while Settings was open, so
+// that it doesn't count as a change to save or discard here.
+func (s *Settings) keysSaved(cfg config.Config) {
+	s.ownKeys = cfg.Keys
+	s.openedCfg.Keys, s.openedCfg.Keymap = cfg.Keys, cfg.Keymap
+	s.openedApplied.Keys, s.openedApplied.Keymap = cfg.Keys, cfg.Keymap
+	s.countOwnKeys()
 }
 
 // hasUnsavedChanges reports whether saving now would write a config other than
@@ -721,6 +768,7 @@ func (s Settings) ApplyTo(cfg config.Config) config.Config {
 	cfg.Display.Notifications = s.notifications
 	cfg.Display.MouseSupport = s.mouseSupport
 	cfg.Display.ComposeVim = s.composeVim
+	cfg.Keymap = s.chosenKeymap(cfg.Keymap)
 	cfg.Display.ComposeSearchRegex = s.composeSearchRegex
 	cfg.Display.ComposeWordWrap = s.composeWordWrap
 	cfg.Display.ReplyFocusBody = s.replyFocusBody
@@ -1023,9 +1071,12 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		return fields
 	case ssGeneral:
 		// Keep this order in lockstep with the ssGeneral case in viewSectionBody.
-		return []settingsField{sfBackToSections, sfBrowser, sfDownloadDir, sfConfirmQuit, sfNotifications, sfMouseSupport, sfShortcuts}
+		return []settingsField{sfBackToSections, sfBrowser, sfDownloadDir, sfConfirmQuit, sfNotifications, sfMouseSupport}
+	case ssKeyboard:
+		// Keep this order in lockstep with the ssKeyboard case in viewSectionBody.
+		return []settingsField{sfBackToSections, sfKeymap, sfComposeVim, sfShortcuts, sfResetShortcuts}
 	case ssEditor:
-		return []settingsField{sfBackToSections, sfComposeVim, sfComposeWordWrap, sfReplyFocusBody, sfSyncDrafts, sfComposeSearchRegex, sfComposeSpell, sfSpellLang, sfSpellDictionary, sfSendDelay, sfSendMaxAttempts}
+		return []settingsField{sfBackToSections, sfComposeWordWrap, sfReplyFocusBody, sfSyncDrafts, sfComposeSearchRegex, sfComposeSpell, sfSpellLang, sfSpellDictionary, sfSendDelay, sfSendMaxAttempts}
 	case ssCLI:
 		return []settingsField{sfBackToSections, sfCLIQuitAfterSend, sfCLISkipReview, sfCLISignature}
 	case ssUpdates:
@@ -1455,7 +1506,7 @@ func (s Settings) focusedTextInputCursorPosition() int {
 
 func (s Settings) isPickerField() bool {
 	switch s.focusedField {
-	case sfProvider, sfDisplayDensity, sfPaneCorners, sfTagStyle, sfImages, sfTheme, sfThemeLight, sfThemeDark, sfDateFormat, sfSpellLang,
+	case sfProvider, sfDisplayDensity, sfPaneCorners, sfTagStyle, sfImages, sfTheme, sfThemeLight, sfThemeDark, sfDateFormat, sfKeymap, sfSpellLang,
 		sfOpenAIModel, sfClaudeModel, sfGeminiModel, sfCompatPreset:
 		return true
 	case sfOllamaModel:
@@ -1834,12 +1885,36 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 		case keyMatches(key, keys.Up):
 			s.setFocusedField(s.prevField())
 		}
-	case sfTagColors, sfShortcuts:
+	case sfKeymap:
+		step := 0
+		switch {
+		case keyMatches(key, keys.Left):
+			step = len(keymaps) - 1
+		case keyMatches(key, keys.Right) || keyMatches(key, keys.Space) || keyMatches(key, keys.Enter):
+			step = 1
+		case keyMatches(key, keys.Down):
+			s.setFocusedField(s.nextField())
+		case keyMatches(key, keys.Up):
+			s.setFocusedField(s.prevField())
+		}
+		if step != 0 {
+			s.keymapIdx = (s.keymapIdx + step) % len(keymaps)
+			s.keymapTouched = true
+			s.countOwnKeys()
+			s.setFocusedField(sfKeymap)
+		}
+
+	case sfTagColors, sfShortcuts, sfResetShortcuts:
 		switch {
 		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter):
 			s.action = settingsActionTagColors
-			if s.focusedField == sfShortcuts {
+			switch {
+			case s.focusedField == sfShortcuts:
 				s.action = settingsActionShortcuts
+			case s.focusedField == sfResetShortcuts && s.ownKeyCount == 0:
+				s.action = settingsActionNone
+			case s.focusedField == sfResetShortcuts:
+				s.action = settingsActionResetShortcuts
 			}
 		case keyMatches(key, keys.Down):
 			s.setFocusedField(s.nextField())
@@ -2672,11 +2747,28 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		b.addToggle("Confirm before quitting", s.confirmQuit, sfConfirmQuit)
 		b.addToggle("Desktop notifications", s.notifications, sfNotifications)
 		b.addToggle("Mouse support", s.mouseSupport, sfMouseSupport)
-		b.addAction("Keyboard shortcuts", "change any key, and see which are free", sfShortcuts)
+
+	case ssKeyboard:
+		// Keep this order in lockstep with the ssKeyboard case in sectionFields.
+		b.addControl("Keymap", sfKeymap, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 18), keymaps[s.keymapIdx].label, s.focusedField == sfKeymap, b.chrome))
+		b.addFieldHint(sfKeymap, keymaps[s.keymapIdx].hint)
+		if s.keysLeftOut != "" {
+			b.addFieldHint(sfKeymap, "Without a key, because you use it yourself: "+s.keysLeftOut+".")
+		}
+		b.addBlank()
+		b.addToggle("Vim keys in compose", s.composeVim, sfComposeVim)
+		b.addFieldHint(sfComposeVim, "Vim editing while you write, with either keymap.")
+		b.addBlank()
+		b.addGroup("Your own shortcuts")
+		b.addAction("Change shortcuts", s.ownKeysText("change any key, and see which are free"), sfShortcuts)
+		restore := "you haven't changed any"
+		if s.ownKeyCount > 0 {
+			restore = "go back to the keymap's own"
+		}
+		b.addAction("Restore defaults", restore, sfResetShortcuts)
 
 	case ssEditor:
 		b.addGroup("Compose")
-		b.addToggle("Vim keys in compose", s.composeVim, sfComposeVim)
 		b.addToggle("Wrap at word boundaries", s.composeWordWrap, sfComposeWordWrap)
 		b.addFieldHint(sfComposeWordWrap, "Wraps compose text between words instead of mid-word. Display only; your message text is not changed.")
 		b.addToggle("Reply opens in the body", s.replyFocusBody, sfReplyFocusBody)

@@ -18,9 +18,16 @@ import (
 type shortcut struct {
 	id, name, group, screens, fixed, help string
 	keys, def                             []string
+	left                                  []string // default keys given up to one of the user's own
 }
 
-func (s shortcut) changed() bool { return !slices.Equal(s.keys, s.def) }
+// changed reports keys the user set. Giving a key up is not a change.
+func (s shortcut) changed() bool {
+	if slices.Equal(s.keys, s.def) {
+		return false
+	}
+	return len(s.left) == 0 || !slices.Equal(s.keys, slices.DeleteFunc(slices.Clone(s.def), func(k string) bool { return slices.Contains(s.left, k) }))
+}
 
 // shortcutScreens names the places a key can act. A key may do different
 // things in different places; it clashes only within one.
@@ -281,10 +288,11 @@ func isFunctionKey(k string) bool {
 // noKeyLabel is a binding's help key when the user left it without one.
 const noKeyLabel = "no key"
 
-// buildShortcuts applies [keys] over the defaults. An entry it can't use is
-// left on its default and reported; it never disables the others.
-func buildShortcuts(overrides config.KeyOverrides) (KeyMap, []shortcut, []string) {
-	list := cloneShortcuts(defaultShortcuts)
+// buildShortcuts applies [keys] over a keymap. An entry it can't use is left out
+// and reported; it never disables the others.
+func buildShortcuts(overrides config.KeyOverrides, keymapID string) (KeyMap, []shortcut, []string) {
+	at, known := keymapIndex(keymapID)
+	list := keymapShortcuts(keymaps[at])
 	index := map[string]int{}
 	for i, s := range list {
 		index[s.id] = i
@@ -295,6 +303,10 @@ func buildShortcuts(overrides config.KeyOverrides) (KeyMap, []shortcut, []string
 	}
 	slices.Sort(names)
 	var problems []string
+	if !known {
+		problems = append(problems, fmt.Sprintf("keymap = %q: there is no keymap with that name", keymapID))
+	}
+	own := map[string]bool{}
 	report := func(name, why string) { problems = append(problems, "[keys] "+name+": "+why) }
 	for _, name := range names {
 		i, ok := index[name]
@@ -328,26 +340,44 @@ func buildShortcuts(overrides config.KeyOverrides) (KeyMap, []shortcut, []string
 			continue
 		}
 		s.keys = keys
+		own[name] = true
 	}
-	// Two shortcuts can't share a key in one place. Put changed ones back until
-	// none do; the defaults don't clash, so this ends.
+	// Two shortcuts can't share a key in one place. The user's own wins over one
+	// from the keymap, except over a fixed one; between two of the user's, the
+	// first in the table does. Each round takes a key or an entry away.
 	for {
 		a, b, k := findClash(list)
 		if a < 0 {
 			break
 		}
-		if !list[b].changed() {
+		if own[list[b].id] && !own[list[a].id] {
 			a, b = b, a
 		}
-		report(list[b].id, prettyKey(k)+" is already "+list[a].name)
-		list[b].keys = slices.Clone(list[b].def)
+		winner, loser := &list[a], &list[b]
+		if own[winner.id] && loser.fixed == "" && !own[loser.id] {
+			loser.keys = slices.DeleteFunc(loser.keys, func(have string) bool {
+				gone := slices.ContainsFunc(winner.keys, func(k string) bool { return keysClash(*winner, k, *loser, have) })
+				if gone {
+					loser.left = append(loser.left, have)
+				}
+				return gone
+			})
+			continue
+		}
+		if !own[loser.id] { // a fixed shortcut stays
+			winner, loser = loser, winner
+		}
+		report(loser.id, prettyKey(k)+" is already "+winner.name)
+		loser.keys = slices.Clone(loser.def)
+		delete(own, loser.id)
 	}
 	keys := DefaultKeys
 	fields := reflect.ValueOf(&keys).Elem()
 	for _, s := range list {
-		if v := fields.FieldByName(s.id); v.IsValid() && s.changed() {
-			desc := v.Interface().(key.Binding).Help().Desc
-			v.Set(reflect.ValueOf(newBinding(s.keys, desc)))
+		if v := fields.FieldByName(s.id); v.IsValid() {
+			if b := v.Interface().(key.Binding); !slices.Equal(b.Keys(), s.keys) {
+				v.Set(reflect.ValueOf(newBinding(s.keys, b.Help().Desc)))
+			}
 		}
 	}
 	return keys, list, problems
@@ -377,8 +407,8 @@ func newBinding(keys []string, desc string) key.Binding {
 	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(strings.Join(labels, "/"), desc))
 }
 
-// overridesOf is the [keys] table for a list: only what differs from the
-// defaults, so defaults can still change in later versions.
+// overridesOf is the [keys] table for a list: only what differs from the keymap,
+// so that can still change in later versions.
 func overridesOf(list []shortcut) config.KeyOverrides {
 	out := config.KeyOverrides{}
 	for _, s := range list {
@@ -401,9 +431,9 @@ func overridesOf(list []shortcut) config.KeyOverrides {
 // without the model at hand, so applyShortcuts keeps this in step with m.keys.
 var shownKeys = DefaultKeys
 
-// applyShortcuts puts the [keys] table into effect.
+// applyShortcuts puts the keymap and the [keys] table into effect.
 func (m *Model) applyShortcuts() []string {
-	keys, list, problems := buildShortcuts(m.cfg.Keys)
+	keys, list, problems := buildShortcuts(m.cfg.Keys, m.cfg.Keymap)
 	m.keys, m.shortcuts = keys, list
 	shownKeys = keys
 	return problems

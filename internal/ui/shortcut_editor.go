@@ -9,7 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// The shortcut editor: Settings → General → Keyboard shortcuts. It works on a
+// The shortcut editor: Settings → Keyboard → Change shortcuts. It works on a
 // copy of the shortcuts; saving hands them to the model (shortcut_overlay.go).
 
 type scMode int
@@ -51,7 +51,6 @@ var scMore = []struct{ key, id, label string }{
 	{"a", "add", "add a second key to this shortcut"},
 	{"r", "remove", "remove a key from it"},
 	{"t", "two", "give it two keys in a row, like g then i"},
-	{"v", "vim", "Vim style on or off: gg, G, gi and more"},
 	{"u", "undo", "undo your last change"},
 	{"o", "restore", "restore your last save, or the defaults"},
 	{"s", "save", "save your changes"},
@@ -93,6 +92,7 @@ type shortcutEditor struct {
 	gen, beats    int
 	hits          *[]scHit
 	origin        overlayMode // what to go back to
+	keymap        string      // the keymap underneath, saved with the changes
 	save, done    bool        // set for the model to act on
 }
 
@@ -523,62 +523,11 @@ func (m shortcutEditor) restore(k string) (shortcutEditor, tea.Cmd) {
 	return m, nil
 }
 
-// toggleVimStyle turns the Vim set on, or back to the defaults when it is on.
-func (m shortcutEditor) toggleVimStyle() shortcutEditor {
-	on := true
-	set := map[string][]string{}
-	for _, v := range vimStyle {
-		set[v.id] = v.keys
-		i := slices.IndexFunc(m.all, func(s shortcut) bool { return s.id == v.id })
-		on = on && slices.Equal(m.all[i].keys, v.keys)
-	}
-	m.toast = "Vim style is on. In the main window, press g to see what comes next."
-	if on {
-		m.toast = "Vim style is off."
-	}
-	m.snapshot("turn Vim style on or off")
-	for i := range m.all {
-		if keys, ok := set[m.all[i].id]; ok {
-			if on {
-				keys = m.all[i].def
-			}
-			m.all[i].keys = slices.Clone(keys)
-		}
-	}
-	// Whatever else you put on those keys gives them up.
-	lost := 0
-	for i := range m.all {
-		s := &m.all[i]
-		if _, ok := set[s.id]; ok || s.fixed != "" {
-			continue
-		}
-		var keep []string
-		for _, k := range s.keys {
-			if !slices.ContainsFunc(m.takers(*s, k), func(o int) bool { _, ok := set[m.all[o].id]; return ok }) {
-				keep = append(keep, k)
-			}
-		}
-		if len(keep) < len(s.keys) {
-			s.keys = keep
-			lost++
-		}
-	}
-	if lost > 0 {
-		m.toast += fmt.Sprintf(" %d of your own keys gave way.", lost)
-	}
-	m.toast += " Press Backspace to undo."
-	m.refresh()
-	m.fresh = true
-	return m
-}
-
 // command runs one of the screen's own actions.
 func (m shortcutEditor) command(id string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	m.mode, m.pressed, m.fresh = scBrowse, "", false
 	switch id {
-	case "vim":
-		return m.toggleVimStyle(), nil
 	case "change", "add", "two":
 		if s == nil {
 			break

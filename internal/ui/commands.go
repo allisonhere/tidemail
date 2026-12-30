@@ -120,6 +120,7 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "clear-search-history", label: "Clear search history", enabled: m.db != nil},
 		{id: "settings", label: "Open settings", enabled: true},
 		{id: "shortcuts", label: "Change keyboard shortcuts", enabled: true},
+		{id: "keyboard-settings", label: "Keyboard settings (keymap, Vim style)", enabled: true},
 		{id: "support", label: "Support Tidemail", enabled: true},
 	}
 	for _, jump := range jumpTitles {
@@ -380,15 +381,20 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		m.filterManager = m.newFilterManager()
 		m.overlay = overlayFilterManager
 		return m, nil
-	case "settings":
+	case "settings", "keyboard-settings":
 		cmd := m.rescanCustomThemes()
 		m.settings = m.newSettingsPanel()
 		m.settings.pluginsAvailable = m.pluginsVisible()
 		m.loadSettingsFilters()
+		if id == "keyboard-settings" {
+			m.settings.setActiveSection(ssKeyboard)
+			m.settings.setFocusedPane(settingsPaneDetail)
+			m.settings.setFocusedField(sfKeymap)
+		}
 		m.overlay = overlaySettings
 		return m, cmd
 	case "shortcuts":
-		return m.openShortcuts(overlayNone)
+		return m.openShortcuts(overlayNone, m.cfg.Keymap)
 	case "support":
 		if !showSupportPage {
 			return m, m.openBrowserCmd(sponsorOnceURL)

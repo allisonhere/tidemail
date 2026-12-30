@@ -2262,13 +2262,13 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `Alt+S` / `Alt+E` in compose | Sign / encrypt the message with PGP (needs a PGP plugin); `F8` / `F9` also work if your terminal or desktop doesn't claim them |
 | Standard compose editor | Selection, system clipboard, undo/redo, word movement, and Home/End |
 | Spell check in compose | Off by default. Turn on **Settings → Editor → Spell check in compose (F7)** to underline misspelled words in the body as you type (the word you are still typing is left alone until you move on). Press `F7` to step through them: `Enter` replaces with the highlighted suggestion (or press `1`–`5`), `←`/`→` choose another, `s` skips, `i` ignores the word until you restart, `a` adds it to your personal dictionary (kept in TideMail's database), and `Esc` closes. To see, add, or remove those words later, open **Settings → Editor → Personal dictionary** (`a` adds, `d` removes, `Esc` goes back); changes apply right away. The language is **Settings → Editor → Spell check language**: English (US and GB spellings), Español or Français. French accepts elided forms such as `l'ami`, `qu'il` and `jusqu'à` when the word after the apostrophe is right, and corrects a typo in it while keeping the prefix. It works offline and never sends text anywhere. It ignores URLs, email addresses, numbers, ALL-CAPS words and quoted or forwarded text, and it accepts the names, addresses and domains of people in your mail, so correspondents are not flagged. Suggestions put the likeliest fix first: swapped or doubled letters, neighbouring-key slips and sound-alikes are weighed, favouring everyday words. `Ctrl+G` still runs the AI grammar check |
-| Vim keys in compose | Enable in Settings → Editor. `:w`/`:wq` send; `:q` or double `Esc` cancels |
+| Vim keys in compose | Enable in Settings → Keyboard. `:w`/`:wq` send; `:q` or double `Esc` cancels |
 | `?` | Help. `/` searches shortcuts by meaning: plain words, word order, synonyms and small typing errors are fine. `g` switches to guides. |
 | `q` | Quit |
 
 ### Changing shortcuts
 
-Open **Settings → General → Keyboard shortcuts**, or pick **Change keyboard
+Open **Settings → Keyboard → Change shortcuts**, or pick **Change keyboard
 shortcuts** in the command palette.
 
 Press any shortcut to find it, or use `↑` and `↓`. `Enter` then waits for the new
@@ -2297,8 +2297,12 @@ of what can come next, and waits. `Esc` cancels. Two keys work in the message li
 the folder list and the reader. A key that begins two-key shortcuts can't also be a
 shortcut by itself there, so TideMail offers to move the one that has it.
 
-**Vim style** (`?`, then `v`) sets a whole group at once. Do the same again to go back
-to the defaults:
+### Keymaps
+
+**Settings → Keyboard → Keymap** picks the set of keys to start from: **Standard** or
+**Vim style**. Your own shortcuts go on top and stay when you switch. If one of yours
+uses a key of the keymap, yours wins, and Settings names what was left without it.
+In `config.toml` it is `keymap = "vim"`. Vim style changes these:
 
 | Keys | Action |
 |------|--------|
@@ -2307,6 +2311,8 @@ to the defaults:
 | `gi` / `gu` / `gw` / `gd` | Inbox / Unified Inbox / Waiting on Them / Trash |
 | `gt` | Go to a folder by name (`G` by default) |
 | `gr` | Group conversations (`g` by default) |
+
+### Good to know
 
 The arrows, `Enter`, `Esc`, `Tab`, `j`/`k`, the text editor's own keys and the keys
 of screens such as Filters and Contacts can't be changed. A shortcut that works
