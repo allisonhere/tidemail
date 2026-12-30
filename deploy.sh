@@ -15,7 +15,7 @@
 # redraw, not exit mid-frame. Every step reports its own status instead.
 set -uo pipefail
 
-DEPLOY_SCRIPT_VERSION="3.1.0"
+DEPLOY_SCRIPT_VERSION="3.2.0"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$PROJECT_DIR/$(basename "${BASH_SOURCE[0]}")"
@@ -53,6 +53,11 @@ AUR_TAG_FILES=()
 # plain terminal, where it can ask for a passphrase, and as "SIGN_SCRIPT --check"
 # to see whether the key is ready. Empty: the workflow publishes by itself.
 SIGN_SCRIPT=""
+# Releases of other repositories that "Sign release" signs too, when one is
+# waiting as a draft: "name:checkout:owner/repo:script:asset". The checkout is
+# relative to this repository, the script to the checkout; it is run as
+# "script vX.Y.Z" and must upload asset.sig and publish the release.
+ALSO_SIGN=()
 BUILD_NOTE=""          # a line shown by the local build, if the app needs one
 ACCENT_RGB="94;196;215"   # the one accent colour: title and cursor
 AUR_HOST="aur.archlinux.org"
@@ -776,7 +781,7 @@ MENU_WIDTH=42
 add_sign_menu() {
   signs_releases || return 0
   MENU_LABEL=("Release" "Sign release" "Publish AUR" "Check")
-  MENU_ACTION=("act_full_release" "act_sign" "act_aur_publish" "act_status")
+  MENU_ACTION=("act_full_release" "act_sign_all" "act_aur_publish" "act_status")
 }
 
 move_cursor() {
@@ -1077,6 +1082,8 @@ readiness_checks() {
       esac
     fi
   fi
+  local also
+  for also in "${ALSO_SIGN[@]}"; do check_also_signed "$also"; done
   if [ -f "$PROJECT_DIR/packaging/aur/PKGBUILD.in" ] && [ -f "$PROJECT_DIR/packaging/aur/render-pkgbuild.sh" ]; then
     check_line ok "AUR packaging is in packaging/aur"
   else
@@ -1952,27 +1959,30 @@ release_sign_state() {
   esac
 }
 
-# sign_release TAG runs SIGN_SCRIPT, then looks at the release itself: only a
-# signature GitHub serves counts.
+# sign_release TAG [NAME] runs SIGN_SCRIPT, then looks at the release itself:
+# only a signature GitHub serves counts. NAME says whose release it is when it
+# is not this app's.
 sign_release() {
-  local tag=$1 state question
-  if dry_run_blocks "sign $tag with $SIGN_SCRIPT and make it public"; then
-    return 0
-  fi
-  if ! state=$(release_sign_state "$tag"); then
-    log_err "GitHub has no release $tag yet, or could not be read"
-    return 1
-  fi
+  local tag=$1 label="${2:+$2 }$1" state question
+  state=$(release_sign_state "$tag") || state=missing
   if [ "$state" = signed ]; then
-    log_ok "$tag is signed and public"
+    log_ok "$label is signed and public"
     return 0
   fi
   if [ "$state" = unsigned ]; then
-    log_err "$tag is already public and cannot be signed; cut a new draft release instead"
+    log_err "$label is already public and cannot be signed; cut a new draft release instead"
     log_detail "https://github.com/${REPO}/releases"
     return 1
   fi
-  question="Sign $tag and make it public?"
+  # A rehearsed release was never tagged, so a missing one is expected there.
+  if dry_run_blocks "sign $label with $SIGN_SCRIPT and make it public"; then
+    return 0
+  fi
+  if [ "$state" = missing ]; then
+    log_err "GitHub has no release $label yet, or could not be read"
+    return 1
+  fi
+  question="Sign $label and make it public?"
   log_info "the terminal will ask for the passphrase of your release key"
   if ! tui_confirm "$question" y; then
     log_info "not signed — choose Sign release when ready"
@@ -1988,22 +1998,117 @@ sign_release() {
   fi
   tui_resume
   if [ "$rc" -ne 0 ]; then
-    log_err "$SIGN_SCRIPT failed for $tag"
+    log_err "$SIGN_SCRIPT failed for $label"
     return 1
   fi
   if [ "$(release_sign_state "$tag")" != signed ]; then
-    log_err "GitHub does not show $tag as signed and public"
+    log_err "GitHub does not show $label as signed and public"
     log_detail "https://github.com/${REPO}/releases"
     return 1
   fi
-  log_ok "$tag is signed and public"
+  log_ok "$label is signed and public"
 }
 
+# act_sign is the release's sign step. The other repositories are offered after
+# it, but nothing about them stops this app's release.
 act_sign() {
   log_step "Sign release"
   ensure_version || { log_err "no version selected"; return 1; }
   require_gh || return 1
-  sign_release "$VERSION"
+  sign_release "$VERSION" || return 1
+  sign_also || log_warn "$APP_NAME $VERSION is not affected — choose Sign release to try the rest again"
+  return 0
+}
+
+# act_sign_all is the menu's Sign release: everything that is waiting, each on
+# its own, so a problem with one never hides another.
+act_sign_all() {
+  local rc=0
+  log_step "Sign release"
+  require_gh || return 1
+  if ensure_version; then
+    sign_release "$VERSION" || rc=1
+  else
+    log_err "no version selected"
+    rc=1
+  fi
+  sign_also || rc=1
+  return "$rc"
+}
+
+# also_releases sets ALSO_LATEST and ALSO_DRAFT to the highest public and draft
+# versions of REPO, each empty when there is none, or fails when GitHub cannot
+# be read.
+ALSO_LATEST="" ALSO_DRAFT=""
+also_releases() {
+  local list
+  ALSO_LATEST="" ALSO_DRAFT=""
+  list=$(gh release list --repo "$REPO" --limit 50 --json tagName,isDraft \
+    -q '.[] | "\(.isDraft) \(.tagName)"' 2>/dev/null) || return 1
+  ALSO_LATEST=$(sed -n 's/^false \(v[0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' <<<"$list" | sort -V | tail -1)
+  ALSO_DRAFT=$(sed -n 's/^true \(v[0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' <<<"$list" | sort -V | tail -1)
+  # Publishing makes a release the latest one, so an old draft must stay one.
+  if [ -n "$ALSO_DRAFT" ] && [ -n "$ALSO_LATEST" ] && ! semver_gt "$ALSO_DRAFT" "$ALSO_LATEST"; then
+    ALSO_DRAFT=""
+  fi
+}
+
+# sign_also signs the newest waiting draft of every ALSO_SIGN repository.
+sign_also() {
+  local entry rc=0
+  for entry in "${ALSO_SIGN[@]}"; do sign_also_one "$entry" || rc=1; done
+  return "$rc"
+}
+
+# The locals below stand in for the app's own settings in every function called
+# from here, so the other release goes through the same steps as this one.
+sign_also_one() {
+  local name dir REPO SIGN_SCRIPT CHECKSUMS_ASSET
+  IFS=: read -r name dir REPO SIGN_SCRIPT CHECKSUMS_ASSET <<<"$1"
+  local PROJECT_DIR="$PROJECT_DIR/$dir"
+  if ! also_releases; then
+    log_err "could not read the $name releases of $REPO"
+    return 1
+  fi
+  if [ -z "$ALSO_DRAFT" ]; then
+    # Nothing is waiting; say so if what is public has no signature.
+    [ -n "$ALSO_LATEST" ] || { log_info "$name has no release yet"; return 0; }
+    sign_release "$ALSO_LATEST" "$name"
+    return
+  fi
+  if [ ! -x "$PROJECT_DIR/$SIGN_SCRIPT" ]; then
+    log_err "$name $ALSO_DRAFT is waiting, but there is no $dir/$SIGN_SCRIPT"
+    log_detail "clone https://github.com/$REPO there, or pull it"
+    return 1
+  fi
+  # The script compares the tag here with GitHub's.
+  if ! dry_run_blocks "fetch the $name tags" &&
+    ! run_quiet "fetching the $name tags" git_remote fetch --quiet --tags origin; then
+    log_warn "could not fetch the $name tags — signing may not find $ALSO_DRAFT"
+  fi
+  sign_release "$ALSO_DRAFT" "$name"
+}
+
+# check_also_signed is the readiness check for one ALSO_SIGN repository. Only
+# warnings: none of it is a reason to hold this app's release.
+check_also_signed() {
+  local name dir REPO SIGN_SCRIPT CHECKSUMS_ASSET
+  IFS=: read -r name dir REPO SIGN_SCRIPT CHECKSUMS_ASSET <<<"$1"
+  [ -x "$PROJECT_DIR/$dir/$SIGN_SCRIPT" ] ||
+    check_line warn "$name can't be signed from here: no $dir/$SIGN_SCRIPT"
+  [ "$(immutable_releases_state)" = enabled ] ||
+    check_line warn "could not confirm that $REPO has GitHub Immutable releases on"
+  if ! also_releases; then
+    check_line warn "could not read the $name releases"
+    return 0
+  fi
+  [ -z "$ALSO_DRAFT" ] || check_line warn "$name $ALSO_DRAFT is still a draft — choose Sign release to publish it"
+  [ -n "$ALSO_LATEST" ] || return 0
+  case "$(release_sign_state "$ALSO_LATEST")" in
+    signed)   check_line ok "the latest $name release $ALSO_LATEST is signed" ;;
+    unsigned) check_line warn "$name $ALSO_LATEST is public but unsigned — cut a new $name release and sign it" ;;
+    *)        check_line warn "could not tell whether $name $ALSO_LATEST is signed" ;;
+  esac
 }
 
 # ensure_latest_signed keeps a push from breaking new installs: an installer

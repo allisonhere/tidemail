@@ -51,6 +51,8 @@ Thanks for helping out! A few quick notes:
   App Password-only Gmail preview.
 - **Commits/releases**: releases are cut from `v*` tags via `deploy.sh`. The tag
   builds a draft, which the maintainer signs and publishes from the same console.
+  **Sign release** there also signs a waiting draft of the plugins repository
+  (`ALSO_SIGN` in `deploy.conf`), from its checkout at `../tidemail-plugins`.
   GitHub Immutable releases must stay enabled so published tags and assets cannot
   be changed; `sign-release.sh` checks the `immutable-releases` setting before
   signing and verifies the published release reports immutable after

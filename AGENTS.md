@@ -14,6 +14,9 @@ in their own terminal, with **Sign release** in `./deploy.sh` or with
 `scripts/sign-release.sh vX.Y.Z`. That asks for the passphrase of the release
 key, signs `SHA256SUMS`, and publishes the release. A full **Release** in
 `./deploy.sh` includes this step.
+**Sign release** also signs a waiting draft of the plugins repository, whose
+`catalog.json` TideMail refuses without a signature. That draft comes from a tag
+pushed in `../tidemail-plugins`; `deploy.sh` never creates it.
 Publish the AUR package, wiki and manual only after that. Never publish the draft
 another way: the updater and `install.sh` refuse a release that is not signed.
 Never read, copy or ask for the private key (`~/.ssh/tidemail-release`).
