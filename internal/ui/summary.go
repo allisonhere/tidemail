@@ -28,7 +28,7 @@ func (m Model) openSummary() (tea.Model, tea.Cmd) {
 	}
 
 	if m.summarizer == nil {
-		m.setStatus("AI not configured — press S to open settings", false)
+		m.setStatus("AI not configured — "+pressText(m.keys.Settings)+" to open settings", false)
 		return m, m.clearStatusCmd()
 	}
 

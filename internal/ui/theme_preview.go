@@ -236,7 +236,7 @@ func (m Model) renderPreviewConfirm(p *screenPreview, winW int, chrome managerCh
 		}
 		return base.Foreground(chrome.text).Render(" " + label + " ")
 	}
-	body := "Use " + sanitizePluginLine(p.label) + " as your TideMail theme? You can change it again in the theme picker (T)."
+	body := "Use " + sanitizePluginLine(p.label) + " as your TideMail theme? You can change it again in the theme picker" + inParens(" ", shownKeys.ThemePicker) + "."
 	buttons := button("Cancel", p.cursor == 0) + base.Render("  ") + button("Apply", p.cursor == 1)
 	content := lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.text).Width(winW).Padding(1, 2).
 		Render(base.Foreground(chrome.text).Render(body) + "\n\n" + buttons)

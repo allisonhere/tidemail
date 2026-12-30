@@ -51,7 +51,13 @@ func keyMsgForHint(token string) (tea.KeyMsg, bool) {
 		return tea.KeyMsg{}, false // navigation, not an action
 	}
 	if n, err := strconv.Atoi(strings.TrimPrefix(lower, "f")); strings.HasPrefix(lower, "f") && err == nil && n >= 1 && n <= 19 {
-		return tea.KeyMsg{Type: tea.KeyF1 + tea.KeyType(n-1)}, true
+		return tea.KeyMsg{Type: tea.KeyF1 - tea.KeyType(n-1)}, true
+	}
+	if rest, ok := strings.CutPrefix(lower, "alt+shift+"); ok && len([]rune(rest)) == 1 {
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(strings.ToUpper(rest)), Alt: true}, true
+	}
+	if rest, ok := strings.CutPrefix(lower, "shift+"); ok && len([]rune(rest)) == 1 && rest != "j" && rest != "k" {
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(strings.ToUpper(rest))}, true
 	}
 	if strings.HasPrefix(lower, "alt+") {
 		_, char, ascii := strings.Cut(token, "+")
@@ -82,6 +88,10 @@ func keyMsgForHint(token string) (tea.KeyMsg, bool) {
 // context menu is open. handled is false when the event should fall through
 // to the overlay's own mouse code (the compose body editor).
 func (m Model) handleOverlayMouse(msg tea.MouseMsg, now time.Time) (tea.Model, tea.Cmd, bool) {
+	if m.overlay == overlayShortcuts {
+		next, cmd := m.updateShortcuts(msg)
+		return next, cmd, true
+	}
 	ev := tea.MouseEvent(msg)
 	if ev.IsWheel() {
 		return m.handleOverlayWheel(msg)

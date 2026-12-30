@@ -178,7 +178,7 @@ func (m Model) handleRetentionList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	r := &m.filterManager.ret
 	armed := r.armed
 	r.armed = 0
-	if armed != 0 && !keyMatches(key, m.keys.Delete) {
+	if armed != 0 && !keyMatches(key, DefaultKeys.Delete) {
 		m.filterManager.status = ""
 	}
 	switch {
@@ -204,7 +204,7 @@ func (m Model) handleRetentionList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if p := m.selectedRetention(); p != nil {
 			return m.startRetentionForm(*p), nil
 		}
-	case keyMatches(key, m.keys.Space):
+	case keyMatches(key, DefaultKeys.Space):
 		if p := m.selectedRetention(); p != nil {
 			if err := m.db.SetRetentionEnabled(p.ID, !p.Enabled); err != nil {
 				m.filterManager.status = "update failed: " + err.Error()
@@ -220,7 +220,7 @@ func (m Model) handleRetentionList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.String() == "l":
 		m.loadRetentionLog()
 		m.filterManager.mode = fmRetLog
-	case keyMatches(key, m.keys.Delete):
+	case keyMatches(key, DefaultKeys.Delete):
 		if p := m.selectedRetention(); p != nil {
 			if armed != p.ID {
 				r.armed = p.ID
@@ -496,7 +496,7 @@ func (m Model) handleRetentionForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.filterManager.mode = fmRetList
 		return m, nil
-	case keyMatches(key, m.keys.Save):
+	case keyMatches(key, DefaultKeys.Save):
 		return m.saveRetentionForm()
 	case list.visible() && (key.String() == "down" || key.String() == "ctrl+n"):
 		list.move(1)

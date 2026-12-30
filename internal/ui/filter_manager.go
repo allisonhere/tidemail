@@ -119,7 +119,7 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Delete needs a second press on the same rule; any other key withdraws it.
 	armed := m.filterManager.deleteArmed
 	m.filterManager.deleteArmed = 0
-	if armed != 0 && !keyMatches(key, m.keys.Delete) {
+	if armed != 0 && !keyMatches(key, DefaultKeys.Delete) {
 		m.filterManager.status = ""
 	}
 	// Run all also needs a second press; any other key withdraws it.
@@ -183,7 +183,7 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.openFilterCompletion()
 		m.filterManager.refreshCompletion()
 		return m, nil
-	case keyMatches(key, m.keys.Space):
+	case keyMatches(key, DefaultKeys.Space):
 		if r := m.selectedRule(); r != nil {
 			if err := m.db.SetRuleEnabled(r.ID, !r.Enabled); err != nil {
 				m.filterManager.status = "update failed: " + err.Error()
@@ -196,7 +196,7 @@ func (m Model) handleFilterList(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filterManager.status = ""
 		}
 		return m, nil
-	case keyMatches(key, m.keys.Delete):
+	case keyMatches(key, DefaultKeys.Delete):
 		if r := m.selectedRule(); r != nil {
 			if armed != r.ID {
 				m.filterManager.deleteArmed = r.ID
@@ -466,7 +466,7 @@ func (m Model) handleFilterReview(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.scheduleFormCount()
 	// ctrl+s saves here as it does in settings and the account manager; enter
 	// stays as the plain confirm.
-	case keyMatches(key, m.keys.Confirm), keyMatches(key, m.keys.Save):
+	case keyMatches(key, m.keys.Confirm), keyMatches(key, DefaultKeys.Save):
 		return m.beginSaveDraftRule(filterSaveOnly)
 	case key.String() == "r":
 		return m.beginSaveDraftRule(filterSaveRunScope)

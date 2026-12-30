@@ -104,7 +104,7 @@ func quotedSubject(subject string) string {
 func (m Model) PendingSummary() string {
 	var parts []string
 	if n := len(m.pendingSends); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d unsent message(s) stay in the Outbox (O) and are sent when due once TideMail runs again (a send that was in progress shows as unconfirmed there; check Sent before retrying it)", n))
+		parts = append(parts, fmt.Sprintf("%d unsent message(s) stay in the Outbox"+inParens(" ", shownKeys.Outbox)+" and are sent when due once TideMail runs again (a send that was in progress shows as unconfirmed there; check Sent before retrying it)", n))
 	}
 	if n := len(m.mailTags.saves.pending); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d tag change(s) were being saved and may not have been applied; the next sync shows the real state", n))

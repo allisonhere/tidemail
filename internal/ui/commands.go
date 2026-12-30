@@ -119,6 +119,7 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "filters", label: "Manage filters (AI rules)", enabled: true},
 		{id: "clear-search-history", label: "Clear search history", enabled: m.db != nil},
 		{id: "settings", label: "Open settings", enabled: true},
+		{id: "shortcuts", label: "Change keyboard shortcuts", enabled: true},
 		{id: "support", label: "Support Tidemail", enabled: true},
 	}
 	if m.serverSearchAvailable() && m.serverSearchCancel == nil {
@@ -380,6 +381,8 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 		m.loadSettingsFilters()
 		m.overlay = overlaySettings
 		return m, cmd
+	case "shortcuts":
+		return m.openShortcuts(overlayNone)
 	case "support":
 		if !showSupportPage {
 			return m, m.openBrowserCmd(sponsorOnceURL)
@@ -422,36 +425,36 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "snooze", "snooze-unsnooze", "snooze-why":
 		return m.executeSnoozeCommand(id)
 	case "compose-send":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyCtrlS})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyCtrlS}, DefaultKeys)
 	case "compose-schedule":
 		m.openScheduleSend()
 		return m, nil
 	case "compose-spell":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyF7})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyF7}, DefaultKeys)
 	case "compose-format":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t"), Alt: true})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t"), Alt: true}, DefaultKeys)
 	case "compose-pgp-sign":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s"), Alt: true})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s"), Alt: true}, DefaultKeys)
 	case "compose-pgp-encrypt":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e"), Alt: true})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e"), Alt: true}, DefaultKeys)
 	case "compose-grammar":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyCtrlG})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyCtrlG}, DefaultKeys)
 	case "compose-template":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyF6})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyF6}, DefaultKeys)
 	case "compose-attach":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f"), Alt: true})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f"), Alt: true}, DefaultKeys)
 	case "compose-remove-attach":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyCtrlR})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyCtrlR}, DefaultKeys)
 	case "compose-cycle-sender":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyCtrlU})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyCtrlU}, DefaultKeys)
 	case "compose-close":
-		return m.handleCompose(tea.KeyMsg{Type: tea.KeyEsc})
+		return m.handleComposeWith(tea.KeyMsg{Type: tea.KeyEsc}, DefaultKeys)
 	case "summary-copy":
-		return m.handleSummaryKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'C'}})
+		return m.handleSummaryKeyWith(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'C'}}, DefaultKeys)
 	case "summary-save":
-		return m.handleSummaryKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'M'}})
+		return m.handleSummaryKeyWith(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'M'}}, DefaultKeys)
 	case "summary-close":
-		return m.handleSummaryKey(tea.KeyMsg{Type: tea.KeyEsc})
+		return m.handleSummaryKeyWith(tea.KeyMsg{Type: tea.KeyEsc}, DefaultKeys)
 	case "save-attach-save":
 		return m.saveToPickerFolder()
 	case "save-attach-up":

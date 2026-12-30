@@ -111,11 +111,11 @@ func (m Model) handleSourceFetched(msg SourceFetchedMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleSourceKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
-	case keyMatches(msg, m.keys.Back, m.keys.Quit, m.keys.ViewSource):
+	case keyMatches(msg, m.keys.Back, DefaultKeys.Quit, DefaultKeys.ViewSource):
 		m.overlay = overlayNone
 		m.source = sourceState{}
 		return m, nil
-	case msg.String() == "c" || msg.String() == "y" || keyMatches(msg, m.keys.CopyText):
+	case msg.String() == "c" || msg.String() == "y" || keyMatches(msg, DefaultKeys.CopyText):
 		if m.source.raw != "" {
 			return m, clipboardWriteCmd(m.source.raw)
 		}

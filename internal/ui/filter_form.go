@@ -420,7 +420,7 @@ func (m Model) handleFilterForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.filterManager.mode = fmList
 		return m, nil
-	case keyMatches(key, m.keys.Save):
+	case keyMatches(key, DefaultKeys.Save):
 		return m.finishFilterForm(), nil
 	// With a list open, only the raw arrow keys move in it: Up and Down are
 	// also bound to j and k, which are ordinary text here.

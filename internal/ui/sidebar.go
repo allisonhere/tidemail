@@ -584,11 +584,11 @@ func (m Model) signInFailedStatus(mailboxID int64) string {
 	acfg, err := m.accountCfgForMailbox(mailboxID)
 	switch {
 	case err == nil && acfg.UsesGoogleOAuth2() && m.cfg.OAuth.GoogleDisabled:
-		return name + ": Google sign-in ended. Press M, then e, and enter an App Password"
+		return name + ": Google sign-in ended. " + accountSteps() + ", and enter an App Password"
 	case err == nil && !acfg.UsesOAuth2():
-		return name + ": password refused. Press M, then e, to enter it again"
+		return name + ": password refused. " + accountSteps() + ", to enter it again"
 	}
-	return name + " sign-in expired — press M to re-authenticate"
+	return name + " sign-in expired — " + pressText(shownKeys.AccountManager) + " to re-authenticate"
 }
 
 func (m Model) accountCfgForMailbox(mailboxID int64) (config.AccountConfig, error) {
@@ -984,12 +984,12 @@ func (m Model) mailboxRowPrefix(selected bool) string {
 
 func (m Model) emptyAccountsHint() string {
 	if m.styles.PlainUI {
-		return "  press M to add accounts"
+		return "  " + pressText(shownKeys.AccountManager) + " to add accounts"
 	}
 	if m.iconsEnabled() {
-		return "  ＋ press M to add accounts"
+		return "  ＋ " + pressText(shownKeys.AccountManager) + " to add accounts"
 	}
-	return "  press M to add accounts"
+	return "  " + pressText(shownKeys.AccountManager) + " to add accounts"
 }
 
 // helpSectionsFiltered is the help categories matching the search, if any.

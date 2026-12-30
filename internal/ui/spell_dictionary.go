@@ -141,7 +141,7 @@ func (m Model) renderSpellDictionary(width int, chrome managerChrome) string {
 	}
 	switch {
 	case len(d.words) == 0:
-		rows = append(rows, base.Foreground(chrome.muted).Render("No words yet. Press a to add one, or use a in the F7 panel while composing."))
+		rows = append(rows, base.Foreground(chrome.muted).Render("No words yet. Press a to add one, or use a in the "+strings.ToUpper(keyText(shownKeys.SpellCheck))+" panel while composing."))
 	default:
 		limit := min(spellDictRows, len(d.words))
 		start := clamp(d.cursor-limit/2, 0, len(d.words)-limit)

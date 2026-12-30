@@ -2,16 +2,20 @@ package ui
 
 import (
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
 )
 
 // Terminals normally say nothing when Shift, Ctrl or Alt is pressed alone. Those
 // with the kitty keyboard protocol will if asked, but then send every key in a
-// form Bubble Tea doesn't read. ShortcutsInput turns that back into the usual
+// form Bubble Tea doesn't read. KeyboardInput turns that back into the usual
 // bytes and reports the lone keys as messages.
 const (
 	scKeysOn  = "\x1b[>31u\x1b[?u"
@@ -24,18 +28,20 @@ type scHeld struct{ layer int }
 // scReportsHeld says the terminal agreed to report lone keys.
 type scReportsHeld struct{}
 
-// ShortcutsReload tells the prototype to quit for a new build.
-type ShortcutsReload struct{}
-
-// ShortcutsInput wraps the terminal's input. Send must be set before reading.
-type ShortcutsInput struct {
+// KeyboardInput wraps the terminal's input. It passes everything through
+// untouched except while the shortcut editor is open.
+type KeyboardInput struct {
 	*os.File
-	Send func(tea.Msg)
+	Send func(tea.Msg) // set before reading
+	on   atomic.Bool
 	part []byte // a sequence cut off by the end of a read
 	mods int    // Shift 1, Alt 2, Ctrl 4
 }
 
-func (in *ShortcutsInput) Read(p []byte) (int, error) {
+func (in *KeyboardInput) Read(p []byte) (int, error) {
+	if !in.on.Load() && len(in.part) == 0 {
+		return in.File.Read(p)
+	}
 	// The translation is never longer than what it came from, so leaving room
 	// for the kept part is enough.
 	n, err := in.File.Read(p[:len(p)-min(len(in.part), len(p)/2)])
@@ -43,7 +49,7 @@ func (in *ShortcutsInput) Read(p []byte) (int, error) {
 	return copy(p, out), err
 }
 
-func (in *ShortcutsInput) translate(b []byte) []byte {
+func (in *KeyboardInput) translate(b []byte) []byte {
 	b = append(in.part, b...)
 	in.part = nil
 	var out []byte
@@ -72,7 +78,7 @@ func (in *ShortcutsInput) translate(b []byte) []byte {
 }
 
 // sequence translates one "ESC [ body final" sequence.
-func (in *ShortcutsInput) sequence(body string, final byte, raw []byte) []byte {
+func (in *KeyboardInput) sequence(body string, final byte, raw []byte) []byte {
 	if final == 'u' && strings.HasPrefix(body, "?") {
 		if flags, _ := strconv.Atoi(body[1:]); flags&8 != 0 {
 			in.Send(scReportsHeld{})
@@ -156,7 +162,7 @@ func (in *ShortcutsInput) sequence(body string, final byte, raw []byte) []byte {
 	return key
 }
 
-func (in *ShortcutsInput) hold(bit int, down bool) {
+func (in *KeyboardInput) hold(bit int, down bool) {
 	if down {
 		in.mods |= bit
 	} else {
@@ -174,14 +180,36 @@ func (in *ShortcutsInput) hold(bit int, down bool) {
 	in.Send(scHeld{layer})
 }
 
-// scTerm writes a request to the terminal.
-func scTerm(s string) tea.Cmd {
+// keyboardInput is the running program's input, or nil when it isn't wrapped.
+var keyboardInput *KeyboardInput
+
+// WrapKeyboard returns the input to give Bubble Tea, or nil to leave its own:
+// on Windows, which reads keys another way, and when stdin is not a terminal.
+func WrapKeyboard() *KeyboardInput {
+	if runtime.GOOS == "windows" || !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil
+	}
+	keyboardInput = &KeyboardInput{File: os.Stdin}
+	return keyboardInput
+}
+
+// reportHeldKeys asks the terminal to say when Shift, Ctrl or Alt is down, or
+// to go back to normal. One that can't ignores it.
+func reportHeldKeys(on bool) tea.Cmd {
+	in := keyboardInput
+	if in == nil {
+		return nil
+	}
 	return func() tea.Msg {
-		_, _ = os.Stdout.WriteString(s)
+		if on {
+			in.on.Store(true)
+			_, _ = SerializedStdout().Write([]byte(scKeysOn))
+			return nil
+		}
+		_, _ = SerializedStdout().Write([]byte(scKeysOff))
+		// Keys already on their way still come in the long form.
+		time.Sleep(300 * time.Millisecond)
+		in.on.Store(false)
 		return nil
 	}
 }
-
-// scQuit gives the terminal its usual keys back first: the setting belongs to
-// the screen the prototype is on.
-func scQuit() tea.Cmd { return tea.Sequence(scTerm(scKeysOff), tea.Quit) }

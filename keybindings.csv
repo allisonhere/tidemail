@@ -140,3 +140,15 @@ MaximizeCompose,alt+m,alt+m,maximize/restore compose (session only),compose
 GrammarQuit,"ctrl+c,ctrl+q",ctrl+c/ctrl+q,cancel grammar check and follow normal quit flow,compose grammar check
 ReaderMouseCopy,"ctrl+c,y",ctrl+c/y,copy reader mouse selection preserving displayed line breaks,content
 
+ContactManager,C,C,contacts,global
+Undo,ctrl+z,ctrl+z,"undo the latest send, dismissal, archive, move or delete",main
+StarredFirst,t,t,toggle starred-first order,message list+content
+ToggleThreads,g,g,toggle threaded conversations,message list+content
+Templates,f6,f6,templates,compose
+Save,"ctrl+s,f2",ctrl+s,save the account form (the name to use in [keys]; same as SaveAccount),account_manager
+OAuthSignIn,ctrl+o,ctrl+o,sign in with the browser (Gmail or Outlook with Auth: OAuth),account_manager
+PasswordDialog,alt+p,alt+p,enter the password in a native dialog,account_manager
+ResizeAccountsNarrow,shift+left,shift+←,narrow the accounts pane,main
+ResizeAccountsWide,shift+right,shift+→,widen the accounts pane,main
+ResizeMessagesShorter,shift+up,shift+↑,shorter message list,main
+ResizeMessagesTaller,shift+down,shift+↓,taller message list,main

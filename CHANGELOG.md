@@ -12,9 +12,18 @@ All notable changes to TideMail are documented in this file.
   folder current without adding it to the Unified Inbox. New mail there sends no
   desktop notification. Suggested by [@cm4rs](https://github.com/cm4rs)
   ([#332](https://github.com/allisonhere/tidemail/issues/332)).
+- **Keyboard shortcuts** in Settings → General changes the key of almost any
+  shortcut. Press a shortcut to find it, then `Enter` and the new key. A keyboard
+  shows which keys are free, and a key that is taken can be swapped. Hints, help and
+  the command palette follow your keys, which are kept in a `[keys]` table in
+  `config.toml`. Suggested by [@vitallish](https://github.com/vitallish), whose
+  `[keys]` table it builds on
+  ([#334](https://github.com/allisonhere/tidemail/discussions/334)).
 
 ### Fixed
 
+- Clicking an `F6` or `F7` hint while writing opens templates or spell check. The
+  click used to press a different key.
 - The highlighted message keeps its unread, answered and `✓` selected markers.
   The `→` cursor used to cover them. Reported by
   [@cm4rs](https://github.com/cm4rs)

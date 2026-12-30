@@ -208,19 +208,19 @@ func (m Model) handleOutboxSent(msg MessageSentMsg) (tea.Model, tea.Cmd) {
 				// Said once; the status bar keeps showing the retry.
 				return m, cmd
 			}
-			m.setStatus("can't reach the mail server · will send once connected · O opens Outbox", true)
+			m.setStatus("can't reach the mail server · will send once connected"+outboxHint(m.keys), true)
 			return m, tea.Batch(cmd, m.clearStatusCmd())
 		}
 		switch {
 		case err == nil && item.State == db.OutboxQueued:
-			m.setStatus(fmt.Sprintf("send failed · retry %d/%d in 1 minute · O opens Outbox", item.Attempts+1, item.MaxAttempts), true)
+			m.setStatus(fmt.Sprintf("send failed · retry %d/%d in 1 minute", item.Attempts+1, item.MaxAttempts)+outboxHint(m.keys), true)
 		case err == nil && item.State == db.OutboxUncertain:
 			// Not a confirmed failure: smtp.ErrDeliveryUncertain means the
 			// server may have taken the message. Calling this "failed" leads
 			// to a needless retry and a duplicate if it actually sent.
-			m.setStatus("delivery unconfirmed · saved in Outbox (O): "+msg.Err.Error(), true)
+			m.setStatus("delivery unconfirmed · saved in Outbox"+inParens(" ", m.keys.Outbox)+": "+msg.Err.Error(), true)
 		default:
-			m.setStatus("send failed · saved in Outbox (O): "+msg.Err.Error(), true)
+			m.setStatus("send failed · saved in Outbox"+inParens(" ", m.keys.Outbox)+": "+msg.Err.Error(), true)
 		}
 		return m, tea.Batch(cmd, m.clearStatusCmd())
 	}

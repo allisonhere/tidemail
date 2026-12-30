@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,10 +79,10 @@ func (m Model) handleSendQueued(msg SendQueuedMsg) (Model, tea.Cmd) {
 		return m, cmd
 	}
 	if !msg.ScheduledAt.IsZero() {
-		m.setStatus("scheduled for "+dueAt.Local().Format("Jan 2 3:04 PM")+" · O opens Outbox", false)
+		m.setStatus("scheduled for "+dueAt.Local().Format("Jan 2 3:04 PM")+outboxHint(m.keys), false)
 		return m, m.backgroundBuilder(func() tea.Cmd { return outboxTick(uint64(id), delay) })
 	}
-	m.setStatus(fmt.Sprintf("sending in %s · ctrl+z to undo · O opens Outbox", delay.Round(time.Second)), false)
+	m.setStatus(fmt.Sprintf("sending in %s", delay.Round(time.Second))+strings.Replace(undoHint(m.keys, " · "), " undo", " to undo", 1)+outboxHint(m.keys), false)
 	return m, m.backgroundBuilder(func() tea.Cmd { return outboxTick(uint64(id), delay) })
 }
 
@@ -185,7 +186,7 @@ func (m Model) FlushPendingSends() error {
 		result := p.Runtime.run().(MessageSentMsg)
 		report.collectSend(p.Msg.Subject, result)
 	}
-	return report.error("message(s); unsent ones stay in the Outbox (O), check Sent before retrying one marked unconfirmed")
+	return report.error("message(s); unsent ones stay in the Outbox" + inParens(" ", shownKeys.Outbox) + ", check Sent before retrying one marked unconfirmed")
 }
 
 func (m Model) HasPendingSends() bool { return len(m.pendingSends) > 0 }

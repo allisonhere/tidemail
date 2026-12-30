@@ -395,7 +395,7 @@ func (am AccountManager) viewIdentities(width, height int, chrome managerChrome)
 	}
 	if len(am.identities) == 0 {
 		rows = append(rows, lipgloss.NewStyle().Background(chrome.baseBg).Foreground(chrome.muted).Width(width).Padding(0, 2).
-			Render("No identities. Press a to add one."))
+			Render("No identities. "+sentence(pressText(shownKeys.Add))+" to add one."))
 	}
 
 	bodyH := max(1, height-2)
@@ -404,9 +404,9 @@ func (am AccountManager) viewIdentities(width, height int, chrome managerChrome)
 	end := min(len(lines), offset+bodyH)
 	body := clampView(lipgloss.NewStyle().Background(chrome.baseBg).Width(width).Render(strings.Join(lines[offset:end], "\n")), width, bodyH, chrome.baseBg)
 
-	actionPairs := []string{"a", "add", "esc", "back"}
+	actionPairs := []string{hintKey(shownKeys.Add), "add", "esc", "back"}
 	if len(am.identities) > 0 {
-		actionPairs = []string{"a", "add", "e", "edit", "d", "delete", "shift+j/k", "move", "esc", "back"}
+		actionPairs = []string{hintKey(shownKeys.Add), "add", hintKey(shownKeys.Edit), "edit", hintKey(shownKeys.Delete), "delete", hintKeys(shownKeys.MoveAccountDown, shownKeys.MoveAccountUp), "move", "esc", "back"}
 	}
 	parts := []string{body}
 	if status := am.renderStatusBar(width, chrome); status != "" {
@@ -442,7 +442,7 @@ func (am AccountManager) viewIdentityEdit(width, height int, chrome managerChrom
 	addControl(idFieldSignature, formTextareaRow(chrome, labelW, fieldW, "Signature", am.idSigArea, focused(idFieldSignature), am.identityLabelFg(idFieldSignature, chrome)))
 	addHint("Blank uses the account's signature", focused(idFieldSignature))
 	addControl(idFieldSignatureHTML, formInputRow(chrome, labelW, fieldW, "HTML Signature", am.idSigHTMLInput, focused(idFieldSignatureHTML), am.identityLabelFg(idFieldSignatureHTML, chrome)))
-	addHint("Optional .html file for the HTML part · alt+f browses", focused(idFieldSignatureHTML))
+	addHint(htmlSignatureHint(), focused(idFieldSignatureHTML))
 
 	bodyH := max(1, height-3)
 	offset := settingsScrollOffset(viewLineCount(rows), anchors[am.identityField], bodyH)
@@ -461,7 +461,7 @@ func (am AccountManager) viewIdentityEdit(width, height int, chrome managerChrom
 	if spare := bodyH - contentH; spare > 0 {
 		parts = append(parts, clampView("", width, spare, chrome.baseBg))
 	}
-	parts = append(parts, renderSoftHints(width, chrome, "↑↓", "move", "^s", "done", "esc", "cancel"))
+	parts = append(parts, renderSoftHints(width, chrome, "↑↓", "move", hintKey(shownKeys.Save), "done", "esc", "cancel"))
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)
 }
 

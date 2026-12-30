@@ -185,7 +185,9 @@ func (m Model) renderAttachmentListFor(atts []db.Attachment, width int) string {
 		lines = append(lines, line)
 	}
 	lines = append(lines, "")
-	lines = append(lines, dimmed.Render("  ctrl+d  save all to folder"))
+	if key := keyText(shownKeys.SaveAttach); key != noKeyLabel {
+		lines = append(lines, dimmed.Render("  "+key+"  save all to folder"))
+	}
 	for i, line := range lines {
 		line = ansi.Truncate(line, width, "")
 		if pad := width - ansi.StringWidth(line); pad > 0 {

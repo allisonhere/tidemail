@@ -1,6 +1,8 @@
 package ui
 
-// shortcutTable describes every shortcut for the editor prototype:
+// shortcutTable describes every shortcut. It decides which screen a key works
+// on (Model.paneAction), what the shortcut editor lists, and which keys clash.
+//
 // id | name | group | screens | why it is fixed | what it does.
 // Ids are KeyMap fields. Screens are the letters in shortcutScreens.
 const shortcutTable = `
@@ -12,15 +14,15 @@ Outbox|Outbox|Everywhere|mrf||See mail that is waiting to be sent.
 Command|Command palette|Everywhere|mrfw||Search for any command by name.
 GoFolder|Go to a folder|Everywhere|mrf||Type part of a folder's name to jump there.
 Search|Search mail|Everywhere|mrf||Search the mail on this computer.
-ServerSearch|Search the server too|Everywhere|s||While you search, ask the mail servers as well.
+ServerSearch|Search the server too|Everywhere|smrf||While you search, ask the mail servers as well.
 Compose|Write a message|Everywhere|mrf||Start a new message.
 Sync|Sync this folder|Everywhere|mrf||Check the open folder for new mail.
 SyncAll|Sync everything|Everywhere|mrf||Check every account for new mail.
 Undo|Undo|Everywhere|mrf||Undo the last delete, move or archive.
 Help|Help|Everywhere|mrf||Show the shortcuts and guides.
 Quit|Quit|Everywhere|mrf||Close TideMail.
-UpdateInstall|Install an update|Everywhere|m||Install the TideMail update that is offered.
-UpdateIgnore|Skip an update|Everywhere|m||Stop offering this update.
+UpdateInstall|Install an update|Everywhere|mrf||Install the TideMail update that is offered.
+UpdateIgnore|Skip an update|Everywhere|mf||Stop offering this update.
 Reply|Reply|Messages|mr||Answer the sender.
 ReplyAll|Reply to everyone|Messages|mr||Answer the sender and everyone copied.
 Forward|Forward|Messages|mr||Send the message on to someone else.
@@ -28,23 +30,23 @@ Archive|Archive|Messages|mr||Move the message out of the inbox and keep it.
 Delete|Delete|Messages|mra||Move the message to Trash. In Accounts, delete the account.
 DeleteForever|Delete forever|Messages|mr||Delete without using Trash. It asks first.
 Move|Move to a folder|Messages|mr||Pick a folder for the message.
-MarkRead|Mark read or unread|Messages|mr||Switch the message between read and unread.
+MarkRead|Mark read or unread|Messages|m||Switch the message between read and unread.
 MarkAllRead|Mark all as read|Messages|mrf||Mark the whole folder as read. It asks first.
-ToggleStar|Star|Messages|mr||Add or remove the star.
+ToggleStar|Star|Messages|m||Add or remove the star.
 Snooze|Snooze|Messages|mr||Hide the message until later.
 QuickTag|Tag|Messages|mr||Add or remove a tag.
 EditTags|Edit tags and category|Messages|mr||Correct the category and manage tags.
 NeedsYouDismiss|Dismiss from Needs You|Messages|mr||Take the message out of Needs You, or stop waiting.
 Space|Select a message|Messages|m||Select more than one message to act on together.
 SelectAll|Select all|Messages|m||Select every message in the list.
-UnreadOnly|Show only unread|Messages|m||Hide messages you have read.
-StarredFirst|Starred first|Messages|m||Keep starred messages at the top.
-ToggleThreads|Group conversations|Messages|m||Show replies together or as single messages.
+UnreadOnly|Show only unread|Messages|mr||Hide messages you have read.
+StarredFirst|Starred first|Messages|mr||Keep starred messages at the top.
+ToggleThreads|Group conversations|Messages|mr||Show replies together or as single messages.
 RunPlugin|Run a plugin|Messages|mr||Pick a plugin to run on the message.
-Summary|AI summary|Messages|mr||Summarize the message.
+Summary|AI summary|Messages|mru||Summarize the message.
 ReaderScrollUp|Scroll the message up|Messages|m||Scroll the open message without leaving the list.
 ReaderScrollDown|Scroll the message down|Messages|m||Scroll the open message without leaving the list.
-OpenAttach|Open an attachment|Reading|r||Open one attachment in its usual app.
+OpenAttach|Open an attachment|Reading|mr||Open one attachment in its usual app.
 SaveAttach|Save attachments|Reading|r||Save the attachments to a folder.
 OpenBrowser|Open a link|Reading|r||Open the selected link in your browser.
 NextLink|Next link|Reading|r||Move to the next link in the message.
@@ -69,12 +71,12 @@ MoveAccountUp|Move up|Folders|fa||Move the folder or account up the list.
 MoveAccountDown|Move down|Folders|fa||Move the folder or account down the list.
 IndentFolder|Put inside another folder|Folders|f||Nest the folder under the one above it.
 OutdentFolder|Take out of its folder|Folders|f||Move the folder up one level.
-ComposeSend|Send|Writing|w||Send the message.
+ComposeSend|Send|Writing|wq||Send the message.
 AttachFile|Attach a file|Writing|wA||Pick a file to send with your message.
 RemoveAttach|Remove last attachment|Writing|w||Take the last file off the message.
 CycleSender|Change who it's from|Writing|w||Switch to another account or address.
 ComposeFormat|Plain text or HTML|Writing|w||Choose how this message is sent.
-MaximizeCompose|Write full screen|Writing|w||Give the message you're writing the whole window.
+MaximizeCompose|Write full screen|Writing|wq||Give the message you're writing the whole window.
 Templates|Templates|Writing|w||Insert or save a template.
 SpellCheck|Check spelling|Writing|w||Check the spelling, without going online.
 GrammarCheck|Fix grammar|Writing|w||Ask the AI to fix the grammar.
@@ -111,6 +113,12 @@ PageUp|Page up|Moving around|mr|always the same|Move up a page.
 PageDown|Page down|Moving around|mr|always the same|Move down a page.
 NextPane|Next pane|Moving around|mrf|always the same|Go to the next part of the window.
 PrevPane|Previous pane|Moving around|mrf|always the same|Go back to the part before.
+SidebarPageUp|Page up in the folder list|Moving around|f|always the same|Move up a page.
+SidebarPageDown|Page down in the folder list|Moving around|f|always the same|Move down a page.
+SidebarToggle|Open or close a group|Moving around|f|always the same|Show or hide what is under an account or folder.
+CopySelection|Copy text|Moving around|r|always the same|Copy the selected text, or the highlighted line.
+SearchForget|Forget a search|Moving around|s|always the same|Remove the highlighted search from the history.
+AccountDefault|Make it the default|Accounts|a|always the same|Send new mail from this account.
 Enter|Open|Moving around|mrfa|always the same|Open what is highlighted.
 Back|Go back|Moving around|mrfwaA|always the same|Close this and go back.
 ResizeAccountsNarrow|Narrower folder list|Moving around|mrf||Give the folder list less room.
@@ -128,8 +136,9 @@ Backspace|Delete a character|Questions|d|always the same|Delete the character be
 
 // shortcutExtraKeys are keys the app handles outside KeyMap.
 var shortcutExtraKeys = map[string][]string{
-	"ComposeSend": {"ctrl+s", "ctrl+d"},
-	"EditorCopy":  {"ctrl+c"}, "EditorCut": {"ctrl+x"}, "EditorAll": {"ctrl+a"},
+	"SidebarPageUp": {"pgup"}, "SidebarPageDown": {"pgdown"}, "SidebarToggle": {" "},
+	"CopySelection": {"y", "ctrl+c"}, "SearchForget": {"ctrl+d"}, "AccountDefault": {" "},
+	"EditorCopy": {"ctrl+c"}, "EditorCut": {"ctrl+x"}, "EditorAll": {"ctrl+a"},
 	"EditorUndo": {"ctrl+z"}, "EditorRedo": {"ctrl+y"}, "EditorFind": {"ctrl+f"},
 	"EditorFindNext": {"f3"}, "EditorFindPrev": {"shift+f3"},
 	"EditorReplace": {"ctrl+r"}, "EditorReplaceAll": {"alt+enter"}, "EditorCase": {"alt+c"}, "EditorRegex": {"alt+r"},

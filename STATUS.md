@@ -212,6 +212,9 @@ Current release: **v1.15.1**. Changes on `main` since then are listed under
   by Settings → Editor → Advanced regex search. Vim supports `/`, `?`, `n`, `N`.
   The bar sits in the footer; `Alt+Enter` replaces all, `Alt+C` toggles case and
   `Alt+R` regex. Requires Ripple v0.5.0.
+- **Keyboard shortcuts**: Settings → General → Keyboard shortcuts rebinds most
+  shortcuts (`[keys]` in `config.toml`). `internal/ui/shortcuts_table.go` decides
+  which screen each works on; hints, help and the palette follow it.
 - **Compose**: optional vim mode (`compose_vim`), backed by the extracted
   [`ripple`](https://github.com/allisonhere/ripple) editor library.
   The body uses upstream word-aware soft wrapping with character fallback for

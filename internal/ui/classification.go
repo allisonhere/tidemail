@@ -231,7 +231,7 @@ func (m Model) handleClassificationKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		e.choice = max(0, e.choice-1)
 	case keyMatches(msg, m.keys.Right):
 		e.choice = min(len(e.choices)-1, e.choice+1)
-	case keyMatches(msg, m.keys.Space) && e.field == classificationCategory:
+	case keyMatches(msg, DefaultKeys.Space) && e.field == classificationCategory:
 		if keyword := categoryKeyword(e.choices[e.choice]); keyword != "" {
 			return m.saveCategoryTag(keyword, !mailtag.Has(m.mailTags.editor.message.Flags, keyword), "")
 		}

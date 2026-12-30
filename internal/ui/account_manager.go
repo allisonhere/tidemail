@@ -993,7 +993,7 @@ func (am AccountManager) updateList(msg tea.Msg, keys KeyMap) (AccountManager, t
 		return am.moveSelected(-1)
 	case keyMatches(km, keys.MoveAccountDown):
 		return am.moveSelected(1)
-	case keyMatches(km, keys.Space):
+	case keyMatches(km, DefaultKeys.Space):
 		return am.setSelectedDefault()
 	case keyMatches(km, keys.Add):
 		am.mode = amAdd
@@ -2207,7 +2207,7 @@ func (am AccountManager) viewList(width, height int, chrome managerChrome, style
 			Foreground(chrome.muted).
 			Width(width).
 			Padding(1, 2).
-			Render("No accounts. Press a to add one."))
+			Render("No accounts. "+sentence(pressText(shownKeys.Add))+" to add one."))
 	}
 
 	bodyH := max(1, height-2)
@@ -2229,9 +2229,9 @@ func (am AccountManager) viewList(width, height int, chrome managerChrome, style
 	if len(am.accounts) > 0 {
 		// renderSoftHints lowercases keys, so spell the shifted pair out rather
 		// than passing "J/K", which would render as a misleading "j/k".
-		actionPairs = []string{"a", "add", "e", "edit", "d", "delete", "shift+j/k", "move", "space", "default", "esc", "close"}
+		actionPairs = []string{hintKey(shownKeys.Add), "add", hintKey(shownKeys.Edit), "edit", hintKey(shownKeys.Delete), "delete", hintKeys(shownKeys.MoveAccountDown, shownKeys.MoveAccountUp), "move", "space", "default", "esc", "close"}
 	} else {
-		actionPairs = []string{"a", "add", "esc", "close"}
+		actionPairs = []string{hintKey(shownKeys.Add), "add", "esc", "close"}
 	}
 	actions := renderSoftHints(width, chrome, actionPairs...)
 
@@ -2539,7 +2539,7 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 			if am.focusedField == amFieldOAuthSignIn {
 				signFg = chrome.accent
 			}
-			signVal := "[ Sign in with " + vendor + " ]  (ctrl+o)"
+			signVal := "[ Sign in with " + vendor + " ]" + inParens("  ", shownKeys.OAuthSignIn)
 			switch {
 			case am.oauthAwaitingCode:
 				signVal = "… waiting for pasted code (esc cancels)"
@@ -2580,13 +2580,13 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 						}
 					}
 				case am.provider == "Outlook":
-					addHint("Enter or ctrl+o starts browser sign-in.", true)
+					addHint(enterOr(shownKeys.OAuthSignIn)+" starts browser sign-in.", true)
 					addHint("You paste the result URL back.", true)
 					addHint("Set TIDEMAIL_MS_CLIENT_ID for a device code.", true)
 					addHint("‹ / › switches to an App Password.", true)
 				default:
-					addHint("Enter or ctrl+o opens Google in your browser.", true)
-					addHint("Approve access, then return here and save with ctrl+s.", true)
+					addHint(enterOr(shownKeys.OAuthSignIn)+" opens Google in your browser.", true)
+					addHint("Approve access, then return here and save"+withKey(shownKeys.Save)+".", true)
 					addHint("While signing in: ctrl+p for manual entry (SSH).", true)
 					addHint("‹ / › switches to an App Password.", true)
 				}
@@ -2627,7 +2627,7 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 		addHint(line, am.focusedField == amFieldSignature)
 	}
 	addControl(amFieldSignatureHTML, row("HTML Signature", am.sigHTMLInput, amFieldSignatureHTML))
-	addHint("Optional .html file for the HTML part · alt+f browses", am.focusedField == amFieldSignatureHTML)
+	addHint(htmlSignatureHint(), am.focusedField == amFieldSignatureHTML)
 	addSection("Sync")
 	addControl(amFieldSyncInterval, row("Refresh", am.syncInput, amFieldSyncInterval))
 	addHint("0 = push (IMAP IDLE) · -1 = manual only", am.focusedField == amFieldSyncInterval)
@@ -2670,9 +2670,9 @@ func (am AccountManager) viewForm(width, height int, chrome managerChrome) strin
 
 	var actionPairs []string
 	if !am.busy {
-		actionPairs = []string{"↑↓", "move", "^s", "save", "^t", "test", "space", "toggle", "esc", "cancel"}
+		actionPairs = []string{"↑↓", "move", hintKey(shownKeys.Save), "save", hintKey(shownKeys.TestAccount), "test", "space", "toggle", "esc", "cancel"}
 		if am.focusedField == amFieldPass && passprompt.Available() {
-			actionPairs = append([]string{"alt+p", "dialog"}, actionPairs...)
+			actionPairs = append([]string{hintKey(shownKeys.PasswordDialog), "dialog"}, actionPairs...)
 		}
 		if am.focusedField == amFieldIdentities {
 			actionPairs = append([]string{"enter", "identities"}, actionPairs...)

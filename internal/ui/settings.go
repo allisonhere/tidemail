@@ -98,6 +98,7 @@ const (
 	sfShowHeaders
 	sfNotifications
 	sfMouseSupport
+	sfShortcuts // opens the shortcut editor
 	sfComposeVim
 	sfComposeSearchRegex
 	sfComposeWordWrap
@@ -169,6 +170,7 @@ const (
 	settingsActionSpellDictionary
 	settingsActionCopyManualInstall
 	settingsActionTagColors
+	settingsActionShortcuts
 	settingsActionMailTags
 	settingsActionOpenFilters
 	settingsActionBuildFilter
@@ -1021,7 +1023,7 @@ func (s Settings) sectionFields(section settingsSection) []settingsField {
 		return fields
 	case ssGeneral:
 		// Keep this order in lockstep with the ssGeneral case in viewSectionBody.
-		return []settingsField{sfBackToSections, sfBrowser, sfDownloadDir, sfConfirmQuit, sfNotifications, sfMouseSupport}
+		return []settingsField{sfBackToSections, sfBrowser, sfDownloadDir, sfConfirmQuit, sfNotifications, sfMouseSupport, sfShortcuts}
 	case ssEditor:
 		return []settingsField{sfBackToSections, sfComposeVim, sfComposeWordWrap, sfReplyFocusBody, sfSyncDrafts, sfComposeSearchRegex, sfComposeSpell, sfSpellLang, sfSpellDictionary, sfSendDelay, sfSendMaxAttempts}
 	case ssCLI:
@@ -1832,10 +1834,13 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 		case keyMatches(key, keys.Up):
 			s.setFocusedField(s.prevField())
 		}
-	case sfTagColors:
+	case sfTagColors, sfShortcuts:
 		switch {
 		case keyMatches(key, keys.Space) || keyMatches(key, keys.Enter):
 			s.action = settingsActionTagColors
+			if s.focusedField == sfShortcuts {
+				s.action = settingsActionShortcuts
+			}
 		case keyMatches(key, keys.Down):
 			s.setFocusedField(s.nextField())
 		case keyMatches(key, keys.Up):
@@ -2667,6 +2672,7 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		b.addToggle("Confirm before quitting", s.confirmQuit, sfConfirmQuit)
 		b.addToggle("Desktop notifications", s.notifications, sfNotifications)
 		b.addToggle("Mouse support", s.mouseSupport, sfMouseSupport)
+		b.addAction("Keyboard shortcuts", "change any key, and see which are free", sfShortcuts)
 
 	case ssEditor:
 		b.addGroup("Compose")
@@ -2679,7 +2685,7 @@ func (s Settings) viewSectionBody(width int, chrome managerChrome) settingsSecti
 		b.addFieldHint(sfSyncDrafts, "Saves your drafts to the account's Drafts folder, so Gmail and your other devices show them. Drafts set to PGP sign or encrypt are never uploaded.")
 		b.addToggle("Advanced regex search", s.composeSearchRegex, sfComposeSearchRegex)
 		b.addFieldHint(sfComposeSearchRegex, "Shows an optional Regex toggle in compose Find. Searches stay literal until you enable it in the search bar.")
-		b.addToggle("Spell check in compose (F7)", s.composeSpell, sfComposeSpell)
+		b.addToggle("Spell check in compose"+strings.ToUpper(inParens(" ", shownKeys.SpellCheck)), s.composeSpell, sfComposeSpell)
 		b.addControl("Spell check language", sfSpellLang, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 18), spellLangs[s.spellLangIdx].label, s.focusedField == sfSpellLang, b.chrome))
 		b.addAction("Personal dictionary", "view, add, or remove words you taught spell check", sfSpellDictionary)
 		b.addInput("Send delay (seconds)", s.sendDelayInput, sfSendDelay)
@@ -4023,7 +4029,7 @@ func (s Settings) fieldHint(field settingsField) string {
 	case sfSendMaxAttempts:
 		return "1–10 total tries, including the first; 1 disables retries; retries wait 1 minute"
 	case sfSendDelay:
-		return "grace period to take back a send with ctrl+z; 0 = send immediately"
+		return "grace period to take back a send" + withKey(shownKeys.Undo) + "; 0 = send immediately"
 	case sfTestAIConnection:
 		if s.aiValidatePending {
 			return "Contacting provider..."
@@ -4074,7 +4080,7 @@ func (s Settings) fieldHint(field settingsField) string {
 	case sfPaneCorners:
 		return "square or round corners for the pane borders"
 	case sfActionableLinks:
-		return "enable ctrl+n / ctrl+p to select links in article content; o opens selected link"
+		return "enable " + keyText(shownKeys.NextLink) + " / " + keyText(shownKeys.PrevLink) + " to select links in article content; " + keyText(shownKeys.OpenBrowser) + " opens selected link"
 	case sfFilterLinks:
 		return "strip bare URLs from the article body text"
 	case sfFocusLine:
@@ -4082,7 +4088,7 @@ func (s Settings) fieldHint(field settingsField) string {
 	case sfSupportReminder:
 		return "show a single friendly note about supporting TideMail after about a week of use; never repeats"
 	case sfTheme:
-		return "← → step through themes; T opens the picker, grouped by family with search"
+		return "← → step through themes; " + keyText(shownKeys.ThemePicker) + " opens the picker, grouped by family with search"
 	case sfThemeLight:
 		return "theme match-system uses while the desktop is in light mode"
 	case sfThemeDark:

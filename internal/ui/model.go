@@ -99,6 +99,7 @@ const (
 	overlayGrammarPreview
 	overlayLogViewer
 	overlayFilterManager
+	overlayShortcuts
 	overlayOutbox
 	overlayDraftCloseConfirm
 	overlayBulkDeleteConfirm
@@ -503,6 +504,8 @@ type Model struct {
 	pendingSelectMailboxID int64
 	pendingSelectMessageID int64
 	keys                   KeyMap
+	shortcuts              []shortcut // the table behind keys
+	shortcutEditor         shortcutEditor
 
 	settings Settings
 
@@ -709,7 +712,6 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		collapsedAccounts:      map[int64]bool{},
 		collapsedSections:      map[string]bool{},
 		firstLoad:              true,
-		keys:                   DefaultKeys,
 		summarizer:             summarizer,
 		showUnreadOnly:         cfg.Display.DefaultUnreadOnly,
 		starredFirst:           cfg.Display.StarredFirst,
@@ -719,6 +721,9 @@ func NewModel(database *db.DB, cfg config.Config, currentVersion string, preview
 		contentSearchIdx:       -1,
 		selectedMessages:       make(map[int64]bool),
 		snooze:                 newSnoozeState(),
+	}
+	if problems := m.applyShortcuts(); len(problems) > 0 {
+		m.setStatus(strings.Join(problems, " · "), true)
 	}
 	m.loadUpdateState()
 	m.restoreCachedUpdateState()
@@ -1177,7 +1182,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// mystery.
 			if m.anyAccountNeedsKeychain() {
 				if usable, reason := config.KeyringStatus(); !usable {
-					m.setStatus("system keychain unavailable: "+reason+" — saved passwords couldn't be loaded (unlock your login keychain, or re-enter with M)", true)
+					m.setStatus("system keychain unavailable: "+reason+" — saved passwords couldn't be loaded (unlock your login keychain, or re-enter"+withKey(m.keys.AccountManager)+")", true)
 					statusCmd = nil // sticky
 				}
 			}
@@ -1433,7 +1438,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// token". Blaming the account's sign-in would be misleading.
 			if looksLikeMissingCredential(msg.Err) {
 				if usable, reason := config.KeyringStatus(); !usable {
-					m.setStatus("can't read saved passwords: "+reason+" — unlock your login keychain, or re-enter (M)", true)
+					m.setStatus("can't read saved passwords: "+reason+" — unlock your login keychain, or re-enter"+inParens(" ", m.keys.AccountManager), true)
 					return m, deferredFolderCmd
 				}
 			}
@@ -2073,6 +2078,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setStatus("folder created: "+msg.Name, false)
 		return m, m.clearStatusCmd()
 
+	case scTick, scHeld, scReportsHeld:
+		if m.overlay == overlayShortcuts {
+			return m.updateShortcuts(msg)
+		}
+		return m, nil
+
 	case FilterGeneratedMsg:
 		if m.overlay == overlayFilterManager {
 			if msg.Err != nil {
@@ -2483,40 +2494,45 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.exitSearchMode()
 	}
 
+	act := m.paneAction(msg)
 	switch {
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.NewFolder):
+	case act == "NewFolder":
 		return m.startNewFolder()
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.RenameFolder):
+	case act == "RenameFolder":
 		return m.startRenameFolder()
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.DeleteFolder):
+	case act == "DeleteFolder":
 		return m.startDeleteFolder()
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.HideFolder):
+	case act == "HideFolder":
 		return m.toggleHideSelectedFolder()
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.MoveAccountUp) && m.selectedMailbox() != nil:
+	case act == "MoveAccountUp" && m.selectedMailbox() != nil:
 		return m.moveSelectedFolder(-1)
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.MoveAccountDown) && m.selectedMailbox() != nil:
+	case act == "MoveAccountDown" && m.selectedMailbox() != nil:
 		return m.moveSelectedFolder(1)
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.IndentFolder) && m.selectedMailbox() != nil:
+	case act == "MoveAccountUp":
+		return m.handlePage(-1)
+	case act == "MoveAccountDown":
+		return m.handlePage(1)
+	case act == "IndentFolder" && m.selectedMailbox() != nil:
 		return m.indentSelectedFolder()
-	case m.focused == paneAccounts && keyMatches(msg, m.keys.OutdentFolder) && m.selectedMailbox() != nil:
+	case act == "OutdentFolder" && m.selectedMailbox() != nil:
 		return m.outdentFolderKey()
-	case keyMatches(msg, m.keys.NeedsYouDismiss) && m.selectedNeedsYou() && m.focused != paneAccounts:
+	case act == "NeedsYouDismiss" && m.selectedNeedsYou():
 		// Dismiss from Needs You. Only here: elsewhere X does nothing.
 		return m.dismissCurrent()
-	case keyMatches(msg, m.keys.NeedsYouDismiss) && m.selectedWaiting() && m.focused != paneAccounts:
+	case act == "NeedsYouDismiss" && m.selectedWaiting():
 		return m.stopWaitingCurrent()
-	case keyMatches(msg, m.keys.Snooze) && m.focused != paneAccounts:
+	case act == "Snooze":
 		return m.handleSnoozeKeyPress()
-	case keyMatches(msg, m.keys.RunPlugin) && m.focused != paneAccounts && m.pluginsVisible():
+	case act == "RunPlugin" && m.pluginsVisible():
 		return m.executePluginCommand("plugin-run")
-	case keyMatches(msg, m.keys.PGPDecode) && m.focused != paneAccounts && !m.selectedDraftsMailbox():
+	case act == "PGPDecode" && !m.selectedDraftsMailbox():
 		if cur := m.commandMessage(); cur != nil {
 			return m.startPGPDecode(*cur)
 		}
 		return m, nil
-	case keyMatches(msg, m.keys.EditTags) && m.focused != paneAccounts && !m.selectedDraftsMailbox():
+	case act == "EditTags" && !m.selectedDraftsMailbox():
 		return m.openClassificationEditor()
-	case keyMatches(msg, m.keys.QuickTag):
+	case act == "QuickTag":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -2525,11 +2541,11 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.openTagPicker(m.lineMessages())
 		}
 		return m, nil
-	case keyMatches(msg, m.keys.MaximizeReader) && (m.focused != paneAccounts || m.readerMaximized):
+	case act == "MaximizeReader":
 		next, _ := m.toggleReaderMaximized()
 		return next, next.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.Undo):
+	case act == "Undo":
 		// A queued send is the most recent (and most urgent) thing to take
 		// back; fall through to message-action undo when none is pending.
 		if m.undoLatestPendingSend() {
@@ -2543,31 +2559,25 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.undoLatestDestructive()
 
-	case keyMatches(msg, m.keys.Quit):
-		if !m.cfg.Display.ConfirmQuit {
-			m.quitActivated = true
-			cmd := m.quit()
-			return m, cmd
-		}
-		m.overlay = overlayQuitConfirm
-		return m, nil
+	case act == "Quit":
+		return m.requestQuit()
 
-	case keyMatches(msg, m.keys.Help):
+	case act == "Help":
 		m.overlay = overlayHelp
 		m.helpGuides = nil
 		m.helpCat, m.helpRight = 0, false
 		m.resetHelpVP()
 		return m, nil
 
-	case keyMatches(msg, m.keys.Outbox):
+	case act == "Outbox":
 		m.openOutbox()
 		return m, nil
-	case keyMatches(msg, m.keys.AccountManager):
+	case act == "AccountManager":
 		m.overlay = overlayAccountManager
 		m.accountManager = m.newAccountManager()
 		return m, nil
 
-	case keyMatches(msg, m.keys.ContactManager):
+	case act == "ContactManager":
 		if (m.cfg.Contacts.Provider == "tidecontacts" || m.cfg.Contacts.Provider == "") && m.tideContactsViewEnabled() {
 			if p, ok := m.plugins.manager.Plugin("tidecontacts"); ok && p.Manifest.Permissions.ContactsRead {
 				return m.openSimpleContacts()
@@ -2578,11 +2588,11 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.contactManager = NewContactManager(m.db)
 		return m, nil
 
-	case keyMatches(msg, m.keys.ThemePicker):
+	case act == "ThemePicker":
 		cmd := m.openThemePicker()
 		return m, cmd
 
-	case keyMatches(msg, m.keys.Search):
+	case act == "Search":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			m.overlay = overlayContentSearch
 			m.contentSearchInput.Reset()
@@ -2605,11 +2615,11 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.beginSearchEditing()
 		return m, nil
 
-	case keyMatches(msg, m.keys.Command):
+	case act == "Command":
 		m.openCommandPalette(overlayNone, commandPaletteMain)
 		return m, nil
 
-	case keyMatches(msg, m.keys.UnreadOnly):
+	case act == "UnreadOnly":
 		if m.focused == paneAccounts {
 			return m, nil
 		}
@@ -2636,7 +2646,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.StarredFirst):
+	case act == "StarredFirst":
 		if m.focused == paneAccounts {
 			return m, nil
 		}
@@ -2666,7 +2676,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.ToggleThreads):
+	case act == "ToggleThreads":
 		if m.focused == paneAccounts || m.selectedDraftsMailbox() {
 			return m, nil
 		}
@@ -2694,29 +2704,29 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.NextPane):
+	case act == "NextPane":
 		return m.focusPane(pane((int(m.focused) + 1) % 3))
 
-	case keyMatches(msg, m.keys.PrevPane):
+	case act == "PrevPane":
 		return m.focusPane(pane((int(m.focused) + 2) % 3))
 
-	case keyMatches(msg, m.keys.ResizeAccountsNarrow):
+	case act == "ResizeAccountsNarrow":
 		m.resizeAccountsPane(-accountsPaneStepPercent)
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.ResizeAccountsWide):
+	case act == "ResizeAccountsWide":
 		m.resizeAccountsPane(accountsPaneStepPercent)
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.ResizeMessagesShorter):
+	case act == "ResizeMessagesShorter":
 		m.resizeMessagesPane(-messagesPaneStepPercent)
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.ResizeMessagesTaller):
+	case act == "ResizeMessagesTaller":
 		m.resizeMessagesPane(messagesPaneStepPercent)
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.Left):
+	case act == "Left":
 		if m.focused == paneAccounts {
 			prev := m.sidebarCursor
 			if m.collapseOrJumpToParentFolder() {
@@ -2731,7 +2741,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Right):
+	case act == "Right":
 		if m.focused == paneAccounts {
 			expand := false
 			if m.sidebarCursor >= 0 && m.sidebarCursor < len(m.sidebarRows) {
@@ -2745,37 +2755,37 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Up):
+	case act == "Up":
 		return m.handleUp()
 
-	case keyMatches(msg, m.keys.Down):
+	case act == "Down":
 		return m.handleDown()
 
-	case keyMatches(msg, m.keys.ReaderScrollUp):
+	case act == "ReaderScrollUp":
 		return m.scrollReaderFromList(-1)
 
-	case keyMatches(msg, m.keys.ReaderScrollDown):
+	case act == "ReaderScrollDown":
 		return m.scrollReaderFromList(1)
 
-	case keyMatches(msg, m.keys.PageUp):
+	case act == "PageUp" || act == "SidebarPageUp":
 		return m.handlePage(-1)
 
-	case keyMatches(msg, m.keys.PageDown):
+	case act == "PageDown" || act == "SidebarPageDown":
 		return m.handlePage(1)
 
-	case keyMatches(msg, m.keys.VisualSelect):
+	case act == "VisualSelect":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			m.startContentSelection()
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.VisualLine):
+	case act == "VisualLine":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			m.selectAllContentLines()
 		}
 		return m, nil
 
-	case msg.String() == "y" || msg.String() == "ctrl+c":
+	case act == "CopySelection":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			text := m.readerMouseText()
 			if !m.readerMouse.moved {
@@ -2790,7 +2800,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Enter):
+	case act == "Enter":
 		if m.focused == paneAccounts {
 			if m.selectedOutboxRow() {
 				m.openOutbox()
@@ -2836,7 +2846,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Back):
+	case act == "Back":
 		if m.focused == paneContent {
 			if m.contentSelectionActive {
 				m.clearContentSelection()
@@ -2852,7 +2862,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Sync):
+	case act == "Sync":
 		if m.selectedUnifiedInbox() || m.selectedNeedsYou() || m.selectedWaiting() {
 			// Sync all inboxes and included folders when pressed on Unified Inbox
 			var cmds []tea.Cmd
@@ -2874,10 +2884,10 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.keyHint(m.keys.SyncAll)+" syncs every folder", false)
 		return m, m.clearStatusCmd()
 
-	case keyMatches(msg, m.keys.SyncAll):
+	case act == "SyncAll":
 		return m.requestSyncAll()
 
-	case keyMatches(msg, m.keys.MarkRead):
+	case act == "MarkRead":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -2912,7 +2922,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.ToggleStar):
+	case act == "ToggleStar":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -2945,7 +2955,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.SelectAll):
+	case act == "SelectAll":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -2957,7 +2967,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Archive):
+	case act == "Archive":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -2967,11 +2977,11 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.GoFolder):
+	case act == "GoFolder":
 		m.openGotoFolder()
 		return m, nil
 
-	case keyMatches(msg, m.keys.Move):
+	case act == "Move":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -2981,7 +2991,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Delete):
+	case act == "Delete":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() && (m.focused != paneMessages || len(m.drafts) == 0) {
 			return m, nil
 		}
@@ -3002,7 +3012,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.DeleteForever):
+	case act == "DeleteForever":
 		if m.focused == paneAccounts || m.selectedDraftsMailbox() || m.activeMessageRowCount() == 0 {
 			return m, nil
 		}
@@ -3013,7 +3023,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Reply):
+	case act == "Reply":
 		var cur *db.Message
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			cur = m.currentContentMessage()
@@ -3031,7 +3041,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.ReplyAll):
+	case act == "ReplyAll":
 		var cur *db.Message
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			cur = m.currentContentMessage()
@@ -3049,7 +3059,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Forward):
+	case act == "Forward":
 		var cur *db.Message
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			cur = m.currentContentMessage()
@@ -3067,7 +3077,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Compose):
+	case act == "Compose":
 		if next, ok := m.openSelectedDraft(); ok {
 			return next, nil // in Drafts, c works on the draft under the cursor
 		}
@@ -3076,16 +3086,16 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.overlay = overlayCompose
 		return m, nil
 
-	case keyMatches(msg, m.keys.MarkAllRead):
+	case act == "MarkAllRead":
 		return m.requestMarkAllRead()
 
-	case keyMatches(msg, m.keys.OpenBrowser):
+	case act == "OpenBrowser":
 		if cmd, ok := m.openContentLinkCmd(); ok {
 			return m, cmd
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Unsubscribe):
+	case act == "Unsubscribe":
 		if m.focused == paneContent {
 			if cur := m.currentContentMessage(); cur != nil {
 				return m.handleUnsubscribe(*cur)
@@ -3093,7 +3103,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.NextLink):
+	case act == "NextLink":
 		if m.focused == paneContent && m.actionableLinksEnabled() {
 			m.stepContentLink(1)
 			if m.activeMessageRowCount() > 0 {
@@ -3103,7 +3113,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.PrevLink):
+	case act == "PrevLink":
 		if m.focused == paneContent && m.actionableLinksEnabled() {
 			m.stepContentLink(-1)
 			if m.activeMessageRowCount() > 0 {
@@ -3113,13 +3123,13 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.OpenAttach):
+	case act == "OpenAttach":
 		if m.focused != paneAccounts && m.contentMessageID != 0 && len(m.contentAttachments) > 0 && !m.selectedDraftsMailbox() {
 			return m.startOpenAttachment()
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.SaveAttach):
+	case act == "SaveAttach":
 		if m.focused == paneContent && m.contentMessageID != 0 && len(m.contentAttachments) > 0 {
 			m.saveAttachPickerKind = saveAttachKindAttachments
 			downloads := m.downloadDir()
@@ -3134,13 +3144,13 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Summary):
+	case act == "Summary":
 		if m.focused != paneAccounts && m.activeMessageRowCount() > 0 {
 			return m.openSummary()
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.ContentSearch):
+	case act == "ContentSearch":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			m.overlay = overlayContentSearch
 			m.contentSearchInput.Reset()
@@ -3148,14 +3158,14 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.ToggleHeaders):
+	case act == "ToggleHeaders":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			m.contentShowHeaders = !m.contentShowHeaders
 			m.setViewportForCurrentRow()
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.OpenInBrowser):
+	case act == "OpenInBrowser":
 		if m.focused != paneAccounts && !m.selectedDraftsMailbox() {
 			if cur := m.commandMessage(); cur != nil {
 				// Trusted senders get images straight away; everyone else
@@ -3167,7 +3177,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.ViewSource):
+	case act == "ViewSource":
 		if m.focused != paneAccounts && !m.selectedDraftsMailbox() {
 			if cur := m.commandMessage(); cur != nil {
 				return m.openSource(*cur)
@@ -3175,14 +3185,14 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.ToggleQuote):
+	case act == "ToggleQuote":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			m.contentQuotesCollapsed = !m.contentQuotesCollapsed
 			m.setViewportForCurrentRow()
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Settings):
+	case act == "Settings":
 		cmd := m.rescanCustomThemes()
 		m.settings = m.newSettingsPanel()
 		m.settings.pluginsAvailable = m.pluginsVisible()
@@ -3190,7 +3200,7 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.overlay = overlaySettings
 		return m, cmd
 
-	case msg.String() == "U":
+	case act == "UpdateInstall":
 		if m.packagedBuild {
 			m.setStatus("updates are managed by your package manager: "+update.PackageManagerUpdateCommand(), false)
 			return m, m.clearStatusCmd()
@@ -3201,13 +3211,14 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case msg.String() == "i":
-		// An available-update prompt keeps its existing i-to-dismiss meaning.
-		if m.showAvailableUpdatePrompt() {
-			return m, m.dismissAvailableUpdate()
-		}
-		// Otherwise, in the reading pane, i loads the remote images the sender
-		// embedded but TideMail blocked by default.
+	case keyMatches(msg, m.keys.UpdateIgnore) && m.showAvailableUpdatePrompt() && (act == "UpdateIgnore" || act == "ToggleImages" || act == ""):
+		// While the prompt shows, i dismisses it from the reader too, where it
+		// otherwise loads images.
+		return m, m.dismissAvailableUpdate()
+
+	case act == "ToggleImages":
+		// In the reading pane, load the remote images the sender embedded but
+		// TideMail blocked by default.
 		if m.focused == paneContent && m.contentMessageID != 0 && m.images != nil && m.images.graphics() {
 			if !m.images.enabled {
 				m.setStatus("image display is off in config ([display] images = \"auto\")", true)
@@ -3223,13 +3234,13 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.TrustImages):
+	case act == "TrustImages":
 		if m.focused == paneContent && m.contentMessageID != 0 {
 			return m.toggleTrustedImageSender()
 		}
 		return m, nil
 
-	case keyMatches(msg, m.keys.Space):
+	case act == "Space" || act == "SidebarToggle":
 		if m.focused != paneAccounts && m.selectedDraftsMailbox() {
 			m.setStatus("this action is unavailable for drafts", false)
 			return m, m.clearStatusCmd()
@@ -3273,12 +3284,23 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if m.focused == paneContent {
+	if m.focused == paneContent && !isDefaultKey(msg.String()) {
 		var cmd tea.Cmd
 		m.viewport, cmd = m.viewport.Update(msg)
 		return m, cmd
 	}
 
+	return m, nil
+}
+
+// requestQuit quits, asking first when the setting says so.
+func (m Model) requestQuit() (tea.Model, tea.Cmd) {
+	if !m.cfg.Display.ConfirmQuit {
+		m.quitActivated = true
+		cmd := m.quit()
+		return m, cmd
+	}
+	m.overlay = overlayQuitConfirm
 	return m, nil
 }
 
@@ -3774,7 +3796,7 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// the editor so normal email text remains writable; Vim compose mode also
 	// uses it for commands such as :w and :q. Outside compose, ':' remains a
 	// palette key.
-	if keyMatches(msg, m.keys.Command) && (msg.String() != ":" || m.overlay != overlayCompose) {
+	if keyMatches(msg, m.keys.Command) && (!printableKey(msg.String()) || m.overlay != overlayCompose) {
 		switch m.overlay {
 		case overlayCompose:
 			if !m.compose.picker.active {
@@ -3918,6 +3940,9 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case overlayGotoFolder:
 		return m.handleGotoFolder(msg)
 
+	case overlayShortcuts:
+		return m.updateShortcuts(msg)
+
 	case overlayContextMenu:
 		return m.handleContextMenuKey(msg)
 
@@ -4018,14 +4043,14 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.closeHelpGuides()
 			}
 			return m, nil
-		case keyMatches(msg, m.keys.Search):
+		case keyMatches(msg, DefaultKeys.Search):
 			if m.helpGuides != nil {
 				m.helpRight = false
 			}
 			m.helpSearchActive = true
 			m.helpSearchInput.Focus()
 			return m, nil
-		case keyMatches(msg, m.keys.Back, m.keys.Help, m.keys.Quit):
+		case keyMatches(msg, m.keys.Back, DefaultKeys.Help, DefaultKeys.Quit):
 			// esc/q/? first clear an applied filter, then close.
 			if m.helpSearchInput.Value() != "" && keyMatches(msg, m.keys.Back) {
 				m.helpSearchInput.SetValue("")
@@ -4087,7 +4112,7 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// renderSoftHints lowercases what it shows, so the hint reads "c
 			// copy" while CopyText is bound to "C". Accept both, as the
 			// settings field does, rather than advertise a key that misses.
-			if keyMatches(msg, m.keys.CopyText) || msg.String() == "c" {
+			if keyMatches(msg, DefaultKeys.CopyText) {
 				if cmd := strings.TrimSpace(m.effectiveManualCommand()); cmd != "" {
 					return m, clipboardWriteCmd(cmd)
 				}
@@ -4099,7 +4124,7 @@ func (m Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.updateInProgress() {
-			if m.previewManualUpdateUI && keyMatches(msg, m.keys.Cancel, m.keys.Quit) {
+			if m.previewManualUpdateUI && keyMatches(msg, m.keys.Cancel, DefaultKeys.Quit) {
 				m.overlay = overlayNone
 				m.updateState = updateStateIdle
 			}
@@ -4164,7 +4189,7 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// long values scroll with the cursor.
 		m.settings.SetWidth(settingsOverlayContentWidth(m.width))
 	}
-	newS, cmd, done := m.settings.Update(msg, m.keys)
+	newS, cmd, done := m.settings.Update(msg, DefaultKeys)
 	m.settings = newS
 	// The Light and Dark theme rows only change what is shown while
 	// match-system is the selected theme.
@@ -4234,6 +4259,8 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.openFiltersFromSettings(action)
 	case settingsActionTagColors:
 		return m.openTagColors(overlaySettings)
+	case settingsActionShortcuts:
+		return m.openShortcuts(overlaySettings)
 	case settingsActionCopyManualInstall:
 		cmd := strings.TrimSpace(m.settings.update.manualCommand)
 		if cmd == "" {
@@ -4333,15 +4360,19 @@ func (m Model) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleSummaryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	return m.handleSummaryKeyWith(msg, m.keys)
+}
+
+func (m Model) handleSummaryKeyWith(msg tea.KeyMsg, keys KeyMap) (tea.Model, tea.Cmd) {
 	switch {
-	case keyMatches(msg, m.keys.Back), keyMatches(msg, m.keys.Summary):
+	case keyMatches(msg, keys.Back), keyMatches(msg, keys.Summary):
 		m.overlay = overlayNone
 		return m, nil
-	case keyMatches(msg, m.keys.CopyText):
+	case keyMatches(msg, keys.CopyText):
 		if !m.summaryGenerating && m.summaryErr == "" && m.summaryMessage.Summary != "" {
 			return m, clipboardWriteCmd(m.summaryMessage.Summary)
 		}
-	case keyMatches(msg, m.keys.SaveMD):
+	case keyMatches(msg, keys.SaveMD):
 		if !m.summaryGenerating && m.summaryErr == "" && m.summaryMessage.Summary != "" {
 			return m, saveSummaryMDCmd(m.summaryMessage, m.summaryMessage.Summary, m.cfg.AI.SavePath)
 		}
@@ -4375,7 +4406,7 @@ func (m Model) handleContactManager(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.simpleContacts != nil {
 		return m.handleSimpleContacts(msg)
 	}
-	newCM, cmd, exit := m.contactManager.Update(msg, m.keys)
+	newCM, cmd, exit := m.contactManager.Update(msg, DefaultKeys)
 	m.contactManager = newCM
 	if len(m.contactManager.composeTo) > 0 {
 		acfg, _ := m.cfg.DefaultAccount()
@@ -4407,21 +4438,27 @@ func (m *Model) sizeCompose() {
 }
 
 func (m Model) handleCompose(msg tea.Msg) (tea.Model, tea.Cmd) {
+	return m.handleComposeWith(msg, m.keys)
+}
+
+// handleComposeWith is handleCompose with given bindings. The command palette
+// presses default keys through it, which work whatever the user's own are.
+func (m Model) handleComposeWith(msg tea.Msg, keys KeyMap) (tea.Model, tea.Cmd) {
 	if km, ok := msg.(tea.KeyMsg); ok && m.compose.grammarRequest != nil {
-		if keyMatches(km, m.keys.Cancel) || km.String() == "ctrl+c" || km.String() == "ctrl+q" {
+		if keyMatches(km, keys.Cancel) || km.String() == "ctrl+c" || km.String() == "ctrl+q" {
 			m.compose.grammarRequest.cancel()
 			m.compose.grammarRequest = nil
 			m.compose.busy = false
 			m.compose.statusMsg = "grammar check canceled"
 			if km.String() == "ctrl+c" || km.String() == "ctrl+q" {
-				return m.handleMainKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+				return m.requestQuit()
 			}
 			return m, nil
 		}
 	}
 
 	_, m.compose.pgpAvailable = m.pgpComposePlugin()
-	if km, ok := msg.(tea.KeyMsg); ok && keyMatches(km, m.keys.MaximizeCompose) {
+	if km, ok := msg.(tea.KeyMsg); ok && keyMatches(km, keys.MaximizeCompose) {
 		m.compose.clearRoutedStatus()
 		m.compose.maximized = !m.compose.maximized
 		return m, nil
@@ -4429,17 +4466,17 @@ func (m Model) handleCompose(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.sizeCompose()
 	searching := (m.compose.focusedField == composeFieldBody && m.compose.bodyInput.ed.SearchActive()) ||
 		(m.compose.tmplOpen && m.compose.tmplEditing && m.compose.tmplEd.ed.SearchActive())
-	if km, ok := msg.(tea.KeyMsg); ok && !m.compose.busy && keyMatches(km, m.keys.LookupContacts) && m.compose.focusedRecipientInput() != nil {
+	if km, ok := msg.(tea.KeyMsg); ok && !m.compose.busy && keyMatches(km, keys.LookupContacts) && m.compose.focusedRecipientInput() != nil {
 		return m.lookupContacts()
 	}
 	// Intercept grammar check key before compose gets it
-	if km, ok := msg.(tea.KeyMsg); ok && !m.compose.busy && !searching && keyMatches(km, m.keys.GrammarCheck) {
+	if km, ok := msg.(tea.KeyMsg); ok && !m.compose.busy && !searching && keyMatches(km, keys.GrammarCheck) {
 		// Only check the reply the user wrote, not the quoted/forwarded original.
 		reply, quote := splitReplyAndQuote(m.compose.bodyInput.Value())
 		if strings.TrimSpace(reply) == "" {
 			m.compose.statusMsg = "nothing to check"
 		} else if m.summarizer == nil {
-			m.compose.statusMsg = "AI not configured — press S to open settings"
+			m.compose.statusMsg = "AI not configured — " + pressText(m.keys.Settings) + " to open settings"
 		} else {
 			m.compose.busy = true
 			m.compose.statusMsg = "checking grammar..."
@@ -4448,7 +4485,7 @@ func (m Model) handleCompose(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
-	if km, ok := msg.(tea.KeyMsg); ok && !searching && keyMatches(km, m.keys.PasteText) && !m.compose.picker.active {
+	if km, ok := msg.(tea.KeyMsg); ok && !searching && keyMatches(km, keys.PasteText) && !m.compose.picker.active {
 		return m, clipboardReadCmd()
 	}
 	// Sanitize system paste to prevent textarea corruption from combining marks.
@@ -4457,7 +4494,7 @@ func (m Model) handleCompose(msg tea.Msg) (tea.Model, tea.Cmd) {
 		msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(sanitized), Paste: true}
 	}
 	before := m.compose
-	newC, cmd, exit := m.compose.Update(msg, m.keys)
+	newC, cmd, exit := m.compose.Update(msg, keys)
 	m.compose = newC
 	m.persistSpellWords()
 	if km, ok := msg.(tea.KeyMsg); ok && km.Paste && !searching {
@@ -4615,7 +4652,7 @@ func (m Model) renderPaneHint(p pane) string {
 			// None of the folder verbs apply to a queued message, and the
 			// pane is a preview of the Outbox rather than a list it can act
 			// on, so offer the one key that does something.
-			return m.keyHint(m.keys.Enter) + " open Outbox  " + m.keyHint(m.keys.Command) + " command"
+			return dropKeylessHints(m.keyHint(m.keys.Enter) + " open Outbox  " + m.keyHint(m.keys.Command) + " command")
 		}
 		hint = m.keyHint(m.keys.Up) + "/" + m.keyHint(m.keys.Down) + " move  " +
 			m.keyHint(m.keys.Space) + " select  " +
@@ -4659,10 +4696,7 @@ func (m Model) renderPaneHint(p pane) string {
 			hint += "  " + m.keyHint(m.keys.PGPDecode) + " decrypt"
 		}
 	}
-	if hint == "" {
-		return ""
-	}
-	return hint
+	return dropKeylessHints(hint)
 }
 
 func (m *Model) keyHint(binding key.Binding) string {
@@ -4707,6 +4741,9 @@ func (m Model) statusBarKeyHintStrip() string {
 		if keyStr == "" {
 			keyStr = "?"
 		}
+		if keyStr == noKeyLabel {
+			return ""
+		}
 		return markHintPairs(m.styles.StatusHint.Render(keyStr+" "+desc), keyStr)
 	}
 	parts := []string{seg(k.Command), seg(k.AccountManager), seg(k.Settings), seg(k.Search), seg(k.Help)}
@@ -4725,8 +4762,9 @@ func (m Model) statusBarContextHintStrip() string {
 		if m.searchEditing {
 			hints += "↑↓ history  tab complete  enter finish  esc exit"
 		} else {
-			hints += "/ edit  esc exit"
+			hints += m.keyHint(m.keys.Search) + " edit  esc exit"
 		}
+		hints = dropKeylessHints(hints)
 		scope := m.statusBarJoin(m.statusBarInlineText(m.styles.StatusBar, m.searchScopeText()),
 			m.styles.StatusHint.Render(markHintText(hints)))
 		if !m.searchEditing {
@@ -5050,7 +5088,7 @@ func (m Model) statusUpdateActionPart() string {
 	// to be applied by hand, which left package-managed users with no signal
 	// that a path existed at all. "update" rather than "install" because the
 	// packaged path hands over a command instead of installing anything.
-	return m.styles.StatusNotice.Render(markHintText("App update available  U update  i ignore"))
+	return m.styles.StatusNotice.Render(markHintText(dropKeylessHints("App update available  " + keyText(m.keys.UpdateInstall) + " update  " + keyText(m.keys.UpdateIgnore) + " ignore")))
 }
 
 func (m Model) statusMsgCoversUpdateState() bool {

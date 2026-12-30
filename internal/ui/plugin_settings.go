@@ -334,7 +334,7 @@ func (m Model) handlePluginSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	st.cursor = clamp(st.cursor, 0, len(rows)-1)
 	row := rows[st.cursor]
-	activate := keyMatches(msg, m.keys.Confirm, m.keys.Space)
+	activate := keyMatches(msg, m.keys.Confirm, DefaultKeys.Space)
 	right := keyMatches(msg, m.keys.Right)
 	left := keyMatches(msg, m.keys.Left)
 

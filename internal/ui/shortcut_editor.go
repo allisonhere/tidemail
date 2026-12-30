@@ -2,117 +2,15 @@ package ui
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// A prototype of the shortcut editor. It works on a copy of DefaultKeys and
-// never saves.
-
-type shortcut struct {
-	id, name, group, screens, fixed, help string
-	keys, def                             []string
-}
-
-func (s shortcut) changed() bool { return !slices.Equal(s.keys, s.def) }
-
-// shortcutScreens names the places a key can act. A key may do different
-// things in different places; it clashes only within one.
-var shortcutScreens = map[rune]string{
-	'm': "the message list", 'r': "reading", 'f': "folders", 'w': "writing", 'q': "finding text", 'a': "the account list",
-	'A': "the account form", 's': "searching", 'u': "the AI summary", 'd': "questions",
-}
-
-// typingScreens are where a plain letter types itself.
-const typingScreens = "wqAs"
-
-func loadShortcuts() []shortcut {
-	keymap := reflect.ValueOf(DefaultKeys)
-	var out []shortcut
-	for _, line := range strings.Split(strings.TrimSpace(shortcutTable), "\n") {
-		f := strings.SplitN(line, "|", 6)
-		s := shortcut{id: f[0], name: f[1], group: f[2], screens: f[3], fixed: f[4], help: f[5]}
-		s.def = shortcutExtraKeys[s.id]
-		if v := keymap.FieldByName(s.id); v.IsValid() {
-			s.def = v.Interface().(key.Binding).Keys()
-		}
-		s.keys = slices.Clone(s.def)
-		out = append(out, s)
-	}
-	return out
-}
-
-// printableKey reports a key that types a character.
-func printableKey(k string) bool { return k == " " || utf8.RuneCountInString(k) == 1 }
-
-// reservedKeys can never be given away.
-var reservedKeys = map[string]string{
-	"esc":       "Esc always goes back.",
-	"enter":     "Enter always opens or confirms. Ctrl+M looks the same as Enter to a terminal.",
-	"tab":       "Tab always moves between parts of the window. Ctrl+I looks the same as Tab to a terminal.",
-	"shift+tab": "Shift+Tab always moves between parts of the window.",
-	"up":        "The arrow keys always move.", "down": "The arrow keys always move.",
-	"left": "The arrow keys always move.", "right": "The arrow keys always move.",
-	"backspace": "Backspace always deletes a character.",
-	"ctrl+c":    "Ctrl+C always copies or quits.",
-}
-
-func prettyKey(k string) string {
-	parts := strings.Split(k, "+")
-	if k == "+" {
-		return "+"
-	}
-	last := parts[len(parts)-1]
-	names := map[string]string{" ": "Space", "up": "↑", "down": "↓", "left": "←", "right": "→", "pgup": "PgUp", "pgdown": "PgDn", "esc": "Esc",
-		"enter": "Enter", "tab": "Tab", "backspace": "Backspace", "delete": "Delete", "home": "Home", "end": "End"}
-	switch n, ok := names[last]; {
-	case ok:
-		last = n
-	case len(parts) > 1 || len(last) > 1:
-		last = strings.ToUpper(last)
-	default:
-		if r, _ := utf8.DecodeRuneInString(last); unicode.IsUpper(r) {
-			last = "Shift+" + last
-		}
-	}
-	for i := len(parts) - 2; i >= 0; i-- {
-		if parts[i] != "" {
-			last = strings.ToUpper(parts[i][:1]) + parts[i][1:] + "+" + last
-		}
-	}
-	return last
-}
-
-func screenNames(screens string) string {
-	var names []string
-	for _, r := range screens {
-		names = append(names, shortcutScreens[r])
-	}
-	if len(names) > 1 {
-		return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-	}
-	return strings.Join(names, "")
-}
-
-// clashOn returns the screens where both shortcuts would answer to k.
-func clashOn(a, b shortcut, k string) string {
-	var out strings.Builder
-	for _, r := range a.screens {
-		if strings.ContainsRune(b.screens, r) && (!printableKey(k) || !strings.ContainsRune(typingScreens, r)) {
-			out.WriteRune(r)
-		}
-	}
-	return out.String()
-}
-
-func onlyTyping(s shortcut) bool { return strings.Trim(s.screens, typingScreens) == "" }
+// The shortcut editor: Settings → General → Keyboard shortcuts. It works on a
+// copy of the shortcuts; saving hands them to the model (shortcut_overlay.go).
 
 type scMode int
 
@@ -165,7 +63,7 @@ type scUndo struct {
 
 type scTick struct{ gen int }
 
-type shortcutsPrototype struct {
+type shortcutEditor struct {
 	chrome        managerChrome
 	width, height int
 	all           []shortcut
@@ -190,34 +88,18 @@ type shortcutsPrototype struct {
 	choice        int        // in the restore box
 	gen, beats    int
 	hits          *[]scHit
+	origin        overlayMode // what to go back to
+	save, done    bool        // set for the model to act on
 }
 
-// HighlightedShortcut is the id to pass to NewShortcutsPrototype to come back
-// to the same row.
-func HighlightedShortcut(m tea.Model) string {
-	if p, ok := m.(shortcutsPrototype); ok {
-		if s := p.current(); s != nil {
-			return s.id
-		}
-	}
-	return ""
-}
-
-// NewShortcutsPrototype returns the prototype as a program of its own, with the
-// shortcut called at highlighted.
-func NewShortcutsPrototype(th Theme, at string) tea.Model {
-	m := shortcutsPrototype{chrome: newManagerChrome(100, th, false), all: loadShortcuts(), hits: new([]scHit), width: 100, height: 32}
+func newShortcutEditor(list []shortcut, chrome managerChrome, origin overlayMode) shortcutEditor {
+	m := shortcutEditor{chrome: chrome, all: cloneShortcuts(list), origin: origin, hits: new([]scHit)}
 	m.saved = m.allKeys()
 	m.refresh()
-	if i := slices.IndexFunc(m.rows, func(r int) bool { return m.all[r].id == at }); i > 0 {
-		m.move(i)
-	}
 	return m
 }
 
-func (m shortcutsPrototype) Init() tea.Cmd { return scTerm(scKeysOn) }
-
-func (m *shortcutsPrototype) current() *shortcut {
+func (m *shortcutEditor) current() *shortcut {
 	if len(m.rows) == 0 {
 		return nil
 	}
@@ -241,7 +123,7 @@ func searchWords(query string) []string {
 }
 
 // refresh rebuilds the visible rows, keeping the highlighted shortcut.
-func (m *shortcutsPrototype) refresh() {
+func (m *shortcutEditor) refresh() {
 	keep := ""
 	if s := m.current(); s != nil {
 		keep = s.id
@@ -272,7 +154,7 @@ func (m *shortcutsPrototype) refresh() {
 }
 
 // restLayer is the keyboard's view when no key is held.
-func (m *shortcutsPrototype) restLayer() {
+func (m *shortcutEditor) restLayer() {
 	if m.pressed != "" {
 		m.layer = keyLayer(m.pressed)
 		return
@@ -280,7 +162,7 @@ func (m *shortcutsPrototype) restLayer() {
 	m.followLayer()
 }
 
-func (m *shortcutsPrototype) followLayer() {
+func (m *shortcutEditor) followLayer() {
 	s := m.current()
 	if s == nil {
 		return
@@ -291,14 +173,14 @@ func (m *shortcutsPrototype) followLayer() {
 	}
 }
 
-func (m *shortcutsPrototype) move(by int) {
+func (m *shortcutEditor) move(by int) {
 	m.cursor = clamp(m.cursor+by, 0, max(0, len(m.rows)-1))
 	m.slot = 0
 	m.toast, m.pressed, m.fresh = "", "", false
 	m.followLayer()
 }
 
-func (m shortcutsPrototype) allKeys() [][]string {
+func (m shortcutEditor) allKeys() [][]string {
 	var out [][]string
 	for _, s := range m.all {
 		out = append(out, slices.Clone(s.keys))
@@ -306,12 +188,12 @@ func (m shortcutsPrototype) allKeys() [][]string {
 	return out
 }
 
-func (m *shortcutsPrototype) snapshot(what string) {
+func (m *shortcutEditor) snapshot(what string) {
 	m.undo = append(m.undo, scUndo{what: what, keys: m.allKeys()})
 }
 
 // unsaved counts the shortcuts that differ from the last save.
-func (m shortcutsPrototype) unsaved() (n int) {
+func (m shortcutEditor) unsaved() (n int) {
 	for i, s := range m.all {
 		if !slices.Equal(s.keys, m.saved[i]) {
 			n++
@@ -321,7 +203,7 @@ func (m shortcutsPrototype) unsaved() (n int) {
 }
 
 // users are the shortcuts that answer to a key, in list order.
-func (m shortcutsPrototype) users(k string) (out []int) {
+func (m shortcutEditor) users(k string) (out []int) {
 	for i, s := range m.all {
 		if slices.Contains(s.keys, k) {
 			out = append(out, i)
@@ -330,7 +212,7 @@ func (m shortcutsPrototype) users(k string) (out []int) {
 	return out
 }
 
-func (m shortcutsPrototype) changes() (n, without int) {
+func (m shortcutEditor) changes() (n, without int) {
 	for _, s := range m.all {
 		if s.changed() {
 			n++
@@ -343,7 +225,7 @@ func (m shortcutsPrototype) changes() (n, without int) {
 }
 
 // takers are the other shortcuts that already answer to k somewhere s works.
-func (m shortcutsPrototype) takers(s shortcut, k string) (out []int) {
+func (m shortcutEditor) takers(s shortcut, k string) (out []int) {
 	for i, o := range m.all {
 		if o.id != s.id && slices.Contains(o.keys, k) && clashOn(s, o, k) != "" {
 			out = append(out, i)
@@ -352,21 +234,21 @@ func (m shortcutsPrototype) takers(s shortcut, k string) (out []int) {
 	return out
 }
 
-func (m shortcutsPrototype) free(s shortcut, k string) bool {
-	return reservedKeys[k] == "" && (!printableKey(k) || !onlyTyping(s)) && len(m.takers(s, k)) == 0
+func (m shortcutEditor) free(s shortcut, k string) bool {
+	return refusal(s, k) == "" && len(m.takers(s, k)) == 0
 }
 
 // refuses reports a key s can never have. s may be nil.
-func (m shortcutsPrototype) refuses(s *shortcut, k string) bool {
-	if reservedKeys[k] != "" {
-		return true
+func (m shortcutEditor) refuses(s *shortcut, k string) bool {
+	if s == nil {
+		return reservedKeys[k] != ""
 	}
-	return s != nil && (printableKey(k) && onlyTyping(*s) ||
-		slices.ContainsFunc(m.takers(*s, k), func(i int) bool { return m.all[i].fixed != "" }))
+	return refusal(*s, k) != "" ||
+		slices.ContainsFunc(m.takers(*s, k), func(i int) bool { return m.all[i].fixed != "" })
 }
 
 // suggest offers free keys, from the shortcut's own name where it can.
-func (m shortcutsPrototype) suggest(s shortcut) []string {
+func (m shortcutEditor) suggest(s shortcut) []string {
 	letters := ""
 	for _, r := range strings.ToLower(s.name + "etaonrlupdgwbykvxf") {
 		if r >= 'a' && r <= 'z' && !strings.ContainsRune(letters, r) {
@@ -398,17 +280,13 @@ func (m shortcutsPrototype) suggest(s shortcut) []string {
 	return out
 }
 
-func (m shortcutsPrototype) tick() tea.Cmd {
+func (m shortcutEditor) tick() tea.Cmd {
 	gen := m.gen
 	return tea.Tick(500*time.Millisecond, func(time.Time) tea.Msg { return scTick{gen} })
 }
 
-func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) Update(msg tea.Msg) (shortcutEditor, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-	case ShortcutsReload:
-		return m, scQuit()
 	case scReportsHeld:
 		m.reportsHeld = true
 	case scHeld:
@@ -433,13 +311,13 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		k := msg.String()
 		if k == "ctrl+c" && m.mode != scCapture && m.mode != scFind {
-			return m, scQuit()
+			k = "esc"
 		}
 		switch m.mode {
 		case scBrowse:
 			return m.browse(k)
 		case scSearch:
-			return m.search(msg), nil
+			return m.search(msg, k), nil
 		case scCapture:
 			return m.capture(k)
 		case scClash:
@@ -449,15 +327,9 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case scReview:
 			switch k {
 			case "enter", "y":
-				m.saved, m.mode = m.allKeys(), scBrowse
-				m.toast = "Saved (pretend: it's forgotten when you quit)."
-				if m.leaving {
-					return m, scQuit()
-				}
+				m.save, m.done, m.mode = true, m.leaving, scBrowse
 			case "d":
-				if m.leaving {
-					return m, scQuit()
-				}
+				m.done = m.leaving
 			case "esc":
 				m.mode = scBrowse
 			}
@@ -475,7 +347,7 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) browse(k string) (shortcutEditor, tea.Cmd) {
 	page := max(1, m.listHeight()-3)
 	switch k {
 	case "up":
@@ -529,7 +401,8 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 			break
 		}
 		if m.unsaved() == 0 {
-			return m, scQuit()
+			m.done = true
+			return m, nil
 		}
 		m.mode, m.leaving = scReview, true
 	default:
@@ -540,7 +413,7 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 
 // look shows what a key does: it goes to the shortcut and lights up its keys.
 // Pressing the key again goes to the next one that uses it.
-func (m shortcutsPrototype) look(k string) shortcutsPrototype {
+func (m shortcutEditor) look(k string) shortcutEditor {
 	users := m.users(k)
 	if slices.ContainsFunc(users, func(i int) bool { return !slices.Contains(m.rows, i) }) {
 		m.tab, m.query = 0, ""
@@ -578,7 +451,7 @@ func (m shortcutsPrototype) look(k string) shortcutsPrototype {
 }
 
 // restore answers the restore box.
-func (m shortcutsPrototype) restore(k string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) restore(k string) (shortcutEditor, tea.Cmd) {
 	switch k {
 	case "up", "down", "tab":
 		m.choice = 1 - m.choice
@@ -617,7 +490,7 @@ func (m shortcutsPrototype) restore(k string) (tea.Model, tea.Cmd) {
 }
 
 // command runs one of the screen's own actions.
-func (m shortcutsPrototype) command(id string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) command(id string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	m.mode, m.pressed, m.fresh = scBrowse, "", false
 	switch id {
@@ -679,8 +552,8 @@ func (m shortcutsPrototype) command(id string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m shortcutsPrototype) search(msg tea.KeyMsg) tea.Model {
-	switch msg.String() {
+func (m shortcutEditor) search(msg tea.KeyMsg, k string) shortcutEditor {
+	switch k {
 	case "esc":
 		m.query, m.mode = "", scBrowse
 	case "enter":
@@ -716,7 +589,7 @@ func (m shortcutsPrototype) search(msg tea.KeyMsg) tea.Model {
 	return m
 }
 
-func (m shortcutsPrototype) find(k string) tea.Model {
+func (m shortcutEditor) find(k string) shortcutEditor {
 	m.mode = scBrowse
 	if k == "esc" {
 		return m
@@ -724,14 +597,14 @@ func (m shortcutsPrototype) find(k string) tea.Model {
 	return m.look(k)
 }
 
-func (m shortcutsPrototype) startCapture() (tea.Model, tea.Cmd) {
+func (m shortcutEditor) startCapture() (shortcutEditor, tea.Cmd) {
 	m.mode, m.problem, m.toast = scCapture, "", ""
 	m.gen++
 	m.beats = 0
 	return m, m.tick()
 }
 
-func (m shortcutsPrototype) capture(k string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) capture(k string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	if k == "esc" {
 		m.mode = scBrowse
@@ -739,13 +612,8 @@ func (m shortcutsPrototype) capture(k string) (tea.Model, tea.Cmd) {
 	}
 	m.layer = keyLayer(k)
 	switch {
-	case reservedKeys[k] != "":
-		m.problem = reservedKeys[k]
-	case printableKey(k) && onlyTyping(*s):
-		m.problem = "You type " + prettyKey(k) + " there, so it has to stay a letter. Add Ctrl or Alt, or use an F-key."
-		if r, _ := utf8.DecodeRuneInString(k); !unicode.IsLetter(r) {
-			m.problem = "You type " + prettyKey(k) + " there. Add Ctrl or Alt, or use an F-key."
-		}
+	case refusal(*s, k) != "":
+		m.problem = refusal(*s, k)
 	case slices.Contains(s.keys, k):
 		m.problem = prettyKey(k) + " already does this. It reached TideMail, so it works."
 	default:
@@ -763,7 +631,7 @@ func (m shortcutsPrototype) capture(k string) (tea.Model, tea.Cmd) {
 }
 
 // propose sets the highlighted shortcut's keys, asking first if any are taken.
-func (m shortcutsPrototype) propose(keys []string, k, freed string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) propose(keys []string, k, freed string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	p := scPending{keys: keys, key: k, freed: freed}
 	for _, want := range keys {
@@ -790,7 +658,7 @@ func (m shortcutsPrototype) propose(keys []string, k, freed string) (tea.Model, 
 	return m.commit(keys, "")
 }
 
-func (m shortcutsPrototype) commit(keys []string, extra string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) commit(keys []string, extra string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	if extra == "" {
 		m.snapshot("change " + s.name)
@@ -809,11 +677,11 @@ func (m shortcutsPrototype) commit(keys []string, extra string) (tea.Model, tea.
 
 type scChoice struct{ id, label, result string }
 
-func (m shortcutsPrototype) choices() []scChoice {
+func (m shortcutEditor) choices() []scChoice {
 	p := m.pending
 	var out []scChoice
 	first := m.all[p.others[0]]
-	if len(p.others) == 1 && p.freed != "" && (!printableKey(p.freed) || !onlyTyping(first)) &&
+	if len(p.others) == 1 && p.freed != "" && refusal(first, p.freed) == "" &&
 		!slices.ContainsFunc(m.takers(first, p.freed), func(i int) bool { return m.all[i].id != m.current().id }) {
 		out = append(out, scChoice{"swap", "Swap them", first.name + " becomes " + prettyKey(p.freed)})
 	}
@@ -826,7 +694,7 @@ func (m shortcutsPrototype) choices() []scChoice {
 	return append(out, scChoice{"take", "Take it", result}, scChoice{"again", "Try another key", ""})
 }
 
-func (m shortcutsPrototype) clash(k string) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) clash(k string) (shortcutEditor, tea.Cmd) {
 	choices := m.choices()
 	switch k {
 	case "esc":
@@ -872,7 +740,7 @@ func (m shortcutsPrototype) clash(k string) (tea.Model, tea.Cmd) {
 	return m.commit(p.keys, extra)
 }
 
-func (m shortcutsPrototype) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m shortcutEditor) mouse(msg tea.MouseMsg) (shortcutEditor, tea.Cmd) {
 	if m.mode == scCapture && msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress {
 		// Only look at another set of keys: a click doesn't show a key works.
 		for _, h := range *m.hits {

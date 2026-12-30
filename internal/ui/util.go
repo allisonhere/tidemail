@@ -632,7 +632,7 @@ func collapseQuoteBlocks(body string, collapsed bool) string {
 			bar = "|"
 		}
 		// The count is of rendered (i.e. actually hidden) lines, not source lines.
-		result = append(result, fmt.Sprintf("%s  [+%d lines of quoted text — press z to expand]", bar, i-start))
+		result = append(result, fmt.Sprintf("%s  [+%d lines of quoted text — %s to expand]", bar, i-start, pressText(shownKeys.ToggleQuote)))
 	}
 	return strings.Join(result, "\n")
 }

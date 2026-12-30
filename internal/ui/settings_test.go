@@ -19,9 +19,9 @@ func TestSettingsFieldNavigationClampsAtEnds(t *testing.T) {
 	s := newSettings(config.DefaultConfig(), settingsUpdateState{})
 	s.setActiveSection(ssGeneral)
 	s.setFocusedPane(settingsPaneDetail)
-	s.setFocusedField(sfMouseSupport)
-	if got := s.nextField(); got != sfMouseSupport {
-		t.Fatalf("nextField at last visible field: got %v want sfMouseSupport", got)
+	s.setFocusedField(sfShortcuts)
+	if got := s.nextField(); got != sfShortcuts {
+		t.Fatalf("nextField at last visible field: got %v want sfShortcuts", got)
 	}
 	s.setFocusedField(sfBackToSections)
 	if got := s.prevField(); got != sfBackToSections {

@@ -297,6 +297,8 @@ func (m Model) renderOverlay(base string) string {
 		winH := max(1, min(m.height-4, 28))
 		chrome := newManagerChrome(winW, m.styles.Theme, m.styles.PlainUI)
 		box = renderSoftPanelBox(m.renderOutbox(winW, winH, chrome), winW, "tidemail", "outbox", chrome)
+	case overlayShortcuts:
+		box = m.renderShortcuts()
 	case overlayFilterManager:
 		winW := min(m.width-4, 78)
 		winH := min(m.height-4, 32)
@@ -569,7 +571,7 @@ func (m Model) renderSummaryOverlay(width, height int, chrome managerChrome) str
 			Render(provider)
 		hints = lipgloss.JoinVertical(lipgloss.Left,
 			providerLine,
-			renderSoftHints(width, chrome, "c", "copy", "m", "save .md", "esc", "close"),
+			renderSoftHints(width, chrome, hintKey(shownKeys.CopyText), "copy", hintKey(shownKeys.SaveMD), "save .md", "esc", "close"),
 		)
 	} else {
 		hints = renderSoftHints(width, chrome, "esc", "close")

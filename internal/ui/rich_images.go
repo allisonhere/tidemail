@@ -947,9 +947,9 @@ func fallbackImageText(label string) string {
 func blockImageText(label string) string {
 	label = strings.TrimSpace(label)
 	if label == "" {
-		return "[image: remote image blocked — press i to load]"
+		return "[image: remote image blocked — " + pressText(shownKeys.ToggleImages) + " to load]"
 	}
-	return "[image: " + label + " · remote image blocked — press i to load]"
+	return "[image: " + label + " · remote image blocked — " + pressText(shownKeys.ToggleImages) + " to load]"
 }
 
 func loadingImageText(label string) string {

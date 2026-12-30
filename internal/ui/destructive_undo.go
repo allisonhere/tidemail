@@ -749,7 +749,7 @@ func (m Model) destructiveUndoPrompt() string {
 	if action == nil {
 		return ""
 	}
-	return destructiveVerb(*action, false) + " · ctrl+z undo"
+	return destructiveVerb(*action, false) + undoHint(m.keys, " · ")
 }
 
 // committingDestructive returns the latest action whose undo window has passed

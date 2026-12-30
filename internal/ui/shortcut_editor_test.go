@@ -11,24 +11,28 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func scPress(t *testing.T, m tea.Model, keys ...tea.KeyMsg) shortcutsPrototype {
+func newTestShortcutEditor() shortcutEditor {
+	m := newShortcutEditor(defaultShortcuts, newManagerChrome(100, CatppuccinMocha, false), overlayNone)
+	m.width, m.height = 100, 32
+	return m
+}
+
+func scPress(t *testing.T, m shortcutEditor, keys ...tea.KeyMsg) shortcutEditor {
 	t.Helper()
 	// The app only ever goes forward, so its copies share the list. Tests
 	// branch from one state.
-	p := m.(shortcutsPrototype)
-	p.all, p.undo = slices.Clone(p.all), slices.Clone(p.undo)
-	m = p
+	m.all, m.undo = slices.Clone(m.all), slices.Clone(m.undo)
 	for _, k := range keys {
 		m, _ = m.Update(k)
 	}
-	return m.(shortcutsPrototype)
+	return m
 }
 
 func scRune(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
 
-func scAt(t *testing.T, id string) shortcutsPrototype {
+func scAt(t *testing.T, id string) shortcutEditor {
 	t.Helper()
-	m := NewShortcutsPrototype(CatppuccinMocha, "").(shortcutsPrototype)
+	m := newTestShortcutEditor()
 	for i, r := range m.rows {
 		if m.all[r].id == id {
 			m.move(i)
@@ -39,7 +43,7 @@ func scAt(t *testing.T, id string) shortcutsPrototype {
 	return m
 }
 
-func (m shortcutsPrototype) keysOf(id string) string {
+func (m shortcutEditor) keysOf(id string) string {
 	for _, s := range m.all {
 		if s.id == id {
 			return strings.Join(s.keys, ",")
@@ -119,7 +123,7 @@ func TestShortcutEditorChanges(t *testing.T) {
 }
 
 func TestShortcutSuggestionsAreFree(t *testing.T) {
-	m := NewShortcutsPrototype(CatppuccinMocha, "").(shortcutsPrototype)
+	m := newTestShortcutEditor()
 	for _, s := range m.all {
 		for _, k := range m.suggest(s) {
 			if !m.free(s, k) {
@@ -138,16 +142,14 @@ func TestShortcutEditorFitsTheWindow(t *testing.T) {
 			"more":    {scRune('?')},
 			"nothing": {{Type: tea.KeyF12}},
 		} {
-			m, _ := scAt(t, "AttachFile").Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			view := scPress(t, m, keys...).View()
-			if w, h := lipgloss.Width(view), lipgloss.Height(view); w > size[0] || h != size[1] {
+			m := scAt(t, "AttachFile")
+			m.width, m.height = size[0], size[1]
+			view := scPress(t, m, keys...).box()
+			if w, h := lipgloss.Width(view), lipgloss.Height(view); w > size[0]-4 || h > size[1]-2 {
 				t.Errorf("%s at %v is %dx%d", name, size, w, h)
 			}
 			if text := ansi.Strip(view); name == "browse" && !strings.Contains(text, "enter change") {
 				t.Errorf("%s at %v lost its hints", name, size)
-			}
-			if size[0] == 180 || size[0] == 80 && name == "clash" {
-				t.Logf("%s\n%s", name, ansi.Strip(view))
 			}
 		}
 	}
@@ -186,11 +188,10 @@ func TestShortcutEditorRefusesTheKeysItMarks(t *testing.T) {
 }
 
 func TestShortcutEditorShowsOnlyUsefulActions(t *testing.T) {
-	size := tea.WindowSizeMsg{Width: 126, Height: 38}
-	shows := func(m tea.Model, want string, yes bool) {
+	shows := func(m shortcutEditor, want string, yes bool) {
 		t.Helper()
-		m, _ = m.Update(size)
-		if got := strings.Contains(ansi.Strip(m.View()), want); got != yes {
+		m.width, m.height = 126, 38
+		if got := strings.Contains(ansi.Strip(m.box()), want); got != yes {
 			t.Errorf("shows %q: %v, want %v", want, got, yes)
 		}
 	}
@@ -236,7 +237,7 @@ func TestShortcutEditorShowsThePressedShortcut(t *testing.T) {
 
 func TestShortcutEditorInputTranslation(t *testing.T) {
 	var sent []tea.Msg
-	in := &ShortcutsInput{Send: func(m tea.Msg) { sent = append(sent, m) }}
+	in := &KeyboardInput{Send: func(m tea.Msg) { sent = append(sent, m) }}
 	for name, tc := range map[string][2]string{
 		"letter":         {"\x1b[97;;97u\x1b[97;1:3u", "a"},
 		"shifted letter": {"\x1b[109:77;2;77u", "M"},
@@ -277,9 +278,9 @@ func TestShortcutEditorInputTranslation(t *testing.T) {
 }
 
 func TestShortcutEditorFollowsHeldKeys(t *testing.T) {
-	step := func(m tea.Model, layer int) shortcutsPrototype {
+	step := func(m shortcutEditor, layer int) shortcutEditor {
 		m, _ = m.Update(scHeld{layer})
-		return m.(shortcutsPrototype)
+		return m
 	}
 	m := scAt(t, "Reply") // a plain r
 	if m = step(m, 2); m.layer != 2 {
@@ -307,6 +308,10 @@ func TestShortcutEditorSaveAndRestore(t *testing.T) {
 	more := func(r rune) []tea.KeyMsg { return []tea.KeyMsg{scRune('?'), scRune(r)} }
 	m := scPress(t, scAt(t, "Archive"), enter, f4)
 	m = scPress(t, scPress(t, m, more('s')...), enter)
+	if !m.save || m.done {
+		t.Fatalf("saving should ask the model to save and stay open: save %v, done %v", m.save, m.done)
+	}
+	m.save, m.saved = false, m.allKeys() // as updateShortcuts does
 	if m.mode != scBrowse || m.unsaved() != 0 || m.keysOf("Archive") != "f4" {
 		t.Fatalf("saving: mode %v, %d unsaved, %s", m.mode, m.unsaved(), m.keysOf("Archive"))
 	}
@@ -332,17 +337,18 @@ func TestShortcutEditorSaveAndRestore(t *testing.T) {
 }
 
 func TestShortcutEditorListsEveryUseOfAKey(t *testing.T) {
-	m, _ := scAt(t, "Archive").Update(tea.WindowSizeMsg{Width: 126, Height: 38})
+	m := scAt(t, "Archive")
+	m.width, m.height = 126, 38
 	r := scPress(t, m, scRune('r'))
 	for _, want := range []string{"does 2 things", "Rename a folder", "r again", "change Reply"} {
-		if !strings.Contains(ansi.Strip(r.View()), want) {
+		if !strings.Contains(ansi.Strip(r.box()), want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if r = scPress(t, r, scRune('r')); !strings.Contains(ansi.Strip(r.View()), "change Rename a folder") {
+	if r = scPress(t, r, scRune('r')); !strings.Contains(ansi.Strip(r.box()), "change Rename a folder") {
 		t.Error("the second press should offer the folder")
 	}
-	if one := scPress(t, m, scRune('T')); strings.Contains(ansi.Strip(one.View()), "again") {
+	if one := scPress(t, m, scRune('T')); strings.Contains(ansi.Strip(one.box()), "again") {
 		t.Error("one use needs one press")
 	}
 }

@@ -60,7 +60,7 @@ func (m Model) lookupContacts() (tea.Model, tea.Cmd) {
 	seg = strings.TrimSpace(seg)
 	m.compose.isErr = false
 	if seg == "" {
-		m.compose.statusMsg = "Type part of a name or address, then press ctrl+t"
+		m.compose.statusMsg = "Type part of a name or address, then " + pressText(m.keys.LookupContacts)
 		return m, nil
 	}
 	p, why := m.contactsProvider()

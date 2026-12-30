@@ -203,7 +203,15 @@ func run() (code int, restartExec string) {
 
 	// Frames go through SerializedStdout so image uploads (written to /dev/tty)
 	// cannot land in the middle of one.
-	p := tea.NewProgram(model, append(programOptions(cfg), tea.WithOutput(ui.SerializedStdout()))...)
+	options := append(programOptions(cfg), tea.WithOutput(ui.SerializedStdout()))
+	keyboard := ui.WrapKeyboard()
+	if keyboard != nil {
+		options = append(options, tea.WithInput(keyboard))
+	}
+	p := tea.NewProgram(model, options...)
+	if keyboard != nil {
+		keyboard.Send = p.Send
+	}
 
 	defer func() {
 		if r := recover(); r != nil {

@@ -108,17 +108,17 @@ func humanPGPError(err error) string {
 	case perr.Code == "no_public_key":
 		if m := noKeyRe.FindStringSubmatch(text); m != nil {
 			if m[2] == "" || m[2] == "no such key" {
-				return fmt.Sprintf("Not sent: no PGP key for %s (alt+e turns encryption off)", m[1])
+				return fmt.Sprintf("Not sent: no PGP key for %s%s", m[1], turnsOff(shownKeys.PGPEncrypt, "encryption"))
 			}
-			return fmt.Sprintf("Not sent: can't use the PGP key for %s: %s (alt+e turns encryption off)", m[1], m[2])
+			return fmt.Sprintf("Not sent: can't use the PGP key for %s: %s%s", m[1], m[2], turnsOff(shownKeys.PGPEncrypt, "encryption"))
 		}
-		return "Not sent: a recipient has no usable PGP key (alt+e turns encryption off)"
+		return "Not sent: a recipient has no usable PGP key" + turnsOff(shownKeys.PGPEncrypt, "encryption")
 	case perr.Code == "no_secret_key" || strings.HasPrefix(lower, "no secret key to sign"):
 		who := strings.TrimSpace(strings.TrimPrefix(text, "no secret key to sign as"))
 		if who != "" && who != text {
-			return fmt.Sprintf("Not sent: no PGP signing key for %s (alt+s turns signing off)", who)
+			return fmt.Sprintf("Not sent: no PGP signing key for %s%s", who, turnsOff(shownKeys.PGPSign, "signing"))
 		}
-		return "Not sent: you have no PGP signing key for this sender (alt+s turns signing off)"
+		return "Not sent: you have no PGP signing key for this sender" + turnsOff(shownKeys.PGPSign, "signing")
 	case strings.Contains(lower, "bad passphrase"):
 		return "Not sent: wrong passphrase"
 	case strings.Contains(lower, "couldn't get your passphrase"):

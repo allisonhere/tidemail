@@ -102,6 +102,7 @@ type KeyMap struct {
 	MaximizeReader   key.Binding
 
 	MaximizeCompose key.Binding
+	ComposeSend     key.Binding
 	AttachFile      key.Binding
 	RemoveAttach    key.Binding
 	CycleSender     key.Binding
@@ -223,6 +224,7 @@ var DefaultKeys = KeyMap{
 	MaximizeReader:   key.NewBinding(key.WithKeys("alt+m"), key.WithHelp("alt+m", "full-screen reading")),
 
 	MaximizeCompose: key.NewBinding(key.WithKeys("alt+m"), key.WithHelp("alt+m", "maximize/restore compose")),
+	ComposeSend:     key.NewBinding(key.WithKeys("ctrl+s", "ctrl+d"), key.WithHelp("ctrl+s/ctrl+d", "send message")),
 	AttachFile:      key.NewBinding(key.WithKeys("alt+f"), key.WithHelp("alt+f", "attach file")),
 
 	GrammarCheck:  key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "fix grammar")),

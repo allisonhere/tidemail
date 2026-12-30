@@ -2264,6 +2264,44 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `?` | Help. `/` searches shortcuts by meaning: plain words, word order, synonyms and small typing errors are fine. `g` switches to guides. |
 | `q` | Quit |
 
+### Changing shortcuts
+
+Open **Settings → General → Keyboard shortcuts**, or pick **Change keyboard
+shortcuts** in the command palette.
+
+Press any shortcut to find it, or use `↑` and `↓`. `Enter` then waits for the new
+key: press it the way you want to use it. If nothing happens, your terminal or
+window manager is keeping that key, so it can't work in TideMail either. When
+another shortcut already has the key, you can swap the two or take it. `/` searches
+by name, `Backspace` undoes or goes back to the default, and `Esc` finishes and asks
+whether to save. `?` lists the rest: a second key for one shortcut, removing a key,
+and restoring your last save or the defaults. Saved changes work at once, and the
+hints, help and command palette follow them.
+
+In a window at least 108 columns wide and 26 rows high, a keyboard shows which keys
+are in use, free, or can't be used where that shortcut works. It is a US layout. Hold
+Shift, Ctrl or Alt to see their keys; in terminals that don't report those keys on
+their own, `Space` flips through them.
+
+The arrows, `Enter`, `Esc`, `Tab`, `j`/`k`, the text editor's own keys and the keys
+of screens such as Filters and Contacts can't be changed. A shortcut that works
+while you write can't be a plain letter. The tables above and in Help's guides show
+the defaults.
+
+The changes are in `config.toml`, by shortcut name:
+
+```toml
+[keys]
+AttachFile = ["ctrl+b"]      # one key
+Archive = ["a", "f4"]        # two keys
+Snooze = []                  # no key; it stays in the command palette
+```
+
+Shortcuts you haven't changed aren't listed, so they follow TideMail's defaults. An
+entry TideMail can't use, such as a name it doesn't know or a key that is taken, is
+reported in the status line at startup and skipped. The names are the first column
+of [`keybindings.csv`](../keybindings.csv).
+
 ### Guides
 
 Press `?`, then `g` to browse the guides without an internet connection.

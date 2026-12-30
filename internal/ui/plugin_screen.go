@@ -432,7 +432,7 @@ func (m Model) screenKeyActive(a plugin.ScreenAction) bool {
 	}
 	k := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(a.Key)}
 	return !keyMatches(k, m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right, m.keys.Confirm,
-		m.keys.Cancel, m.keys.Back, m.keys.Space, m.keys.PageUp, m.keys.PageDown)
+		m.keys.Cancel, m.keys.Back, DefaultKeys.Space, m.keys.PageUp, m.keys.PageDown)
 }
 
 // screenActionBlocked says why an action cannot run now, or "" when it can.
@@ -616,7 +616,7 @@ func (m Model) handleScreenFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			st.input, cmd = st.input.Update(msg)
 			return m, cmd
 		case plugin.FieldBool:
-			if keyMatches(msg, m.keys.Space, m.keys.Left, m.keys.Right) {
+			if keyMatches(msg, DefaultKeys.Space, m.keys.Left, m.keys.Right) {
 				st.on = !st.on
 			}
 		case plugin.FieldSelect:
@@ -624,7 +624,7 @@ func (m Model) handleScreenFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			switch {
 			case keyMatches(msg, m.keys.Left):
 				st.option = (st.option + count - 1) % count
-			case keyMatches(msg, m.keys.Right, m.keys.Space):
+			case keyMatches(msg, m.keys.Right, DefaultKeys.Space):
 				st.option = (st.option + 1) % count
 			}
 		case plugin.FieldColor:

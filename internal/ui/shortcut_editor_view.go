@@ -61,16 +61,16 @@ func (p *scPen) String() string { return p.sb.String() }
 
 const scPanelWidth = 53
 
-func (m shortcutsPrototype) card() (w, h int) {
+func (m shortcutEditor) card() (w, h int) {
 	return clamp(m.width-4, 40, 122), clamp(m.height-2, 14, 40)
 }
 
-func (m shortcutsPrototype) wide() bool {
+func (m shortcutEditor) wide() bool {
 	w, h := m.card()
 	return w >= 104 && h >= 24
 }
 
-func (m shortcutsPrototype) listHeight() int {
+func (m shortcutEditor) listHeight() int {
 	_, h := m.card()
 	if m.wide() {
 		return h - 10
@@ -78,7 +78,8 @@ func (m shortcutsPrototype) listHeight() int {
 	return h - 12
 }
 
-func (m shortcutsPrototype) View() string {
+// box draws the screen for a window of m.width by m.height, which centers it.
+func (m shortcutEditor) box() string {
 	c := m.chrome
 	w, h := m.card()
 	*m.hits = (*m.hits)[:0]
@@ -127,8 +128,7 @@ func (m shortcutsPrototype) View() string {
 	}
 	out = append(out, edge.Render("╰"+strings.Repeat("─", inner)+"╯"))
 
-	page := c.theme.Bg
-	view := overlayAt(clampView("", m.width, m.height, page), strings.Join(out, "\n"), left, top, m.width, m.height, page, false)
+	view := strings.Join(out, "\n")
 	if box := m.dialog(min(60, w-6)); box != "" {
 		// Beside the keyboard when there is room, so it can light up.
 		area := w
@@ -136,13 +136,13 @@ func (m shortcutsPrototype) View() string {
 			area = listW
 		}
 		bw, bh := lipgloss.Width(box), lipgloss.Height(box)
-		view = overlayAt(view, box, left+max(1, (area-bw)/2), top+max(1, (h-bh)/2), m.width, m.height, page, true)
+		view = overlayAt(view, box, max(1, (area-bw)/2), max(1, (h-bh)/2), w, h, c.baseBg, true)
 	}
 	return view
 }
 
 // guide says what to do now.
-func (m shortcutsPrototype) guide() string {
+func (m shortcutEditor) guide() string {
 	s := m.current()
 	switch {
 	case m.mode == scSearch:
@@ -168,7 +168,7 @@ func (m shortcutsPrototype) guide() string {
 	return "Press any shortcut to find it, or use ↑ and ↓. Then press Enter to change it."
 }
 
-func (m shortcutsPrototype) header(width, x, y int) []string {
+func (m shortcutEditor) header(width, x, y int) []string {
 	c := m.chrome
 	tabs := &scPen{bg: c.baseBg}
 	tabs.put(c.text, "  ")
@@ -202,11 +202,11 @@ func (m shortcutsPrototype) header(width, x, y int) []string {
 }
 
 // changedColor marks what you changed. Red means can't use here, and green free.
-func (m shortcutsPrototype) changedColor() lipgloss.Color {
+func (m shortcutEditor) changedColor() lipgloss.Color {
 	return accentReadableOn("#ff9e3b", m.chrome.fieldBg, 4.5)
 }
 
-func (m shortcutsPrototype) caps(p *scPen, s shortcut, selected bool) {
+func (m shortcutEditor) caps(p *scPen, s shortcut, selected bool) {
 	c := m.chrome
 	if len(s.keys) == 0 {
 		p.put(c.errorFg, "no key")
@@ -228,7 +228,7 @@ func (m shortcutsPrototype) caps(p *scPen, s shortcut, selected bool) {
 	}
 }
 
-func (m *shortcutsPrototype) list(width, height, x, y int) []string {
+func (m *shortcutEditor) list(width, height, x, y int) []string {
 	c := m.chrome
 	type line struct {
 		row   int
@@ -310,7 +310,7 @@ func (m *shortcutsPrototype) list(width, height, x, y int) []string {
 }
 
 // facts are the lines about the highlighted shortcut.
-func (m shortcutsPrototype) facts(width int) []string {
+func (m shortcutEditor) facts(width int) []string {
 	c := m.chrome
 	s := m.current()
 	if s == nil {
@@ -337,7 +337,7 @@ func (m shortcutsPrototype) facts(width int) []string {
 	return out
 }
 
-func (m shortcutsPrototype) brief(width int) []string {
+func (m shortcutEditor) brief(width int) []string {
 	facts := m.facts(width)
 	if len(facts) > 1 {
 		return []string{"", facts[1]}
@@ -345,7 +345,7 @@ func (m shortcutsPrototype) brief(width int) []string {
 	return []string{"", ""}
 }
 
-func (m shortcutsPrototype) panel(width, height, x, y int) []string {
+func (m shortcutEditor) panel(width, height, x, y int) []string {
 	c := m.chrome
 	board := m.board(x, y+height-9)
 	lines := append(m.facts(width), m.actions()...)
@@ -364,7 +364,7 @@ func (m shortcutsPrototype) panel(width, height, x, y int) []string {
 
 // several lists the shortcuts a pressed key has in different places, so that it
 // is plain which one Enter would change.
-func (m shortcutsPrototype) several() []string {
+func (m shortcutEditor) several() []string {
 	c := m.chrome
 	s := m.current()
 	pen := func() *scPen { return (&scPen{bg: c.baseBg}).put(c.baseBg, "  ") }
@@ -387,7 +387,7 @@ func (m shortcutsPrototype) several() []string {
 
 // actions lists what is worth doing with the highlighted shortcut now. The
 // rest is behind ?.
-func (m shortcutsPrototype) actions() []string {
+func (m shortcutEditor) actions() []string {
 	c := m.chrome
 	s := m.current()
 	if s == nil || s.fixed != "" || m.mode != scBrowse {
@@ -418,7 +418,7 @@ func (m shortcutsPrototype) actions() []string {
 }
 
 // board draws the keyboard: what is taken where the highlighted shortcut works.
-func (m shortcutsPrototype) board(x, y int) []string {
+func (m shortcutEditor) board(x, y int) []string {
 	c := m.chrome
 	s := m.current()
 	head := (&scPen{bg: c.baseBg}).put(c.muted, "  Keyboard")
@@ -504,7 +504,7 @@ func (m shortcutsPrototype) board(x, y int) []string {
 	return append(out, "", legend.String())
 }
 
-func (m shortcutsPrototype) footer(width int) []string {
+func (m shortcutEditor) footer(width int) []string {
 	c := m.chrome
 	line := func(pairs ...string) string {
 		p := (&scPen{bg: c.baseBg}).put(c.baseBg, "  ")
@@ -524,7 +524,7 @@ func (m shortcutsPrototype) footer(width int) []string {
 		line("enter", "change", "/", "search", "?", "more", "esc", "finish")}
 }
 
-func (m shortcutsPrototype) dialog(width int) string {
+func (m shortcutEditor) dialog(width int) string {
 	c := m.chrome
 	s := m.current()
 	var title string
