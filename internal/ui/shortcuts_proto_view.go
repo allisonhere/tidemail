@@ -1,0 +1,611 @@
+package ui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+type scLayer struct{ name, prefix string }
+
+var scLayers = []scLayer{{"Plain", ""}, {"Shift", ""}, {"Ctrl", "ctrl+"}, {"Alt", "alt+"}}
+
+var scBoard = [][2]string{{"1234567890-=", "!@#$%^&*()_+"}, {"qwertyuiop[]", "QWERTYUIOP{}"}, {"asdfghjkl;'", "ASDFGHJKL:\""}, {"zxcvbnm,./", "ZXCVBNM<>?"}}
+
+func keyLayer(k string) int {
+	switch {
+	case strings.HasPrefix(k, "ctrl+"):
+		return 2
+	case strings.HasPrefix(k, "alt+"):
+		return 3
+	case len(k) == 1 && slices.ContainsFunc(scBoard, func(r [2]string) bool { return strings.Contains(r[1], k) }):
+		return 1
+	}
+	return 0
+}
+
+// scPen builds a line of styled cells on one background.
+type scPen struct {
+	sb strings.Builder
+	bg lipgloss.Color
+	w  int
+}
+
+func (p *scPen) put(fg lipgloss.Color, text string) *scPen { return p.cell(fg, p.bg, false, text) }
+
+func (p *scPen) bold(fg lipgloss.Color, text string) *scPen { return p.cell(fg, p.bg, true, text) }
+
+func (p *scPen) cell(fg, bg lipgloss.Color, bold bool, text string) *scPen {
+	p.sb.WriteString(lipgloss.NewStyle().Inline(true).Foreground(fg).Background(bg).Bold(bold).Render(text))
+	p.w += lipgloss.Width(text)
+	return p
+}
+
+// struck crosses text out, so color isn't the only sign.
+func (p *scPen) struck(fg lipgloss.Color, text string) *scPen {
+	p.sb.WriteString(lipgloss.NewStyle().Inline(true).Foreground(fg).Background(p.bg).Strikethrough(true).StrikethroughSpaces(false).Render(text))
+	p.w += lipgloss.Width(text)
+	return p
+}
+
+func (p *scPen) to(col int) *scPen {
+	if col > p.w {
+		p.put(p.bg, strings.Repeat(" ", col-p.w))
+	}
+	return p
+}
+
+func (p *scPen) String() string { return p.sb.String() }
+
+const scPanelWidth = 53
+
+func (m shortcutsPrototype) card() (w, h int) {
+	return clamp(m.width-4, 40, 122), clamp(m.height-2, 14, 40)
+}
+
+func (m shortcutsPrototype) wide() bool {
+	w, h := m.card()
+	return w >= 104 && h >= 24
+}
+
+func (m shortcutsPrototype) listHeight() int {
+	_, h := m.card()
+	if m.wide() {
+		return h - 10
+	}
+	return h - 12
+}
+
+func (m shortcutsPrototype) View() string {
+	c := m.chrome
+	w, h := m.card()
+	*m.hits = (*m.hits)[:0]
+	left, top := max(0, (m.width-w)/2), max(0, (m.height-h)/2)
+	inner := w - 2
+
+	body := m.header(inner, left+1, top+1)
+	listW := inner
+	if m.wide() {
+		listW = inner - scPanelWidth
+	}
+	list := m.list(listW, m.listHeight(), left+1, top+1+len(body))
+	if m.wide() {
+		panel := m.panel(scPanelWidth, len(list), left+1+listW, top+1+len(body))
+		for i := range list {
+			list[i] += panel[i]
+		}
+	}
+	body = append(body, list...)
+	if !m.wide() {
+		body = append(body, m.brief(inner)...)
+	}
+	body = append(body, m.footer(inner)...)
+
+	edge := lipgloss.NewStyle().Foreground(c.border).Background(c.baseBg)
+	n, without := m.changes()
+	title := " Shortcuts "
+	right := fmt.Sprintf(" %d shortcuts ", len(m.all))
+	if n > 0 {
+		right = fmt.Sprintf(" %d changed ", n)
+	}
+	if without > 0 {
+		right = fmt.Sprintf(" %d changed, %d without a key ", n, without)
+	}
+	fill := max(0, inner-2-lipgloss.Width(title)-lipgloss.Width(right))
+	out := []string{edge.Render("╭─") + lipgloss.NewStyle().Foreground(c.accent).Background(c.baseBg).Bold(true).Render(title) +
+		edge.Render(strings.Repeat("─", fill)) + lipgloss.NewStyle().Foreground(c.muted).Background(c.baseBg).Render(right) + edge.Render("─╮")}
+	for _, line := range strings.Split(clampView(strings.Join(body, "\n"), inner, h-2, c.baseBg), "\n") {
+		out = append(out, edge.Render("│")+line+edge.Render("│"))
+	}
+	out = append(out, edge.Render("╰"+strings.Repeat("─", inner)+"╯"))
+
+	page := c.theme.Bg
+	view := overlayAt(clampView("", m.width, m.height, page), strings.Join(out, "\n"), left, top, m.width, m.height, page, false)
+	if box := m.dialog(min(60, w-6)); box != "" {
+		// Beside the keyboard when there is room, so it can light up.
+		area := w
+		if m.wide() {
+			area = listW
+		}
+		bw, bh := lipgloss.Width(box), lipgloss.Height(box)
+		view = overlayAt(view, box, left+max(1, (area-bw)/2), top+max(1, (h-bh)/2), m.width, m.height, page, true)
+	}
+	return view
+}
+
+// guide says what to do now.
+func (m shortcutsPrototype) guide() string {
+	s := m.current()
+	switch {
+	case m.mode == scSearch:
+		return "Type what you want to do, such as reply or attach. Then press Enter."
+	case m.mode == scFind:
+		return "Press any key on your keyboard to see what it does in TideMail."
+	case m.mode == scCapture && m.wide():
+		return "Press the key you want. Click Shift, Ctrl or Alt to see which of those are free."
+	case m.mode == scCapture:
+		return "Press the key you want."
+	case m.mode == scHelp:
+		return "Everything else you can do here."
+	case m.mode != scBrowse:
+		return "Answer the question in the box."
+	case m.keyFilter != "" && s == nil:
+		return "Nothing uses " + prettyKey(m.keyFilter) + ", so you can give it to any shortcut. Press Esc to go back."
+	case m.keyFilter != "":
+		return "This is what " + prettyKey(m.keyFilter) + " does now. Press Esc to go back."
+	case s == nil:
+		return "Press Esc to see every shortcut again."
+	case s.fixed != "":
+		return "This one can't be changed. Use ↑ and ↓ to pick another."
+	}
+	return "Pick a shortcut with ↑ and ↓, press Enter, then press the key you want."
+}
+
+func (m shortcutsPrototype) header(width, x, y int) []string {
+	c := m.chrome
+	tabs := &scPen{bg: c.baseBg}
+	tabs.put(c.text, "  ")
+	n, _ := m.changes()
+	for i, t := range scTabs {
+		name := " " + t.name + " "
+		if t.name == "My changes" && n > 0 {
+			name = fmt.Sprintf(" My changes %d ", n)
+		}
+		*m.hits = append(*m.hits, scHit{x + tabs.w, x + tabs.w + lipgloss.Width(name), y + 2, "tab", "", i})
+		if i == m.tab {
+			tabs.cell(c.accentFg, c.accent, true, name)
+		} else {
+			tabs.put(c.muted, name)
+		}
+	}
+	find := &scPen{bg: c.baseBg}
+	find.put(c.muted, "   ")
+	switch {
+	case m.mode == scSearch:
+		find.put(c.accent, "/ ").put(c.text, m.query).cell(c.baseBg, c.cursor, false, " ")
+	case m.mode == scFind:
+		find.bold(c.accent, "Waiting for a key…").put(c.muted, "   esc cancels")
+	case m.keyFilter != "":
+		find.put(c.muted, "What ").cell(c.accentFg, c.accent, true, " "+prettyKey(m.keyFilter)+" ").put(c.muted, " does.  esc shows everything again")
+	case m.query != "":
+		find.put(c.accent, "/ ").put(c.text, m.query).put(c.muted, "   esc clears")
+	default:
+		find.put(c.muted, "Press / to search")
+	}
+	guide := (&scPen{bg: c.baseBg}).put(c.text, "   "+truncate(m.guide(), width-5))
+	return []string{guide.String(), "", tabs.String(), find.String(), ""}
+}
+
+func (m shortcutsPrototype) caps(p *scPen, s shortcut, selected bool) {
+	c := m.chrome
+	if len(s.keys) == 0 {
+		p.put(c.errorFg, "no key")
+	}
+	for i, k := range s.keys {
+		if i > 0 {
+			p.put(p.bg, " ")
+		}
+		fg, bg := c.text, c.fieldBg
+		switch {
+		case s.fixed != "":
+			fg = c.muted
+		case selected && i == m.slot && len(s.keys) > 1:
+			fg, bg = c.accentFg, c.accent
+		}
+		p.cell(fg, bg, false, " "+prettyKey(k)+" ")
+	}
+}
+
+func (m *shortcutsPrototype) list(width, height, x, y int) []string {
+	c := m.chrome
+	type line struct {
+		row   int
+		group string
+	}
+	var lines []line
+	at, group := 0, ""
+	for i, r := range m.rows {
+		if g := m.all[r].group; g != group {
+			if group != "" {
+				lines = append(lines, line{-1, ""})
+			}
+			lines, group = append(lines, line{-1, g}), g
+		}
+		if i == m.cursor {
+			at = len(lines)
+		}
+		lines = append(lines, line{i, ""})
+	}
+	top := clamp(at-height/2, 0, max(0, len(lines)-height))
+	keyCol := clamp(width*48/100, 24, 34)
+	out := make([]string, height)
+	for i := range out {
+		p := &scPen{bg: c.baseBg}
+		if n := top + i; n < len(lines) {
+			l := lines[n]
+			switch {
+			case l.row < 0:
+				p.put(c.muted, "   ").bold(c.accent, l.group)
+			default:
+				s := m.all[m.rows[l.row]]
+				selected := l.row == m.cursor
+				mark, fg := "   ", c.text
+				if selected {
+					p.bg = c.surfaceBg
+					mark = " ▸ "
+				}
+				if s.fixed != "" {
+					fg = c.muted
+				}
+				p.put(c.accent, mark)
+				name := truncate(s.name, keyCol-4)
+				if selected {
+					p.bold(fg, name)
+				} else {
+					p.put(fg, name)
+				}
+				p.to(keyCol)
+				m.caps(p, s, selected)
+				if s.changed() {
+					p.put(c.accent, " ●")
+				}
+				*m.hits = append(*m.hits, scHit{x, x + width - 1, y + i, "row", "", l.row})
+			}
+		} else if len(m.rows) == 0 && i == 1 {
+			text := "   No shortcut has that name. To see if a key is free: esc, then f."
+			switch {
+			case m.keyFilter != "":
+				text = "   " + prettyKey(m.keyFilter) + " is free everywhere."
+			case scTabs[m.tab].name == "My changes" && m.query == "":
+				text = "   You haven't changed any shortcuts."
+			}
+			p.put(c.muted, truncate(text, width))
+		}
+		if p.w >= width {
+			out[i] = clampView(p.String(), width, 1, c.baseBg)
+			continue
+		}
+		// A quiet scroll bar.
+		p.to(width - 2)
+		p.bg = c.baseBg
+		bar := " "
+		if len(lines) > height {
+			size := max(1, height*height/len(lines))
+			if pos := top * (height - size) / (len(lines) - height); i >= pos && i < pos+size {
+				bar = "▐"
+			}
+		}
+		out[i] = p.put(c.border, bar).put(c.baseBg, " ").String()
+	}
+	return out
+}
+
+// facts are the lines about the highlighted shortcut.
+func (m shortcutsPrototype) facts(width int) []string {
+	c := m.chrome
+	s := m.current()
+	if s == nil {
+		return nil
+	}
+	pen := func() *scPen { return (&scPen{bg: c.baseBg}).put(c.baseBg, "  ") }
+	out := []string{pen().bold(c.text, s.name).String()}
+	for _, l := range strings.Split(lipgloss.NewStyle().Width(width-4).Render(s.help), "\n") {
+		out = append(out, pen().put(c.muted, strings.TrimRight(l, " ")).String())
+	}
+	out = append(out, "")
+	p := pen()
+	m.caps(p, *s, true)
+	if s.changed() {
+		var was []string
+		for _, k := range s.def {
+			was = append(was, prettyKey(k))
+		}
+		p.put(c.muted, "   was "+strings.Join(was, " or "))
+	} else if s.fixed != "" {
+		p.put(c.muted, "   "+s.fixed)
+	}
+	out = append(out, p.String(), pen().put(c.muted, truncate("Works in "+screenNames(s.screens), width-4)).String())
+	return out
+}
+
+func (m shortcutsPrototype) brief(width int) []string {
+	facts := m.facts(width)
+	if len(facts) > 1 {
+		return []string{"", facts[1]}
+	}
+	return []string{"", ""}
+}
+
+func (m shortcutsPrototype) panel(width, height, x, y int) []string {
+	c := m.chrome
+	board := m.board(x, y+height-9)
+	lines := append(m.facts(width), m.actions()...)
+	for len(lines) < height-9 {
+		lines = append(lines, "")
+	}
+	lines = append(lines[:height-9], board...)
+	for i, l := range lines {
+		lines[i] = clampView(l, width, 1, c.baseBg)
+	}
+	return lines
+}
+
+// actions lists what is worth doing with the highlighted shortcut now. The
+// rest is behind ?.
+func (m shortcutsPrototype) actions() []string {
+	c := m.chrome
+	s := m.current()
+	if s == nil || s.fixed != "" || m.mode != scBrowse {
+		return nil
+	}
+	out := []string{""}
+	add := func(k, text string) {
+		out = append(out, (&scPen{bg: c.baseBg}).put(c.baseBg, "  ").bold(c.accent, k).to(14).put(c.text, text).String())
+	}
+	switch len(s.keys) {
+	case 0:
+		add("Enter", "give it a key")
+	case 1:
+		add("Enter", "change key")
+	default:
+		add("Enter", "change "+prettyKey(s.keys[m.slot]))
+		add("← →", "pick the other key")
+		add("x", "remove "+prettyKey(s.keys[m.slot]))
+	}
+	if s.changed() {
+		var was []string
+		for _, k := range s.def {
+			was = append(was, prettyKey(k))
+		}
+		add("Backspace", "go back to "+strings.Join(was, " or "))
+	}
+	return out
+}
+
+// board draws the keyboard: what is taken where the highlighted shortcut works.
+func (m shortcutsPrototype) board(x, y int) []string {
+	c := m.chrome
+	s := m.current()
+	head := (&scPen{bg: c.baseBg}).put(c.muted, "  Keyboard")
+	if m.mode == scBrowse {
+		head.put(c.muted, "   Space flips to Shift, Ctrl and Alt")
+	}
+	out := []string{head.String()}
+	refused := accentReadableOn(mixColors(c.baseBg, c.errorFg, 0.6), c.baseBg, 3)
+	anyRefused := false
+	draw := func(p *scPen, k, label string, row int) {
+		if k != "" {
+			*m.hits = append(*m.hits, scHit{x + p.w, x + p.w + 3, y + row, "key", k, 0})
+		}
+		fg, bg, bold := c.successFg, c.baseBg, false // free
+		switch {
+		case s != nil && slices.Contains(s.keys, k):
+			fg, bg, bold = c.accentFg, c.accent, true // a pair with its Shift, Ctrl or Alt
+		case k == "" || m.refuses(s, k):
+			anyRefused = true
+			p.struck(refused, label).put(c.baseBg, " ")
+			return
+		case s == nil && k != m.keyFilter:
+			fg = c.muted
+		case s != nil && len(m.takers(*s, k)) > 0:
+			fg, bg = c.text, c.fieldBg
+		}
+		p.cell(fg, bg, bold, label).put(c.baseBg, " ")
+	}
+	p := (&scPen{bg: c.baseBg}).put(c.baseBg, "  ")
+	for i := 1; i <= 12; i++ {
+		draw(p, fmt.Sprintf("f%d", i), fmt.Sprintf("%-3s", fmt.Sprintf("F%d", i)), 1)
+	}
+	out = append(out, p.String())
+	for r, keys := range scBoard {
+		p := (&scPen{bg: c.baseBg}).put(c.baseBg, strings.Repeat(" ", 2+[]int{0, 1, 2, 3}[r]))
+		row := keys[0]
+		if m.layer == 1 {
+			row = keys[1]
+		}
+		for _, ch := range row {
+			k := scLayers[m.layer].prefix + string(ch)
+			// Terminals can't send Ctrl with a digit or most punctuation, and
+			// Ctrl+I and Ctrl+M arrive as Tab and Enter.
+			if m.layer == 2 && (ch < 'a' || ch > 'z' || ch == 'i' || ch == 'm') {
+				k = ""
+			}
+			draw(p, k, " "+string(ch)+" ", 2+r)
+		}
+		out = append(out, p.String())
+	}
+	mods := (&scPen{bg: c.baseBg}).put(c.baseBg, "      ")
+	for i, l := range scLayers[1:] {
+		name := " " + l.name + " "
+		*m.hits = append(*m.hits, scHit{x + mods.w, x + mods.w + len(name), y + 6, "layer", "", i + 1})
+		if i+1 == m.layer {
+			mods.cell(c.accentFg, c.accent, true, name)
+		} else {
+			mods.put(c.muted, name)
+		}
+		mods.put(c.baseBg, "  ")
+	}
+	out = append(out, mods.String())
+	legend := (&scPen{bg: c.baseBg}).put(c.baseBg, "  ")
+	// Each word looks like the keys it describes.
+	if s != nil && len(s.keys) > 0 {
+		legend.cell(c.accentFg, c.accent, true, " "+prettyKey(s.keys[clamp(m.slot, 0, len(s.keys)-1)])+" ").put(c.muted, " current   ")
+	}
+	legend.cell(c.text, c.fieldBg, false, " in use ").put(c.muted, "  ").put(c.successFg, "free")
+	if anyRefused {
+		legend.put(c.muted, "  ").struck(refused, "can't use")
+	}
+	return append(out, "", legend.String())
+}
+
+func (m shortcutsPrototype) footer(width int) []string {
+	c := m.chrome
+	line := func(pairs ...string) string {
+		p := (&scPen{bg: c.baseBg}).put(c.baseBg, "  ")
+		for i := 0; i < len(pairs); i += 2 {
+			if p.w+len(pairs[i])+len(pairs[i+1])+4 > width {
+				break
+			}
+			p.put(c.text, pairs[i]).put(c.muted, " "+pairs[i+1]+"   ")
+		}
+		return p.String()
+	}
+	toast := (&scPen{bg: c.baseBg}).put(c.successFg, "   "+truncate(m.toast, width-6))
+	if m.mode != scBrowse && m.mode != scSearch {
+		return []string{"", "", ""} // the dialog has its own
+	}
+	return []string{"", toast.String(),
+		line("enter", "change", "/", "search", "f", "check a key", "?", "more", "esc", "finish")}
+}
+
+func (m shortcutsPrototype) dialog(width int) string {
+	c := m.chrome
+	s := m.current()
+	var title string
+	var lines []string
+	inner := width - 6
+	pen := func() *scPen { return &scPen{bg: c.surfaceBg} }
+	say := func(fg lipgloss.Color, text string) {
+		for _, l := range strings.Split(lipgloss.NewStyle().Width(inner).Render(text), "\n") {
+			lines = append(lines, pen().put(fg, strings.TrimRight(l, " ")).String())
+		}
+	}
+	switch m.mode {
+	case scCapture:
+		title = s.name
+		dots := strings.Repeat(".", m.beats%4)
+		p := pen().bold(c.accent, "Press the new key"+dots).to(24)
+		if len(s.keys) > 0 && !m.adding {
+			p.put(c.muted, "current ").cell(c.text, c.fieldBg, false, " "+prettyKey(s.keys[m.slot])+" ")
+		} else if m.adding && len(s.keys) > 0 {
+			p.put(c.muted, "as well as ").cell(c.text, c.fieldBg, false, " "+prettyKey(s.keys[0])+" ")
+		}
+		lines = append(lines, p.String(), "")
+		fixed := len(lines) + 3
+		switch {
+		case m.problem != "":
+			say(c.errorFg, m.problem)
+		case m.beats >= 6:
+			say(c.text, "Pressed something and nothing happened? Your terminal or window manager is keeping that key. Try another.")
+		default:
+			say(c.muted, "Press it now, the way you want to use it. For example, hold Ctrl and press E.")
+		}
+		for len(lines) < fixed {
+			lines = append(lines, "")
+		}
+		if keys := m.suggest(*s); len(keys) > 0 {
+			p := pen().put(c.muted, "Ideas: ")
+			for _, k := range keys {
+				p.cell(c.text, c.fieldBg, false, " "+prettyKey(k)+" ").put(c.muted, " ")
+			}
+			lines = append(lines, "", p.String())
+		}
+		lines = append(lines, "", pen().put(c.text, "esc").put(c.muted, " cancel").String())
+	case scClash:
+		p := m.pending
+		first := m.all[p.others[0]]
+		title = prettyKey(p.key) + " is taken"
+		say(c.text, prettyKey(p.key)+" already means \""+first.name+"\" in "+screenNames(clashOn(*s, first, p.key))+". What should happen?")
+		if n := len(p.others) - 1; n == 1 {
+			say(c.muted, "And "+m.all[p.others[1]].name+".")
+		} else if n > 1 {
+			say(c.muted, fmt.Sprintf("And %d more.", n))
+		}
+		lines = append(lines, "")
+		for i, ch := range m.choices() {
+			mark, fg := "  ", c.text
+			if i == p.cursor {
+				mark, fg = "▸ ", c.accent
+			}
+			lines = append(lines, pen().put(c.accent, mark).bold(fg, ch.label).to(13).put(c.muted, truncate(ch.result, inner-13)).String())
+		}
+		lines = append(lines, "", pen().put(c.text, "enter").put(c.muted, " choose   ").put(c.text, "esc").put(c.muted, " leave it as it was").String())
+	case scHelp:
+		title = "More"
+		for _, row := range [][2]string{
+			{"+", "add a second key"}, {"x", "remove a key"}, {"u", "undo"}, {"R", "put every shortcut back"},
+			{"Tab", "next group"}, {"Space", "flip the keyboard: Shift, Ctrl, Alt"}, {"s", "see your changes"},
+		} {
+			lines = append(lines, pen().bold(c.accent, row[0]).to(10).put(c.text, row[1]).String())
+		}
+		lines = append(lines, "", pen().put(c.muted, "You can also click shortcuts, groups and keys.").String(),
+			"", pen().put(c.text, "any key").put(c.muted, " close").String())
+	case scResetAll:
+		title = "Reset every shortcut?"
+		n, _ := m.changes()
+		say(c.text, fmt.Sprintf("This puts back all %d you changed. You can still undo it.", n))
+		lines = append(lines, "", pen().put(c.text, "y").put(c.muted, " reset   ").put(c.text, "esc").put(c.muted, " cancel").String())
+	case scReview:
+		title = "Save these changes?"
+		n, _ := m.changes()
+		if n == 0 {
+			say(c.muted, "You haven't changed anything.")
+		}
+		shown := 0
+		var conf []string
+		for _, a := range m.all {
+			if !a.changed() {
+				continue
+			}
+			var now, was, quoted []string
+			for _, k := range a.keys {
+				now, quoted = append(now, prettyKey(k)), append(quoted, fmt.Sprintf("%q", k))
+			}
+			for _, k := range a.def {
+				was = append(was, prettyKey(k))
+			}
+			if shown++; shown > 5 {
+				continue
+			}
+			p := pen().put(c.text, truncate(a.name, 23)).to(24).put(c.muted, strings.Join(was, "/")+" → ")
+			if len(now) == 0 {
+				p.put(c.errorFg, "no key")
+			} else {
+				p.bold(c.accent, strings.Join(now, "/"))
+			}
+			lines = append(lines, clampView(p.String(), inner, 1, c.surfaceBg))
+			conf = append(conf, a.id+" = ["+strings.Join(quoted, ", ")+"]")
+		}
+		if shown > 5 {
+			say(c.muted, fmt.Sprintf("and %d more", shown-5))
+		}
+		if n > 0 {
+			lines = append(lines, "", pen().put(c.muted, "In config.toml:").String(), pen().put(c.muted, "[keys]").String())
+			for _, l := range conf {
+				lines = append(lines, pen().put(c.muted, truncate(l, inner)).String())
+			}
+		}
+		lines = append(lines, "", pen().put(c.text, "enter").put(c.muted, " save   ").put(c.text, "d").put(c.muted, " discard   ").put(c.text, "esc").put(c.muted, " keep editing").String())
+	default:
+		return ""
+	}
+	edge := lipgloss.NewStyle().Foreground(c.accent).Background(c.surfaceBg)
+	title = truncate(title, width-6)
+	out := []string{edge.Render("╭─ ") + edge.Bold(true).Render(title) + edge.Render(" "+strings.Repeat("─", max(0, width-5-lipgloss.Width(title)))+"╮")}
+	for _, l := range slices.Concat([]string{""}, lines, []string{""}) {
+		out = append(out, edge.Render("│  ")+clampView(l, inner, 1, c.surfaceBg)+edge.Render("  │"))
+	}
+	return strings.Join(append(out, edge.Render("╰"+strings.Repeat("─", width-2)+"╯")), "\n")
+}
