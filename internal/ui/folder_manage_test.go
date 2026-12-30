@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
@@ -1005,5 +1006,122 @@ func TestInboxIsAlwaysInUnifiedInbox(t *testing.T) {
 	}
 	if prefs, _ := database.ListMailboxPrefs(); len(prefs) != 0 {
 		t.Fatalf("no pref should be stored: %v", prefs)
+	}
+}
+
+// Background sync keeps a folder current like an inbox, and nothing more: it
+// stays out of the Unified Inbox and sends no notifications (#332).
+func TestBackgroundSyncFolder(t *testing.T) {
+	m, database, accountID := folderManageModel(t)
+	m.cfg.Display.Notifications = true
+	workID, inboxID := mailboxIDByName(t, m, "Work"), mailboxIDByName(t, m, "INBOX")
+	alphaID := mailboxIDByName(t, m, "Work/Projects/Alpha")
+	for i := range m.mailboxes {
+		m.mailboxes[i].UnreadCount = 3
+	}
+	unified := m.unifiedUnreadCount()
+	label := func(m Model) string {
+		for i, r := range m.sidebarRows {
+			if r.kind == rowKindMailbox && r.mailboxID == workID {
+				m.sidebarCursor = i
+			}
+		}
+		for _, item := range m.sidebarContextItems() {
+			if item.id == "background-sync" {
+				return fmt.Sprint(item.label, " ", item.enabled)
+			}
+		}
+		return ""
+	}
+	// syncs lists which of the two folders each automatic path fetches.
+	syncs := func(m Model, start func(*Model)) string {
+		m.syncing = map[int64]bool{}
+		start(&m)
+		return fmt.Sprintf("inbox %v, work %v, other %v", m.syncing[inboxID], m.syncing[workID], m.syncing[alphaID])
+	}
+	paths := map[string]func(*Model){
+		"launch": func(m *Model) { m.startSyncTimers(false) },
+		"sweep":  func(m *Model) { m.syncInboxesNowCmd() },
+		"timer": func(m *Model) {
+			next, _ := m.Update(AutoSyncMsg{AccountID: accountID})
+			*m = next.(Model)
+		},
+	}
+	check := func(m Model, on bool) {
+		t.Helper()
+		for name, start := range paths {
+			if got, want := syncs(m, start), fmt.Sprintf("inbox true, work %v, other false", on); got != want {
+				t.Errorf("%s with background sync %v: %s", name, on, got)
+			}
+		}
+		wantPoll := pushSafetyPollInterval
+		if on {
+			wantPoll = idleFallbackPollInterval
+		}
+		if got, _ := m.pollInterval(accountID, 0); got != wantPoll {
+			t.Errorf("push account polls every %v, want %v", got, wantPoll)
+		}
+		if work := m.mailboxByID(workID); m.shouldAutoSyncFolder(*work) == on {
+			t.Errorf("resting on the folder should fetch it only without background sync (%v)", on)
+		}
+		if got := m.unifiedUnreadCount(); got != unified {
+			t.Errorf("unified unread = %d, want %d", got, unified)
+		}
+		if m.syncsQuietly(workID) != on || m.syncsQuietly(inboxID) || m.syncsQuietly(alphaID) {
+			t.Errorf("only the background folder should be quiet (%v)", on)
+		}
+		if got := strings.Contains(ansi.Strip(m.renderAccountsPane()), "(synced)"); got != on {
+			t.Errorf("sidebar mark shown = %v, want %v", got, on)
+		}
+	}
+	check(m, false)
+
+	cursorOnMailbox(t, &m, workID)
+	next, _ := m.executeCommand("background-sync")
+	m = next.(Model)
+	if prefs, _ := database.ListMailboxPrefs(); !prefs[accountID]["Work"].BackgroundSync {
+		t.Fatalf("not stored: %+v", prefs)
+	}
+	if !m.syncing[workID] {
+		t.Error("turning it on should fetch the folder at once")
+	}
+	check(m, true)
+	if got := label(m); got != "Stop background sync true" {
+		t.Errorf("menu = %q", got)
+	}
+
+	// Hiding the folder does not stop it.
+	hidden := m
+	hidden.mailboxPrefs = map[int64]map[string]db.MailboxPref{accountID: {"Work": {BackgroundSync: true, Hidden: true}}}
+	if got := syncs(hidden, paths["timer"]); got != "inbox true, work true, other false" {
+		t.Errorf("hidden: %s", got)
+	}
+	// In the Unified Inbox the folder is as loud as an inbox, and unmarked.
+	both := m
+	both.mailboxPrefs = map[int64]map[string]db.MailboxPref{accountID: {"Work": {BackgroundSync: true, Unified: true}}}
+	both.rebuildSidebar()
+	if both.syncsQuietly(workID) || strings.Contains(ansi.Strip(both.renderAccountsPane()), "(synced)") || label(both) != "Sync in background false" {
+		t.Errorf("included folder: quiet %v, menu %q", both.syncsQuietly(workID), label(both))
+	}
+	cursorOnMailbox(t, &both, workID)
+	next, _ = both.executeCommand("background-sync")
+	if !next.(Model).statusErr {
+		t.Error("an included folder already syncs, so the command should say so")
+	}
+	// A manual-only account ignores the setting.
+	manual := m
+	manual.cfg.Accounts = []config.AccountConfig{{Name: "Personal", SyncMinutes: -1}}
+	for name, start := range paths {
+		if got := syncs(manual, start); got != "inbox false, work false, other false" {
+			t.Errorf("manual-only account, %s: %s", name, got)
+		}
+	}
+
+	cursorOnMailbox(t, &m, workID)
+	next, _ = m.executeCommand("background-sync")
+	m = next.(Model)
+	check(m, false)
+	if got := label(m); got != "Sync in background true" {
+		t.Errorf("menu = %q", got)
 	}
 }

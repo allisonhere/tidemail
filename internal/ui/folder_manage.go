@@ -784,6 +784,42 @@ func (m Model) toggleUnifiedSelectedFolder() (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
+// toggleBackgroundSyncSelectedFolder keeps the folder under the cursor current
+// the way an inbox is, or stops doing so, without including it in the Unified
+// Inbox. Local to TideMail.
+func (m Model) toggleBackgroundSyncSelectedFolder() (tea.Model, tea.Cmd) {
+	_, mb, ok := m.sidebarFolderTarget()
+	if !ok || mb == nil {
+		m.setStatus("select a folder to sync in the background", false)
+		return m, m.clearStatusCmd()
+	}
+	if m.inUnifiedInbox(*mb) {
+		m.setStatus("the Inbox and folders in Unified Inbox already sync in the background", true)
+		return m, m.clearStatusCmd()
+	}
+	on := !m.mailboxPrefs[mb.AccountID][mb.Name].BackgroundSync
+	if m.db != nil {
+		if err := m.db.SetMailboxBackgroundSync(mb.AccountID, mb.Name, on); err != nil {
+			m.setStatus("background sync setting failed: "+err.Error(), true)
+			return m, m.clearStatusCmd()
+		}
+	}
+	m.setPref(mb.AccountID, mb.Name, func(p *db.MailboxPref) { p.BackgroundSync = on })
+	m.rebuildSidebar()
+	m.cursorToMailbox(mb.ID)
+	cmds := []tea.Cmd{m.scheduleNextSync(mb.AccountID)}
+	switch {
+	case !on:
+		m.setStatus("background sync stopped for this folder", false)
+	case !m.syncsAutomatically(mb.AccountID):
+		m.setStatus("saved, but this account syncs only when you ask (sync_minutes = -1)", false)
+	default:
+		m.setStatus("folder syncs in the background (only in TideMail)", false)
+		cmds = append(cmds, m.syncInboxCmd(mb.ID, false))
+	}
+	return m, tea.Batch(append(cmds, m.clearStatusCmd())...)
+}
+
 // folderSiblings returns the sidebar row indexes of the folders that share the
 // cursor row's parent, in display order.
 func (m Model) folderSiblings(i int) []int {

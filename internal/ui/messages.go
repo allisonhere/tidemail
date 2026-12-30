@@ -13,6 +13,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/mailtag"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 func (m *Model) renderMessagesPane() string {
@@ -35,7 +36,7 @@ func (m *Model) renderMessagesPane() string {
 			}
 			if i == m.messageCursor {
 				style = msgSelected
-				prefix = "→ "
+				prefix = cursorRowPrefix(prefix)
 			}
 			rows = append(rows, style.Width(w).Render(renderArticleRow(prefix, m.messageRowStar(false), unescapeDisplayText(draftSubject(draft)), age, w)))
 		}
@@ -127,17 +128,17 @@ func (m *Model) renderMessagesPane() string {
 					style = style.Foreground(selFg)
 				}
 			}
-			if cursor {
-				dot = "→ "
-			}
-			// Pending feedback replaces the unread/cursor marker in place so the
-			// prefix keeps its two-cell width; the row highlight marks the cursor.
+			// Pending feedback replaces the row's marker in place so the prefix
+			// keeps its two-cell width.
 			pendingThread := thread
 			if m.threadExpanded(thread) {
 				pendingThread = messageThread{}
 			}
 			if m.rowReadPending(msg2, pendingThread) {
 				dot = m.pendingReadIndicator() + " "
+			}
+			if cursor {
+				dot = cursorRowPrefix(dot)
 			}
 			subject := m.messageRowTitle(msg2)
 			rowSelected, accountRow := msgSelected, false
@@ -750,6 +751,16 @@ func applyMessageRowState(style, selected lipgloss.Style, starred, cursor bool, 
 		return selected
 	}
 	return style
+}
+
+// cursorRowPrefix is a row's marker while the cursor is on it. The row highlight
+// shows the cursor, so the marker stays as it is. Without color there is no
+// highlight, and an arrow takes the space after the marker.
+func cursorRowPrefix(prefix string) string {
+	if lipgloss.ColorProfile() != termenv.Ascii {
+		return prefix
+	}
+	return strings.TrimSuffix(prefix, " ") + "→"
 }
 
 func (m *Model) messageRowPrefix(read bool) string {

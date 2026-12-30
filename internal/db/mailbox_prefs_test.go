@@ -47,7 +47,7 @@ func TestMailboxPrefsRoundTripAndFollowRename(t *testing.T) {
 	}
 }
 
-func TestMailboxHiddenAndUnifiedAreIndependent(t *testing.T) {
+func TestMailboxPrefSettersAreIndependent(t *testing.T) {
 	d := newTestDB(t)
 	acc, err := d.AddAccount("", "Personal", "")
 	if err != nil {
@@ -59,11 +59,21 @@ func TestMailboxHiddenAndUnifiedAreIndependent(t *testing.T) {
 	if err := d.SetMailboxUnified(acc, "Unbekannt", true); err != nil {
 		t.Fatal(err)
 	}
+	if err := d.SetMailboxBackgroundSync(acc, "Unbekannt", true); err != nil {
+		t.Fatal(err)
+	}
 	prefs, err := d.ListMailboxPrefs()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := prefs[acc]["Unbekannt"]; !got.Hidden || !got.Unified {
+	if got := prefs[acc]["Unbekannt"]; !got.Hidden || !got.Unified || !got.BackgroundSync {
 		t.Fatalf("one setter cleared the other: %+v", got)
+	}
+	if err := d.SetMailboxBackgroundSync(acc, "Unbekannt", false); err != nil {
+		t.Fatal(err)
+	}
+	prefs, _ = d.ListMailboxPrefs()
+	if got := prefs[acc]["Unbekannt"]; !got.Hidden || !got.Unified || got.BackgroundSync {
+		t.Fatalf("turning background sync off: %+v", got)
 	}
 }

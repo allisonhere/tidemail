@@ -10,6 +10,9 @@ import (
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 func readPendingModel(t *testing.T) (Model, chan struct{}, chan error) {
@@ -234,8 +237,13 @@ func TestServerConfirmedReadConcurrentAndFailure(t *testing.T) {
 	if len(m.pendingReads) != 1 || m.readVersion != version || !m.messages[1].Read {
 		t.Fatal("stale completion affected newer operation")
 	}
+	// In color the highlight alone marks the cursor row.
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	pane := ansi.Strip(m.renderMessagesPane())
+	lipgloss.SetColorProfile(previous)
 	pendingRow := ""
-	for _, line := range strings.Split(m.renderMessagesPane(), "\n") {
+	for _, line := range strings.Split(pane, "\n") {
 		if strings.Contains(line, m.pendingReadIndicator()+" ") {
 			pendingRow = line
 		}

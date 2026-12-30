@@ -79,15 +79,56 @@ func TestSelectedStarredMessageKeepsHighlightAcrossEntireRow(t *testing.T) {
 	}
 }
 
-func TestCurrentMessageRowUsesRightArrowPrefix(t *testing.T) {
-	m := NewModel(nil, config.DefaultConfig(), "dev", false)
-	m.width = 80
-	m.height = 20
-	m.filteredMessages = []db.Message{{ID: 1, Subject: "Current", Date: time.Now()}}
-
-	view := ansi.Strip(m.renderMessagesPane())
-	if !strings.Contains(view, "→ ") {
-		t.Fatalf("current message row should have a right arrow prefix, got %q", view)
+// The cursor row keeps its own marker (#331). Without color nothing else shows
+// the cursor, so an arrow follows the marker there.
+func TestCursorRowKeepsItsMarker(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+	unread := db.Message{ID: 1, Subject: "Current", Date: time.Now()}
+	read, answered := unread, unread
+	read.Read = true
+	answered.Read, answered.Flags = true, []string{`\Answered`}
+	for name, tc := range map[string]struct {
+		msg            db.Message
+		plain, noIcons bool
+		selected       bool
+		want           string
+	}{
+		"unread":             {msg: unread, want: "⬤"},
+		"read":               {msg: read, want: "·"},
+		"answered":           {msg: answered, want: "↪"},
+		"selected":           {msg: unread, selected: true, want: "✓"},
+		"unread, plain":      {msg: unread, plain: true, want: "*"},
+		"read, plain":        {msg: read, plain: true, want: "-"},
+		"selected, plain":    {msg: read, plain: true, selected: true, want: "✓"},
+		"unread, no icons":   {msg: unread, noIcons: true, want: "o"},
+		"answered, no icons": {msg: answered, noIcons: true, want: "r"},
+		"read, no icons":     {msg: read, noIcons: true, want: " "},
+	} {
+		for profile, after := range map[termenv.Profile]string{termenv.TrueColor: " ", termenv.ANSI: " ", termenv.Ascii: "→"} {
+			lipgloss.SetColorProfile(profile)
+			cfg := config.DefaultConfig()
+			cfg.Display.Icons = !tc.noIcons
+			m := NewModel(nil, cfg, "dev", false)
+			m.styles.PlainUI = tc.plain
+			m.width, m.height = 80, 20
+			m.filteredMessages = []db.Message{tc.msg}
+			if tc.selected {
+				m.selectedMessages = map[int64]bool{tc.msg.ID: true}
+			}
+			line := ""
+			for _, l := range strings.Split(ansi.Strip(m.renderMessagesPane()), "\n") {
+				if strings.Contains(l, "Current") {
+					line = l
+				}
+			}
+			if want := tc.want + after; !strings.Contains(strings.SplitN(line, "Current", 2)[0], want) {
+				t.Errorf("%s, profile %v: row %q, want marker %q", name, profile, line, want)
+			}
+			if strings.Contains(line, "→") != (profile == termenv.Ascii) {
+				t.Errorf("%s, profile %v: arrow in %q", name, profile, line)
+			}
+		}
 	}
 }
 

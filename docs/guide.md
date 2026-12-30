@@ -282,6 +282,8 @@ When a reply is sent, TideMail marks the original as answered on the server,
 in every folder it is in, so other mail clients see it too, and messages you
 answered from another client show it here after the next sync. An unread
 message keeps its unread marker even if it has been answered.
+The highlighted row keeps its own marker: unread, read, answered, or `✓` when
+selected. On a terminal without color, `→` after the marker shows the cursor.
 
 In the message list, press `Space` to select several messages. You can then
 archive them with `a`, delete them with `d`, move them with `m`, or mark them as
@@ -807,6 +809,15 @@ deleting, and moving messages still work. In the left pane:
   Inbox, so an account with an included folder also checks for new mail every
   5 minutes. This is useful on WEB.DE, GMX and Mail.com, which put mail from
   senders not in your address book into a separate `Unbekannt` folder.
+- "Sync in background" (right-click a folder, or the command palette) keeps a
+  folder current without adding it to the Unified Inbox: useful for mailing lists
+  or a shared folder you only look at now and then. It syncs when the Inbox does,
+  or every 5 minutes on push accounts, and is marked `(synced)` in the sidebar.
+  Its mail stays out of the Unified Inbox and Needs You, and new mail there sends
+  no desktop notification. Hiding the folder does not stop it; "Stop background
+  sync" does. The setting is local to TideMail, and accounts that sync only when
+  asked (`sync_minutes = -1`) ignore it. Each folder adds a sync every time the
+  account checks for mail, so turn it on only where you need it.
 - `Shift+K` / `Shift+J` walk the selected folder up or down the tree one row at a
   time, and it is shown indented while it is inside a parent. Passing a sibling
   just reorders it (the order is local to TideMail, and the move picker, `m`,
@@ -830,7 +841,8 @@ deleting, and moving messages still work. In the left pane:
 
 The command palette has matching entries: New folder, Rename selected folder,
 Delete selected folder, Hide or unhide selected folder, Include or remove
-selected folder in Unified Inbox, and Show hidden folders.
+selected folder in Unified Inbox, Start or stop background sync of selected
+folder, and Show hidden folders.
 
 #### Emptying Trash and Junk
 
@@ -2635,7 +2647,7 @@ advancement retains its next target through that reconciliation. Passive refresh
 continue to preserve message identity. A pending message's row number can shift
 as other completed messages move.
 
-The indicator takes the place of the row's unread or cursor marker until the
+The indicator takes the place of the row's marker until the
 server confirms, so the row does not shift; the highlight still marks the
 cursor row. A collapsed parent shows pending while any member in the current
 result is pending, and refuses another conversation toggle until those operations

@@ -4,6 +4,22 @@ Please report bugs ;)
 
 All notable changes to TideMail are documented in this file.
 
+## Unreleased
+
+### Added
+
+- **Sync in background** (right-click a folder, or the command palette) keeps a
+  folder current without adding it to the Unified Inbox. New mail there sends no
+  desktop notification. Suggested by [@cm4rs](https://github.com/cm4rs)
+  ([#332](https://github.com/allisonhere/tidemail/issues/332)).
+
+### Fixed
+
+- The highlighted message keeps its unread, answered and `✓` selected markers.
+  The `→` cursor used to cover them. Reported by
+  [@cm4rs](https://github.com/cm4rs)
+  ([#331](https://github.com/allisonhere/tidemail/issues/331)).
+
 ## v1.17.0
 
 ### Security

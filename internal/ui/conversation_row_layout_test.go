@@ -72,7 +72,12 @@ func TestConversationRowColumnsMatchOrdinaryMessages(t *testing.T) {
 							t.Fatal("parent sender shifted")
 						}
 						// The status marker occupies exactly the same cells as in flat mode.
-						if got, want := ansi.Cut(ansi.Strip(parent), 1, 3), ansi.Cut(ansi.Strip(baseline), 1, 3); got != want {
+						// A collapsed parent is unread while any reply in it is.
+						want := ansi.Cut(ansi.Strip(baseline), 1, 3)
+						if !expanded {
+							want = m.messageRowPrefix(false)
+						}
+						if got := ansi.Cut(ansi.Strip(parent), 1, 3); got != want {
 							t.Fatalf("status changed: %q, want %q", got, want)
 						}
 						if starred {
@@ -80,7 +85,8 @@ func TestConversationRowColumnsMatchOrdinaryMessages(t *testing.T) {
 							if plain {
 								star = "*"
 							}
-							if rowTextColumn(t, parent, star) != rowTextColumn(t, baseline, star) {
+							// Past the status marker, which is also * in the plain theme.
+							if rowTextColumn(t, ansi.TruncateLeft(parent, 3, ""), star) != rowTextColumn(t, ansi.TruncateLeft(baseline, 3, ""), star) {
 								t.Fatal("star shifted or lost")
 							}
 						}

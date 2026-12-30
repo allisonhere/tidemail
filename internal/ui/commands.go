@@ -114,6 +114,7 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "show-hidden-folders", label: m.showHiddenFoldersLabel(), enabled: len(m.mailboxes) > 0},
 		{id: "sync", label: "Sync current mailbox", enabled: hasMailbox},
 		{id: "sync-all", label: "Sync all mailboxes", enabled: len(m.mailboxes) > 0},
+		{id: "background-sync", label: "Start or stop background sync of selected folder", enabled: hasMailbox},
 		{id: "accounts", label: "Manage accounts", enabled: true},
 		{id: "filters", label: "Manage filters (AI rules)", enabled: true},
 		{id: "clear-search-history", label: "Clear search history", enabled: m.db != nil},
@@ -265,6 +266,9 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 	case "unified-folder":
 		m.focused = paneAccounts
 		return m.toggleUnifiedSelectedFolder()
+	case "background-sync":
+		m.focused = paneAccounts
+		return m.toggleBackgroundSyncSelectedFolder()
 	case "show-hidden-folders":
 		return m.toggleShowHiddenFolders()
 	case "new-folder":

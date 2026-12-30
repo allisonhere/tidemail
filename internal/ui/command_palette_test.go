@@ -19,10 +19,11 @@ func TestCommandPaletteFiltersCommands(t *testing.T) {
 
 	m.commandInput.SetValue("sync")
 	items := m.filteredCommandItems()
-	if len(items) != 2 {
-		t.Fatalf("expected sync and sync-all commands, got %+v", items)
+	if len(items) != 3 {
+		t.Fatalf("expected the three sync commands, got %+v", items)
 	}
-	if items[0].id != "sync" || items[1].id != "sync-all" {
+	// Enter runs the first, so syncing now stays ahead of the background setting.
+	if items[0].id != "sync" || items[1].id != "sync-all" || items[2].id != "background-sync" {
 		t.Fatalf("unexpected filtered commands: %+v", items)
 	}
 }

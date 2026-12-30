@@ -5,6 +5,9 @@ type MailboxPref struct {
 	Hidden bool
 	// Unified includes the folder in the Unified Inbox (and everything that uses the inbox set).
 	Unified bool
+	// BackgroundSync keeps the folder current like an inbox without including
+	// it in the Unified Inbox.
+	BackgroundSync bool
 	// Order is the folder's position among its siblings; 0 means never
 	// reordered, which sorts after every explicitly ordered sibling.
 	Order int
@@ -12,7 +15,7 @@ type MailboxPref struct {
 
 // ListMailboxPrefs returns every stored preference, by account then folder name.
 func (db *DB) ListMailboxPrefs() (map[int64]map[string]MailboxPref, error) {
-	rows, err := db.Query(`SELECT account_id, name, hidden, sort_order, unified FROM mailbox_prefs`)
+	rows, err := db.Query(`SELECT account_id, name, hidden, sort_order, unified, background_sync FROM mailbox_prefs`)
 	if err != nil {
 		return nil, err
 	}
@@ -25,14 +28,15 @@ func (db *DB) ListMailboxPrefs() (map[int64]map[string]MailboxPref, error) {
 			hidden    int
 			order     int
 			unified   int
+			sync      int
 		)
-		if err := rows.Scan(&accountID, &name, &hidden, &order, &unified); err != nil {
+		if err := rows.Scan(&accountID, &name, &hidden, &order, &unified, &sync); err != nil {
 			return nil, err
 		}
 		if out[accountID] == nil {
 			out[accountID] = map[string]MailboxPref{}
 		}
-		out[accountID][name] = MailboxPref{Hidden: hidden != 0, Order: order, Unified: unified != 0}
+		out[accountID][name] = MailboxPref{Hidden: hidden != 0, Order: order, Unified: unified != 0, BackgroundSync: sync != 0}
 	}
 	return out, rows.Err()
 }
@@ -58,6 +62,14 @@ func (db *DB) SetMailboxUnified(accountID int64, name string, unified bool) erro
 	_, err := db.Exec(`
 		INSERT INTO mailbox_prefs (account_id, name, unified) VALUES (?, ?, ?)
 		ON CONFLICT(account_id, name) DO UPDATE SET unified = excluded.unified`, accountID, name, u)
+	return err
+}
+
+// SetMailboxBackgroundSync turns a folder's own background sync on or off.
+func (db *DB) SetMailboxBackgroundSync(accountID int64, name string, on bool) error {
+	_, err := db.Exec(`
+		INSERT INTO mailbox_prefs (account_id, name, background_sync) VALUES (?, ?, ?)
+		ON CONFLICT(account_id, name) DO UPDATE SET background_sync = excluded.background_sync`, accountID, name, on)
 	return err
 }
 

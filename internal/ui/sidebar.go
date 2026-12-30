@@ -288,6 +288,7 @@ func folderTreeRows(mbs []db.Mailbox, collapsed map[string]bool, view folderView
 		}
 		row.hidden = view.pref(mb).Hidden
 		row.unified = view.pref(mb).Unified
+		row.synced = view.pref(mb).BackgroundSync && !row.unified
 		row.collapsed = row.hasChildren && collapsed[folderCollapseKey(mb)]
 		rows = append(rows, row)
 		if row.collapsed {
@@ -894,6 +895,9 @@ func (m *Model) renderSidebarMailboxRow(mb db.Mailbox, row sidebarRow, selected 
 	}
 	if row.unified {
 		title += " (in Unified)"
+	}
+	if row.synced {
+		title += " (synced)"
 	}
 	indent := strings.Repeat("  ", row.depth)
 	prefix := "    "

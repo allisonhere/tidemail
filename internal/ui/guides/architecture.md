@@ -447,7 +447,7 @@ advancement retains its next target through that reconciliation. Passive refresh
 continue to preserve message identity. A pending message's row number can shift
 as other completed messages move.
 
-The indicator takes the place of the row's unread or cursor marker until the
+The indicator takes the place of the row's marker until the
 server confirms, so the row does not shift; the highlight still marks the
 cursor row. A collapsed parent shows pending while any member in the current
 result is pending, and refuses another conversation toggle until those operations

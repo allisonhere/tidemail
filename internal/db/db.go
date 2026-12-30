@@ -191,6 +191,7 @@ func (db *DB) migrate() error {
 			hidden     INTEGER NOT NULL DEFAULT 0,
 			sort_order INTEGER NOT NULL DEFAULT 0,
 			unified    INTEGER NOT NULL DEFAULT 0,
+			background_sync INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (account_id, name)
 		);
 
@@ -515,8 +516,10 @@ func (db *DB) migrate() error {
 	if err := db.ensureIntegerColumn("retention_policies", "months"); err != nil {
 		return err
 	}
-	if err := db.ensureIntegerColumn("mailbox_prefs", "unified"); err != nil {
-		return err
+	for _, column := range []string{"unified", "background_sync"} {
+		if err := db.ensureIntegerColumn("mailbox_prefs", column); err != nil {
+			return err
+		}
 	}
 	if err := db.migrateMessageFTS(); err != nil {
 		return err

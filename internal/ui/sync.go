@@ -511,21 +511,35 @@ func (m *Model) scheduleNextSync(accountID int64) tea.Cmd {
 
 // pollInterval is an account's background refresh interval. A push account
 // falls back to idleFallbackPollInterval when its server lacks IDLE, or when
-// it has a folder included in the Unified Inbox: IDLE watches only the inbox,
-// so that folder would otherwise wait for the 30-minute safety poll.
+// it has another folder to keep current: IDLE watches only the inbox, so that
+// folder would otherwise wait for the 30-minute safety poll.
 func (m Model) pollInterval(accountID int64, syncMinutes int) (time.Duration, bool) {
 	interval, ok := syncPollInterval(syncMinutes)
-	if ok && syncMinutes == 0 && (m.idleWatchers[accountID].unsupported || m.hasIncludedUnifiedFolder(accountID)) {
+	if ok && syncMinutes == 0 && (m.idleWatchers[accountID].unsupported || m.hasBackgroundFolder(accountID)) {
 		interval = idleFallbackPollInterval
 	}
 	return interval, ok
 }
 
-// hasIncludedUnifiedFolder reports whether an account has a non-inbox folder
-// included in the Unified Inbox.
-func (m Model) hasIncludedUnifiedFolder(accountID int64) bool {
+// syncsInBackground reports whether the timers and the launch sweep keep a folder
+// current: every inbox, the folders included in the Unified Inbox, and the ones
+// with background sync turned on.
+func (m Model) syncsInBackground(mb db.Mailbox) bool {
+	return m.inUnifiedInbox(mb) || m.mailboxPrefs[mb.AccountID][mb.Name].BackgroundSync
+}
+
+// syncsQuietly reports whether a folder is kept current only because background
+// sync is on for it. New mail there sends no desktop notification.
+func (m Model) syncsQuietly(mailboxID int64) bool {
+	mb := m.mailboxByID(mailboxID)
+	return mb != nil && m.syncsInBackground(*mb) && !m.inUnifiedInbox(*mb)
+}
+
+// hasBackgroundFolder reports whether an account has a folder other than an
+// inbox that syncs in the background.
+func (m Model) hasBackgroundFolder(accountID int64) bool {
 	for _, mb := range m.mailboxes {
-		if mb.AccountID == accountID && !isInboxMailbox(mb) && m.mailboxPrefs[accountID][mb.Name].Unified {
+		if mb.AccountID == accountID && !isInboxMailbox(mb) && m.syncsInBackground(mb) {
 			return true
 		}
 	}
@@ -552,13 +566,13 @@ func (m *Model) startSyncTimers(showProgress bool) tea.Cmd {
 		if cmd := m.scheduleNextSync(acc.ID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		// Also trigger an immediate sync for every inbox and included folder on
+		// Also trigger an immediate sync for every background folder on
 		// startup, so the user sees fresh mail without waiting for the first timer tick.
 		if !m.syncsAutomatically(acc.ID) {
 			continue
 		}
 		for _, mb := range m.mailboxes {
-			if mb.AccountID == acc.ID && m.inUnifiedInbox(mb) {
+			if mb.AccountID == acc.ID && m.syncsInBackground(mb) {
 				cmds = append(cmds, m.syncInboxCmd(mb.ID, showProgress))
 			}
 		}
@@ -584,14 +598,14 @@ func (m *Model) syncsAutomatically(accountID int64) bool {
 }
 
 // syncInboxesNowCmd kicks off an immediate one-shot sync of every inbox mailbox
-// and every folder included in the Unified Inbox.
+// and every other folder that syncs in the background.
 // Auto-sync timers (tea.Every) only fire after the first interval elapses, so
 // without this the app would show only cached mail on launch until the first
 // timer tick — call this on first load so fresh mail arrives right away.
 func (m *Model) syncInboxesNowCmd() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, mb := range m.mailboxes {
-		if m.inUnifiedInbox(mb) && m.syncsAutomatically(mb.AccountID) {
+		if m.syncsInBackground(mb) && m.syncsAutomatically(mb.AccountID) {
 			cmds = append(cmds, m.syncInboxCmd(mb.ID, true))
 		}
 	}
@@ -917,11 +931,11 @@ func (m *Model) rearmDeferredFolderSettle() tea.Cmd {
 }
 
 // shouldAutoSyncFolder reports whether resting on this folder should fetch it.
-// Inboxes and folders included in the Unified Inbox are excluded because the
-// timers and the IDLE watcher already cover them, and an account set to
+// Folders that sync in the background are excluded because the timers and the
+// IDLE watcher already cover them, and an account set to
 // manual-only is never touched in the background.
 func (m Model) shouldAutoSyncFolder(mb db.Mailbox) bool {
-	if m.inUnifiedInbox(mb) {
+	if m.syncsInBackground(mb) {
 		return false
 	}
 	for _, acc := range m.accounts {

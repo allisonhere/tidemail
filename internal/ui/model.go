@@ -73,6 +73,7 @@ type sidebarRow struct {
 	collapsed   bool // subfolders hidden
 	hidden      bool // hidden by the user (only listed while hidden folders are shown)
 	unified     bool // included in the Unified Inbox by the user
+	synced      bool // kept current by its own background sync setting
 }
 
 type overlayMode int
@@ -1470,7 +1471,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Auto-sync: log to buffer silently (no status bar spam).
 			m.addToLog(fmt.Sprintf("auto-synced %d new (%v)", msg.NewCount, msg.Total.Round(time.Millisecond)), false)
 		}
-		if len(msg.NewMessages) > 0 && !msg.Manual && m.cfg.Display.Notifications {
+		if len(msg.NewMessages) > 0 && !msg.Manual && m.cfg.Display.Notifications && !m.syncsQuietly(msg.MailboxID) {
 			cmds = append(cmds, m.notifyCmd(msg.MailboxID, msg.NewMessages))
 		}
 		// Genuinely new mail only; cold syncs are skipped inside.
@@ -1674,7 +1675,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		for _, mb := range m.mailboxes {
-			if mb.AccountID == msg.AccountID && m.inUnifiedInbox(mb) {
+			if mb.AccountID == msg.AccountID && m.syncsInBackground(mb) {
 				cmds = append(cmds, m.syncMailboxCmd(mb.ID, false))
 			}
 		}

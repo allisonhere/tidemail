@@ -23,6 +23,8 @@ When a reply is sent, TideMail marks the original as answered on the server,
 in every folder it is in, so other mail clients see it too, and messages you
 answered from another client show it here after the next sync. An unread
 message keeps its unread marker even if it has been answered.
+The highlighted row keeps its own marker: unread, read, answered, or `✓` when
+selected. On a terminal without color, `→` after the marker shows the cursor.
 
 ## Working with several messages
 

@@ -53,6 +53,7 @@ func (m Model) sidebarContextItems() []commandItem {
 	case rowKindMailbox:
 		hide := "Hide folder"
 		unified, canUnify := "Include in Unified Inbox", true
+		background, canSync := "Sync in background", true
 		if mb := m.mailboxByID(row.mailboxID); mb != nil {
 			pref := m.mailboxPrefs[mb.AccountID][mb.Name]
 			if pref.Hidden {
@@ -63,6 +64,11 @@ func (m Model) sidebarContextItems() []commandItem {
 			} else if pref.Unified {
 				unified = "Remove from Unified Inbox"
 			}
+			// Those already sync in the background.
+			canSync = !m.inUnifiedInbox(*mb)
+			if canSync && pref.BackgroundSync {
+				background = "Stop background sync"
+			}
 		}
 		items := []commandItem{
 			{id: "sync", label: "Sync folder", enabled: true},
@@ -70,6 +76,7 @@ func (m Model) sidebarContextItems() []commandItem {
 			{id: "rename-folder", label: "Rename folder", enabled: true},
 			{id: "hide-folder", label: hide, enabled: true},
 			{id: "unified-folder", label: unified, enabled: canUnify},
+			{id: "background-sync", label: background, enabled: canSync},
 			{id: "delete-folder", label: "Delete folder", enabled: true},
 		}
 		// Trash and Junk add Empty after the folder's own entries.

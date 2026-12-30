@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -647,5 +648,40 @@ func TestEarlyClickReplayThenReconcile(t *testing.T) {
 	m = reconcileNotificationsNow(t, m)
 	if len(conn.closedIDs) != 1 || conn.closedIDs[0] != 12 || len(m.pendingNotifyActions[3]) != 1 {
 		t.Fatalf("closed = %#v, pending = %#v; want only the replayed notification closed", conn.closedIDs, m.pendingNotifyActions)
+	}
+}
+
+// A folder kept current by background sync alone stays quiet (#332).
+func TestBackgroundSyncedFolderSendsNoNotification(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux sends through the notifier")
+	}
+	for name, tc := range map[string]struct {
+		pref db.MailboxPref
+		want bool
+	}{
+		"ordinary folder":  {db.MailboxPref{}, true},
+		"background sync":  {db.MailboxPref{BackgroundSync: true}, false},
+		"in Unified Inbox": {db.MailboxPref{BackgroundSync: true, Unified: true}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PATH", t.TempDir()) // never the real notify-send
+			f := newUndoTestFixture(t, 1)
+			m := f.model
+			conn := newFakeNotifyConn()
+			m.notifier = conn
+			m.cfg.Display.Notifications = true
+			for i := range m.mailboxes {
+				if m.mailboxes[i].ID == f.source.ID {
+					m.mailboxes[i].Name = "Lists"
+					m.setPref(m.mailboxes[i].AccountID, "Lists", func(p *db.MailboxPref) { *p = tc.pref })
+				}
+			}
+			_, cmd := m.Update(MailboxSyncedMsg{MailboxID: f.source.ID, NewCount: 1, NewMessages: f.messages[:1]})
+			runCmd(cmd)
+			if got := conn.actions != nil; got != tc.want {
+				t.Fatalf("notified = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
