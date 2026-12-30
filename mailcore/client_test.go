@@ -674,10 +674,11 @@ func (s *fakeSMTP) snapshot() (from string, rcpt []string, data string) {
 func TestSendDeliversToAllRecipients(t *testing.T) {
 	srv, account := startSMTP(t, false)
 	msg := OutgoingMessage{
-		From:    "me@example.test",
-		To:      []string{"to@example.test"},
-		CC:      []string{"cc@example.test"},
-		BCC:     []string{"bcc@example.test"},
+		From: "me@example.test",
+		To:   []string{"to@example.test"},
+		CC:   []string{"cc@example.test"},
+		// Not "bcc", which the random hex in a Message-ID can end in.
+		BCC:     []string{"hidden@example.test"},
 		Subject: "Quarterly numbers",
 		Body:    "see attached",
 		Attachments: []OutgoingAttachment{
@@ -699,7 +700,7 @@ func TestSendDeliversToAllRecipients(t *testing.T) {
 			t.Errorf("message data is missing %q", want)
 		}
 	}
-	if strings.Contains(data, "bcc@example.test") {
+	if strings.Contains(data, "hidden@example.test") {
 		t.Error("Bcc recipients must not appear in the message headers")
 	}
 }
