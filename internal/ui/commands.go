@@ -122,6 +122,9 @@ func (m Model) mainCommandItems() []commandItem {
 		{id: "shortcuts", label: "Change keyboard shortcuts", enabled: true},
 		{id: "support", label: "Support Tidemail", enabled: true},
 	}
+	for _, jump := range jumpTitles {
+		items = append(items, commandItem{id: jump.id, label: jump.title, enabled: true})
+	}
 	if m.serverSearchAvailable() && m.serverSearchCancel == nil {
 		items = append(items, commandItem{id: "search-servers", label: "Search mail servers for the current query", enabled: true})
 	}
@@ -237,6 +240,9 @@ func (m Model) executeCommand(id string) (tea.Model, tea.Cmd) {
 			return m, m.openReaderLink(m.commandPaletteLinks[i])
 		}
 		return m, nil
+	}
+	if isJump(id) {
+		return m.jump(id)
 	}
 	switch id {
 	case "email-layout":

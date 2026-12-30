@@ -217,7 +217,7 @@ func (m shortcutEditor) changes() (n, without int) {
 		if s.changed() {
 			n++
 		}
-		if len(s.keys) == 0 {
+		if len(s.keys) == 0 && len(s.def) > 0 {
 			without++
 		}
 	}
@@ -672,17 +672,13 @@ func (m shortcutEditor) commit(keys []string, extra string) (shortcutEditor, tea
 		m.snapshot("change " + s.name)
 	}
 	m.mode = scBrowse
-	var names []string
-	for _, k := range keys {
-		names = append(names, prettyKey(k))
-	}
 	for _, k := range keys {
 		if does := textBoxUse(*s, k); does != "" && !slices.Contains(s.keys, k) {
 			extra += " In text boxes it no longer " + does + "."
 		}
 	}
 	s.keys = keys
-	m.toast = s.name + " is now " + strings.Join(names, " or ") + "." + extra + " Press Backspace to undo."
+	m.toast = s.name + " is now " + keyList(keys, " or ") + "." + extra + " Press Backspace to undo."
 	m.refresh()
 	m.fresh = true
 	return m, nil

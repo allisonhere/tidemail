@@ -2569,6 +2569,9 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.resetHelpVP()
 		return m, nil
 
+	case isJump(act):
+		return m.jump(act)
+
 	case act == "Outbox":
 		m.openOutbox()
 		return m, nil

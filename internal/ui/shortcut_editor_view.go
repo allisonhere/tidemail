@@ -209,7 +209,11 @@ func (m shortcutEditor) changedColor() lipgloss.Color {
 func (m shortcutEditor) caps(p *scPen, s shortcut, selected bool) {
 	c := m.chrome
 	if len(s.keys) == 0 {
-		p.put(c.errorFg, "no key")
+		if len(s.def) == 0 {
+			p.put(c.muted, "not set")
+		} else {
+			p.put(c.errorFg, "no key")
+		}
 	}
 	for i, k := range s.keys {
 		if i > 0 {
@@ -325,11 +329,7 @@ func (m shortcutEditor) facts(width int) []string {
 	p := pen()
 	m.caps(p, *s, true)
 	if s.changed() {
-		var was []string
-		for _, k := range s.def {
-			was = append(was, prettyKey(k))
-		}
-		p.put(c.muted, "   was "+strings.Join(was, " or "))
+		p.put(c.muted, "   was "+keyList(s.def, " or "))
 	} else if s.fixed != "" {
 		p.put(c.muted, "   "+s.fixed)
 	}
@@ -408,11 +408,11 @@ func (m shortcutEditor) actions() []string {
 		add("Delete", "remove "+prettyKey(s.keys[m.slot]))
 	}
 	if s.changed() {
-		var was []string
-		for _, k := range s.def {
-			was = append(was, prettyKey(k))
+		if len(s.def) == 0 {
+			add("Backspace", "take the key away")
+		} else {
+			add("Backspace", "go back to "+keyList(s.def, " or "))
 		}
-		add("Backspace", "go back to "+strings.Join(was, " or "))
 	}
 	return out
 }
@@ -628,21 +628,11 @@ func (m shortcutEditor) dialog(width int) string {
 			if shown++; shown > 8 {
 				continue
 			}
-			names := func(keys []string) string {
-				var out []string
-				for _, k := range keys {
-					out = append(out, prettyKey(k))
-				}
-				if len(out) == 0 {
-					return "no key"
-				}
-				return strings.Join(out, "/")
-			}
 			fg := m.changedColor()
-			if len(a.keys) == 0 {
+			if len(a.keys) == 0 && len(a.def) > 0 {
 				fg = c.errorFg
 			}
-			p := pen().put(c.text, truncate(a.name, 23)).to(24).put(c.muted, names(m.saved[i])+" → ").bold(fg, names(a.keys))
+			p := pen().put(c.text, truncate(a.name, 23)).to(24).put(c.muted, keyList(m.saved[i], "/")+" → ").bold(fg, keyList(a.keys, "/"))
 			lines = append(lines, clampView(p.String(), inner, 1, c.surfaceBg))
 		}
 		if shown > 8 {

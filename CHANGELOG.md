@@ -19,6 +19,11 @@ All notable changes to TideMail are documented in this file.
   `config.toml`. Suggested by [@vitallish](https://github.com/vitallish), whose
   `[keys]` table it builds on
   ([#334](https://github.com/allisonhere/tidemail/discussions/334)).
+- `Home` and `End` go to the top and bottom of the message list, the folder list and
+  the open message. New jumps go straight to a pane, Inbox, Unified Inbox, Waiting on
+  Them or Trash: they are in the command palette, and Keyboard shortcuts can give
+  them keys. Suggested by [@assistcontrol](https://github.com/assistcontrol)
+  ([#335](https://github.com/allisonhere/tidemail/discussions/335)).
 
 ### Fixed
 

@@ -152,3 +152,12 @@ ResizeAccountsNarrow,shift+left,shift+←,narrow the accounts pane,main
 ResizeAccountsWide,shift+right,shift+→,widen the accounts pane,main
 ResizeMessagesShorter,shift+up,shift+↑,shorter message list,main
 ResizeMessagesTaller,shift+down,shift+↓,taller message list,main
+GoTop,home,home,"first row; in the reader, the start of the message",main
+GoBottom,end,end,"last row (again loads older mail); in the reader, the end of the message",main
+GoFolders,,,go to the folder list (no key until you set one),main
+GoMessages,,,go to the message list (no key until you set one),main
+GoReader,,,go to the open message (no key until you set one),main
+GoInbox,,,go to the Inbox of the account you're in (no key until you set one),main
+GoUnified,,,go to Unified Inbox (no key until you set one),main
+GoWaiting,,,go to Waiting on Them (no key until you set one),main
+GoTrash,,,go to the Trash of the account you're in (no key until you set one),main

@@ -23,6 +23,15 @@ Help|Help|Everywhere|mrf||Show the shortcuts and guides.
 Quit|Quit|Everywhere|mrf||Close TideMail.
 UpdateInstall|Install an update|Everywhere|mrf||Install the TideMail update that is offered.
 UpdateIgnore|Skip an update|Everywhere|mf||Stop offering this update.
+GoTop|Go to the top|Jumps|mrf||Go to the first row, or the start of the message.
+GoBottom|Go to the bottom|Jumps|mrf||Go to the last row, or the end of the message.
+GoFolders|Folder list|Jumps|mrf||Go to the folder list.
+GoMessages|Message list|Jumps|mrf||Go to the message list.
+GoReader|Open message|Jumps|mrf||Go to the open message.
+GoInbox|Inbox|Jumps|mrf||Go to the Inbox of the account you're in.
+GoUnified|Unified Inbox|Jumps|mrf||Go to Unified Inbox.
+GoWaiting|Waiting on Them|Jumps|mrf||Go to the people you're waiting to hear from.
+GoTrash|Trash|Jumps|mrf||Go to the Trash of the account you're in.
 Reply|Reply|Messages|mr||Answer the sender.
 ReplyAll|Reply to everyone|Messages|mr||Answer the sender and everyone copied.
 Forward|Forward|Messages|mr||Send the message on to someone else.

@@ -70,7 +70,9 @@ func helpSections(keys KeyMap) []helpSection {
 				{keys.Search.Help().Key, "search cached messages (#github, #reply, #\"To Do\" match tags; from: to: cc: subject: limit a word to a header); find in content when content is focused"},
 				{keys.UnreadOnly.Help().Key, "toggle unread-only view outside the accounts pane"},
 				{keys.StarredFirst.Help().Key, "toggle starred-first sort outside the accounts pane"},
-				{keys.ToggleThreads.Help().Key, "toggle threaded conversations"},
+				{keys.ToggleThreads.Help().Key, "toggle threaded conversations: group replies, or show single messages"},
+				{keys.GoTop.Help().Key + "/" + keys.GoBottom.Help().Key, "first or last row; in the reader, the start or end of the message"},
+				{"Jumps", jumpHelp(keys)},
 			},
 		},
 		{

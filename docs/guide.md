@@ -2180,6 +2180,8 @@ plugin, see [`plugins.md`](plugins.md) and the Plugin API v1 docs in
 | `:` or `Ctrl+P` | Open the command palette. In a Vim compose body, `:` belongs to the editor, so use `Ctrl+P` for the palette. |
 | `m` | Move selected message(s) to folder/label (press `/` in the picker to fuzzy-filter every folder) |
 | `G` | Go to folder: fuzzy-filter all folders and the views above them (Unified Inbox, Needs You, Waiting on Them, Snoozed) and jump to one |
+| `Home` / `End` | First or last row of the focused pane; in the reader, the start or end of the message. `End` on the last message loads older mail. |
+| `g` | Group replies into conversations, or show single messages |
 | `c` | Compose (autosaves to Drafts as you type) |
 | `C` | Contacts manager |
 | `c` in Contacts | Compose to selected contact(s) |
@@ -2282,6 +2284,12 @@ In a window at least 108 columns wide and 26 rows high, a keyboard shows which k
 are in use, free, or can't be used where that shortcut works. It is a US layout. Hold
 Shift, Ctrl or Alt to see their keys; in terminals that don't report those keys on
 their own, `Space` flips through them.
+
+The **Jumps** go straight to the folder list, message list or open message, and to
+Inbox, Unified Inbox, Waiting on Them or Trash. They have no key until you give them
+one, and they are always in the command palette. Inbox and Trash are those of the
+account you're in; from Unified Inbox and the other views above the accounts, those
+of your default account.
 
 The arrows, `Enter`, `Esc`, `Tab`, `j`/`k`, the text editor's own keys and the keys
 of screens such as Filters and Contacts can't be changed. A shortcut that works

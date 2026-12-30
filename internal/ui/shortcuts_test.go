@@ -29,7 +29,7 @@ func keyPress(t *testing.T, k string) tea.KeyMsg {
 	t.Helper()
 	msg, ok := map[string]tea.KeyMsg{
 		" ": {Type: tea.KeySpace, Runes: []rune{' '}}, "shift+left": {Type: tea.KeyShiftLeft}, "shift+right": {Type: tea.KeyShiftRight},
-		"shift+up": {Type: tea.KeyShiftUp}, "shift+down": {Type: tea.KeyShiftDown}, "f12": {Type: tea.KeyF12},
+		"home": {Type: tea.KeyHome}, "end": {Type: tea.KeyEnd}, "shift+up": {Type: tea.KeyShiftUp}, "shift+down": {Type: tea.KeyShiftDown}, "f12": {Type: tea.KeyF12},
 	}[k]
 	if !ok {
 		if r := []rune(k); len(r) == 1 {
@@ -70,6 +70,7 @@ func shortcutTestModel(t *testing.T, screen rune) Model {
 	m.packagedBuild = true
 	m.cfg.Display.ActionableLinks = true
 	m.setViewportForCurrentRow()
+	m.viewport.Height = m.contentBodyHeight()
 	m.viewport.SetYOffset(5)
 	m.contentAttachments = []db.Attachment{{ID: 1, Filename: "a.txt", ContentType: "text/plain"}}
 	switch screen {
@@ -94,7 +95,7 @@ func TestEveryPaneShortcutMovesToItsNewKey(t *testing.T) {
 	nothingOn := map[rune]string{}
 	for _, s := range defaultShortcuts {
 		for _, screen := range s.screens {
-			if s.fixed != "" || !strings.ContainsRune("mrf", screen) || s.id == "ServerSearch" {
+			if s.fixed != "" || len(s.def) == 0 || !strings.ContainsRune("mrf", screen) || s.id == "ServerSearch" {
 				continue
 			}
 			t.Run(s.id+"/"+string(screen), func(t *testing.T) {
@@ -251,6 +252,9 @@ func TestKeysTableProblemsAreReportedAndSkipped(t *testing.T) {
 		"as people write it":      {config.KeyOverrides{"AttachFile": {"Ctrl+B"}}, "", "AttachFile", "ctrl+b"},
 		"shifted letter":          {config.KeyOverrides{"Archive": {"shift+e"}}, "", "Archive", "E"},
 		"two keys":                {config.KeyOverrides{"Archive": {"E", "f4"}}, "", "Archive", "E,f4"},
+		"Home stays with the top": {config.KeyOverrides{"GoTop": {"home", "f4"}}, "", "GoTop", "home,f4"},
+		"Home for something else": {config.KeyOverrides{"Archive": {"home"}}, "Home and End", "Archive", "a"},
+		"a jump":                  {config.KeyOverrides{"GoInbox": {"f4"}}, "", "GoInbox", "f4"},
 		"no key":                  {config.KeyOverrides{"Archive": {}}, "", "Archive", ""},
 		"swapped":                 {config.KeyOverrides{"Archive": {"m"}, "Move": {"a"}}, "", "Archive", "m"},
 		"same key, other screen":  {config.KeyOverrides{"PrevLink": {"n"}}, "", "PrevLink", "n"},

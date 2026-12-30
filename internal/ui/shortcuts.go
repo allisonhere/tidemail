@@ -85,6 +85,9 @@ func typesText(s shortcut) bool {
 
 // refusal says why a key can never be s's, or "".
 func refusal(s shortcut, k string) string {
+	if slices.Contains(s.def, k) { // Home and End go to the top and bottom
+		return ""
+	}
 	if why := reservedKeys[k]; why != "" {
 		return why
 	}
@@ -115,6 +118,18 @@ func textBoxUse(s shortcut, k string) string {
 		return ""
 	}
 	return textBoxKeys[k]
+}
+
+// keyList names a shortcut's keys: "Shift+F or Ctrl+S".
+func keyList(keys []string, or string) string {
+	if len(keys) == 0 {
+		return "not set"
+	}
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = prettyKey(k)
+	}
+	return strings.Join(names, or)
 }
 
 func screenNames(screens string) string {
