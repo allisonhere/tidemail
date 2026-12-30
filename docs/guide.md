@@ -1950,7 +1950,8 @@ the [tidemail-plugins](https://github.com/allisonhere/tidemail-plugins)
 repository. Select one and press `i` to install it, `u` to update it when a
 newer version exists, or `x` to remove an installed one. TideMail asks first and
 shows what the plugin will be able to do; it downloads from GitHub, checks the
-release's checksum, and never runs the plugin while installing. The new plugin
+download against a list signed with TideMail's release key, and never runs the
+plugin while installing. The new plugin
 appears in the list straight away, with automatic processing still off. The
 list is fetched only when you open it. Plugins from elsewhere can still be
 copied into the plugins directory by hand.

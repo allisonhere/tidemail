@@ -1,0 +1,191 @@
+{
+  "plugins": [
+    {
+      "id": "analytics",
+      "name": "TideMail Analytics",
+      "description": "A colorful read-only dashboard of your mail",
+      "version": "0.1.0",
+      "api": 1,
+      "permissions": {
+        "analytics_read": true,
+        "threads_query": true
+      },
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/analytics-0.1.0-darwin-amd64.tar.gz",
+          "sha256": "a457d0e164ebb33edc68569f3dd8bf92a50942b97fa495411a10e0908e2b306b"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/analytics-0.1.0-darwin-arm64.tar.gz",
+          "sha256": "0ebb2cfb6de4891434f2cfb9e26d2bcac9e2b4746d9f890cf2c034dd9ce9fef7"
+        },
+        "freebsd-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/analytics-0.1.0-freebsd-amd64.tar.gz",
+          "sha256": "481ffe8c8afb8cfdb63ff95680c6e09a8ea3df6736277f7a24fa9fdbca922946"
+        },
+        "freebsd-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/analytics-0.1.0-freebsd-arm64.tar.gz",
+          "sha256": "a001de45caa68b3cc6d3591cdf35d19e70e1802d10f5868d126d6d5bb569f214"
+        },
+        "linux-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/analytics-0.1.0-linux-amd64.tar.gz",
+          "sha256": "6553dcea89f8d06b623303d25feff124dab6fcdcdff5fa8b899df62b50d33203"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/analytics-0.1.0-linux-arm64.tar.gz",
+          "sha256": "31923b47bc1f7b49d7f4e8c75e2312798bd4d2f0fe317b7f891f435169c4e87f"
+        }
+      }
+    },
+    {
+      "id": "pgp",
+      "name": "PGP (GnuPG)",
+      "description": "Decrypt, verify, sign and encrypt mail with GnuPG",
+      "version": "0.1.1",
+      "api": 1,
+      "permissions": {
+        "message_compose": true,
+        "message_raw": true
+      },
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/pgp-0.1.1-darwin-amd64.tar.gz",
+          "sha256": "7f0613b45500c2118c98ff7bc4beb9d333e27cca9bd4bc5686d1ac6ceb346aba"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/pgp-0.1.1-darwin-arm64.tar.gz",
+          "sha256": "3c4aa3d3147420e4269bcbb3e3efa1df05057ce729c075c540c334d810674634"
+        },
+        "freebsd-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/pgp-0.1.1-freebsd-amd64.tar.gz",
+          "sha256": "7fb1af3f85a38566e8ee5478919e357e3dcd0d529c58d84032279d281deac591"
+        },
+        "freebsd-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/pgp-0.1.1-freebsd-arm64.tar.gz",
+          "sha256": "20aca9f8600991c6268c5c4a0c8b1e585afddcb45038e3d5a09662cedad5ec3f"
+        },
+        "linux-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/pgp-0.1.1-linux-amd64.tar.gz",
+          "sha256": "9ac450792c451d62628c2869f97559b2c8a08009419e37406d74317e4d11b6a6"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/pgp-0.1.1-linux-arm64.tar.gz",
+          "sha256": "b4cc755f29349373fd161385c1bd67736b0625a31c0b7e70159b8ddaeb58b3c9"
+        }
+      }
+    },
+    {
+      "id": "smart",
+      "name": "TideMail Smart (JEV)",
+      "description": "Tag mail that needs a reply, is urgent or important, and its category",
+      "version": "0.2.0",
+      "api": 1,
+      "permissions": {
+        "annotations": true,
+        "message_metadata": true,
+        "network": true
+      },
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/smart-0.2.0-darwin-amd64.tar.gz",
+          "sha256": "0a46ae8e1b852f419667220b613d2376957ecefd46e814588dfa95b42c6b117d"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/smart-0.2.0-darwin-arm64.tar.gz",
+          "sha256": "e819c2622dc519c27ccffd47a408d33d81cde9e5803827d50825e92274f2ff8b"
+        },
+        "freebsd-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/smart-0.2.0-freebsd-amd64.tar.gz",
+          "sha256": "c6378f17c3cfb098bf79a7b932b9ee486bee100a23aab377301c9d2346c85622"
+        },
+        "freebsd-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/smart-0.2.0-freebsd-arm64.tar.gz",
+          "sha256": "65687f804c4b9b4f0f8112087b4a9047e10cbe47cd6d943ea67035510e41b711"
+        },
+        "linux-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/smart-0.2.0-linux-amd64.tar.gz",
+          "sha256": "b338abc97b2a18d3795140fcea40075518c3b18c5431657192855a44b1452938"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/smart-0.2.0-linux-arm64.tar.gz",
+          "sha256": "bc026a854ad881e4d38f26255f06089c5318625bfcda23a04ede31c6bd584c60"
+        }
+      }
+    },
+    {
+      "id": "spam-guard",
+      "name": "Spam \u0026 Phishing Guard",
+      "description": "Warn about phishing, spoofed senders, and scam mail",
+      "version": "0.1.0",
+      "api": 1,
+      "permissions": {
+        "annotations": true,
+        "message_metadata": true
+      },
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/spam-guard-0.1.0-darwin-amd64.tar.gz",
+          "sha256": "e572474f9110fdcb8965a8ded0577b2390485088db5e923a315e315951b6f874"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/spam-guard-0.1.0-darwin-arm64.tar.gz",
+          "sha256": "d9ceb2f38f331f6396b02a317a0eca8bd3ac751f99f8ebf50446e9749c292567"
+        },
+        "freebsd-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/spam-guard-0.1.0-freebsd-amd64.tar.gz",
+          "sha256": "7bf0f5f02a2b87d4bd70832410fbdec0745d34e1cd736d13bb7951d21d2a2f87"
+        },
+        "freebsd-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/spam-guard-0.1.0-freebsd-arm64.tar.gz",
+          "sha256": "5768cdd36c84be561a19032d48f599f3d5762441cd3330dea953ca47d2426113"
+        },
+        "linux-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/spam-guard-0.1.0-linux-amd64.tar.gz",
+          "sha256": "556a35ac15e8d89778c67e41539a60c75eb6967baba7cbbce76f59298d395e61"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/spam-guard-0.1.0-linux-arm64.tar.gz",
+          "sha256": "4d195aeedee32442b1586d7c8af9ad9bc98eaf8d931ef96ffafd6878ff5fc480"
+        }
+      }
+    },
+    {
+      "id": "unsubscribe-plus",
+      "name": "Unsubscribe+",
+      "description": "Detect newsletters, automated senders, and unsubscribe options",
+      "version": "0.1.0",
+      "api": 1,
+      "permissions": {
+        "annotations": true,
+        "message_metadata": true
+      },
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/unsubscribe-plus-0.1.0-darwin-amd64.tar.gz",
+          "sha256": "d2f53675d4999c9955936cfacb2ea87485657faaa03e6293892e922e32c7e5a7"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/unsubscribe-plus-0.1.0-darwin-arm64.tar.gz",
+          "sha256": "6d57a8bef34a38a2fe02df7b21e974857d662f3ee4e273d9aca39e097ff990b0"
+        },
+        "freebsd-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/unsubscribe-plus-0.1.0-freebsd-amd64.tar.gz",
+          "sha256": "d0ea8d12418e205dab98d870315a9bd8dfffb1070f294f64824b808f5199f7bb"
+        },
+        "freebsd-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/unsubscribe-plus-0.1.0-freebsd-arm64.tar.gz",
+          "sha256": "f4f1dd5ebebc10a1a8f6d5bce73ff45ac3fb3e9c36e1d67f89b6d828c0fe0f66"
+        },
+        "linux-amd64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/unsubscribe-plus-0.1.0-linux-amd64.tar.gz",
+          "sha256": "badeeb50c9adec73ad4106ffe1927720314de98a8ba32e8acd132e16a37a1a63"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/allisonhere/tidemail-plugins/releases/download/v0.3.0/unsubscribe-plus-0.1.0-linux-arm64.tar.gz",
+          "sha256": "34fc06dbe3ef5ce386534b74cbe01b38a9205fd8c904731588ec661fb8e96347"
+        }
+      }
+    }
+  ],
+  "schema": 1
+}

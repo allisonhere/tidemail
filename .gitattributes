@@ -1,0 +1,2 @@
+# Signed files: any change, line endings included, breaks the signature.
+internal/plugincatalog/testdata/** -text

@@ -346,7 +346,7 @@ func (u *Updater) verifyArchiveChecksum(release ReleaseInfo, archivePath string)
 	if signers == "" {
 		signers = releaseSigners
 	}
-	if err := verifySignature(signers, list, signature, release.Version); err != nil {
+	if err := verifySignature(signers, list, signature, signatureNamespace(release.Version)); err != nil {
 		return fmt.Errorf("release %s: %w; nothing was installed", release.Version, err)
 	}
 

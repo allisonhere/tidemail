@@ -18,7 +18,7 @@ import (
 // Browsing, installing, updating and removing the official plugins. The
 // catalog is fetched only when the user opens this view, and every change goes
 // through plugincatalog, which downloads nothing from outside GitHub, checks
-// the checksum, and never runs the plugin. After a change the plugin manager
+// the signature and checksum, and never runs the plugin. After a change the plugin manager
 // is rebuilt with LoadPlugins, so the plugin appears without a restart.
 
 const (
@@ -276,7 +276,7 @@ func (m Model) renderPluginCatalog(width int, chrome managerChrome) string {
 				wrap(text, "  "+line)
 			}
 			rows = append(rows, "")
-			wrap(muted, "Downloaded from GitHub and checked against the release's checksum. Plugins run with your user's privileges and are not sandboxed, so only install ones you trust.")
+			wrap(muted, "Downloaded from GitHub and checked against TideMail's signed plugin list. Plugins run with your user's privileges and are not sandboxed, so only install ones you trust.")
 			if p, ok := m.plugins.manager.Plugin(c.confirm.entry.ID); ok {
 				rows = append(rows, "")
 				if p.Manifest.Permissions != c.confirm.entry.Permissions {

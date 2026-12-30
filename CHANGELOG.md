@@ -6,6 +6,15 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Security
+
+- The list of available plugins is now signed with TideMail's release key, which
+  is kept off GitHub. TideMail checks the signature before it shows or installs
+  anything, so someone who takes over the plugins repository can't offer a changed
+  plugin. Plugins you already installed are not affected. Suggested by
+  [@stemberajan](https://github.com/stemberajan)
+  ([#328](https://github.com/allisonhere/tidemail/issues/328)).
+
 ### Added
 
 - **New email layout (preview)** in Settings → Display draws HTML mail the way it

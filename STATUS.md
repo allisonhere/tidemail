@@ -326,7 +326,7 @@ Current release: **v1.15.1**. Changes on `main` since then are listed under
   a `ui.terminal` program. A JSON Schema and examples are in `docs/plugins/`.
 - **Plugin catalog**: Settings → Plugins → `b` (and the palette) lists the
   official plugins from the plugins repository's release `catalog.json` and
-  installs, updates and removes them (HTTPS GitHub only, SHA-256 checked, plain
+  installs, updates and removes them (HTTPS GitHub only, catalog signature and SHA-256 checked, plain
   files only, atomic swap, never run during install, live reload). Needs a
   published plugins release; Windows plugin builds are not offered yet.
 - **PGP via plugin** (experimental): a plugin with the `message_raw` and

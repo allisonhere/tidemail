@@ -15,6 +15,7 @@ Every release of the plugins repository carries these assets:
 | --- | --- |
 | `catalog.json` | the list of plugins, described below |
 | `<id>-<version>-<os>-<arch>.tar.gz` | one tarball per plugin and platform |
+| `catalog.json.sig` | the signature of `catalog.json`, described under [Signing](plugin-distribution.md#signing) |
 | `SHA256SUMS` | the same hashes as `catalog.json`, for people |
 
 TideMail reads `catalog.json` from
@@ -54,6 +55,17 @@ and only when the user opens the available-plugins view.
   user's platform is listed as not available there.
 - Names and descriptions are plain text; control characters are rejected.
 
+## Signing
+
+The plugins repository's release workflow builds a draft. The maintainer then
+runs that repository's `scripts/sign-release.sh vX.Y.Z` on their own computer. It
+checks the draft against what the workflow built, signs `catalog.json` with
+TideMail's release key (`ssh-keygen -Y sign`, namespace
+`tidemail-plugin-catalog`), uploads `catalog.json.sig`, and publishes. TideMail
+accepts the same public keys as for its own updates. There is no way to turn the
+check off, and a release without a valid signature leaves every TideMail unable to
+list or install plugins.
+
 ## The tarball
 
 A flat set of regular files: `plugin.toml`, the executable the manifest names as
@@ -89,8 +101,9 @@ TideMails reject the plugin's manifest.
 
 ## What TideMail does
 
-1. Fetches the catalog (HTTPS, GitHub hosts only, at most 1 MiB) and validates
-   every entry.
+1. Fetches the catalog and its signature (HTTPS, GitHub hosts only; the catalog
+   is at most 1 MiB), checks the signature, and validates every entry. A missing
+   or wrong signature stops here.
 2. On install or update, asks the user first, showing the permissions.
 3. Downloads the tarball (GitHub hosts only, including redirects; at most 64
    MiB), and requires its SHA-256 to equal the catalog's.
@@ -110,8 +123,11 @@ when you delete a plugin by hand.
 
 ## Trust
 
-The checksum comes from the same release as the tarball, so it protects against
-corrupt or mismatched downloads, not against someone who controls the plugins
-repository. Plugins are ordinary programs that run with the user's privileges
+The signing key is kept away from GitHub, and the signed catalog fixes every
+tarball's SHA-256, so someone who controls the plugins repository can't offer a
+changed plugin. They could still serve an older signed catalog; TideMail only
+offers an update that is newer than the installed version, but a new install
+would get the older one. The signature says the maintainer published these files,
+not that a plugin is free of mistakes. Plugins are ordinary programs that run with the user's privileges
 ([Plugin security and trust](plugin-security.md)); the confirm step says so and lists what the plugin
-asks for. There is no signature scheme yet.
+asks for.

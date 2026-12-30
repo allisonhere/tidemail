@@ -46,16 +46,21 @@ const (
 // could be passed off as a newer one.
 func signatureNamespace(version string) string { return "tidemail-release-" + version }
 
-// verifySignature checks that armored is a signature of message for version by
-// one of the keys in signers.
-func verifySignature(signers string, message, armored []byte, version string) error {
+// VerifySignature checks that armored, made with "ssh-keygen -Y sign", is a
+// signature of message in namespace by one of the release keys. The namespace
+// keeps a signature made for one purpose from being used for another.
+func VerifySignature(message, armored []byte, namespace string) error {
+	return verifySignature(releaseSigners, message, armored, namespace)
+}
+
+func verifySignature(signers string, message, armored []byte, want string) error {
 	keys, err := parseSigners(signers)
 	if err != nil {
 		return err
 	}
 	block, _ := pem.Decode(armored)
 	if block == nil || block.Type != "SSH SIGNATURE" {
-		return errors.New("the release signature is not readable")
+		return errors.New("the signature is not readable")
 	}
 	r := sshReader{data: block.Bytes}
 	magic := r.bytes(len(sshSignatureMagic))
@@ -69,10 +74,10 @@ func verifySignature(signers string, message, armored []byte, version string) er
 	raw := signature.string()
 	if r.bad || signature.bad || len(r.data) != 0 || len(signature.data) != 0 ||
 		string(magic) != sshSignatureMagic || format != 1 || string(kind) != ed25519KeyType || len(raw) != ed25519.SignatureSize {
-		return errors.New("the release signature is not readable")
+		return errors.New("the signature is not readable")
 	}
-	if want := signatureNamespace(version); string(namespace) != want {
-		return fmt.Errorf("the release signature is for %q, not %q", namespace, want)
+	if string(namespace) != want {
+		return fmt.Errorf("the signature is for %q, not %q", namespace, want)
 	}
 	var digest []byte
 	switch string(hash) {
@@ -83,7 +88,7 @@ func verifySignature(signers string, message, armored []byte, version string) er
 		sum := sha256.Sum256(message)
 		digest = sum[:]
 	default:
-		return fmt.Errorf("the release signature uses an unknown hash %q", hash)
+		return fmt.Errorf("the signature uses an unknown hash %q", hash)
 	}
 	signed := []byte(sshSignatureMagic)
 	for _, field := range [][]byte{namespace, reserved, hash, digest} {
@@ -94,10 +99,10 @@ func verifySignature(signers string, message, armored []byte, version string) er
 			if ed25519.Verify(key.public, signed, raw) {
 				return nil
 			}
-			return errors.New("the release signature does not match its checksums")
+			return errors.New("the signature does not match the signed file")
 		}
 	}
-	return errors.New("the release is signed with a key TideMail does not know")
+	return errors.New("it is signed with a key TideMail does not know")
 }
 
 type signerKey struct {
@@ -128,7 +133,7 @@ func parseSigners(signers string) ([]signerKey, error) {
 		keys = append(keys, signerKey{blob: blob, public: public})
 	}
 	if len(keys) == 0 {
-		return nil, errors.New("this build has no release key, so updates can't be verified")
+		return nil, errors.New("this build has no release key, so signatures can't be verified")
 	}
 	return keys, nil
 }

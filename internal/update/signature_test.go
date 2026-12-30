@@ -66,7 +66,7 @@ func TestVerifySignature(t *testing.T) {
 		"no keys":           {"# none\n", sums, good, "v1.2.3", "no release key"},
 		"damaged key":       {"ssh-ed25519 AAAA\n", sums, good, "v1.2.3", "damaged"},
 	} {
-		err := verifySignature(tc.signers, []byte(tc.message), []byte(tc.signature), tc.version)
+		err := verifySignature(tc.signers, []byte(tc.message), []byte(tc.signature), signatureNamespace(tc.version))
 		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)
 		}
@@ -78,7 +78,7 @@ func TestVerifySignatureRefusesEveryDamagedForm(t *testing.T) {
 	const sums = "abc  file\n"
 	block, _ := pem.Decode([]byte(signRelease(testKey, sums, "v1.2.3")))
 	check := func(data []byte) error {
-		return verifySignature(signerLine(testKey), []byte(sums), pem.EncodeToMemory(&pem.Block{Type: "SSH SIGNATURE", Bytes: data}), "v1.2.3")
+		return verifySignature(signerLine(testKey), []byte(sums), pem.EncodeToMemory(&pem.Block{Type: "SSH SIGNATURE", Bytes: data}), signatureNamespace("v1.2.3"))
 	}
 	if err := check(block.Bytes); err != nil {
 		t.Fatal(err)
@@ -125,10 +125,10 @@ func TestVerifySignatureMadeBySSHKeygen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := verifySignature(string(public), []byte("abc  file\n"), signature, "v2.0.0"); err != nil {
+	if err := verifySignature(string(public), []byte("abc  file\n"), signature, signatureNamespace("v2.0.0")); err != nil {
 		t.Fatal(err)
 	}
-	if verifySignature(string(public), []byte("abc  other\n"), signature, "v2.0.0") == nil {
+	if verifySignature(string(public), []byte("abc  other\n"), signature, signatureNamespace("v2.0.0")) == nil {
 		t.Fatal("accepted for other checksums")
 	}
 }

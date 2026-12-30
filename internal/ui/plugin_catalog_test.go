@@ -58,12 +58,17 @@ func catalogModel(t *testing.T, version string) (Model, *string) {
 			Assets:      map[string]plugincatalog.Asset{plugincatalog.Platform(): {URL: "http://" + r.Host + "/demo.tar.gz", SHA256: hex.EncodeToString(sum[:])}},
 		}}})
 	})
+	mux.HandleFunc("/catalog.json.sig", func(http.ResponseWriter, *http.Request) {})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
 	m, _ := newMailboxListModel(7, 1)
 	m.LoadPlugins() // an empty (missing) plugins directory
-	m.catalog.client = &plugincatalog.Client{URL: srv.URL + "/catalog.json", Trusted: func(string) bool { return true }}
+	m.catalog.client = &plugincatalog.Client{
+		URL:     srv.URL + "/catalog.json",
+		Trusted: func(string) bool { return true },
+		Verify:  func(_, _ []byte) error { return nil },
+	}
 	return m, &served
 }
 

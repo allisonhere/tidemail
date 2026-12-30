@@ -10,11 +10,11 @@ it *hands* a plugin, how it *runs* it, and what it *keeps* from the result.
 ## Installing from the catalog
 
 Plugins from the in-app catalog (Settings → Plugins → `b`) are downloaded only
-from GitHub over HTTPS, checked against the release's SHA-256, unpacked as plain
+from GitHub over HTTPS, checked against the SHA-256 in the signed catalog, unpacked as plain
 files, and validated against the catalog before they replace anything. The
 plugin is not run during install, and the confirm step lists the permissions
-first. The checksum comes from the same release, so it does not protect against a
-compromised plugins repository. Details: [distribution.md](distribution.md).
+first. The catalog is signed with TideMail's release key, which is kept away from
+GitHub, so a compromised plugins repository can't offer a changed plugin. Details: [distribution.md](distribution.md).
 
 ## What TideMail hands a plugin
 

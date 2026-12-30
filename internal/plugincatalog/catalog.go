@@ -2,11 +2,11 @@
 // plugin repository and installs, updates and removes them.
 //
 // The repository's release carries a catalog.json describing each plugin and a
-// tarball per plugin and platform. A tarball's SHA-256 is taken from the
-// catalog, which comes from the same release, so this guards against corrupt
-// or mismatched downloads, not against a compromised repository. Nothing here
-// runs a plugin: install only downloads, verifies, validates the manifest, and
-// moves files into the plugins directory.
+// tarball per plugin and platform. The catalog is signed with TideMail's
+// release key, which is kept away from GitHub, and a tarball's SHA-256 is taken
+// from the catalog, so a compromised repository can't offer a changed plugin.
+// Nothing here runs a plugin: install only downloads, verifies, validates the
+// manifest, and moves files into the plugins directory.
 package plugincatalog
 
 import (
@@ -33,10 +33,15 @@ const DefaultURL = "https://github.com/allisonhere/tidemail-plugins/releases/lat
 // SchemaVersion is the catalog format this build understands.
 const SchemaVersion = 1
 
+// signatureNamespace is what the catalog's signature is bound to; the plugin
+// repository's scripts/sign-release.sh uses the same one.
+const signatureNamespace = "tidemail-plugin-catalog"
+
 const (
-	maxCatalogBytes = 1 << 20
-	maxEntries      = 200
-	maxNameLen      = 80
+	maxCatalogBytes   = 1 << 20
+	maxSignatureBytes = 1 << 16
+	maxEntries        = 200
+	maxNameLen        = 80
 )
 
 // Catalog is the validated list of available plugins.
@@ -80,6 +85,8 @@ type Client struct {
 	URL string
 	// Trusted overrides the host check (for tests).
 	Trusted func(rawURL string) bool
+	// Verify overrides the signature check (for tests).
+	Verify func(catalog, signature []byte) error
 }
 
 func (c *Client) url() string {
@@ -94,6 +101,13 @@ func (c *Client) trusted(rawURL string) bool {
 		return c.Trusted(rawURL)
 	}
 	return update.TrustedAssetHost(rawURL)
+}
+
+func (c *Client) verify(catalog, signature []byte) error {
+	if c != nil && c.Verify != nil {
+		return c.Verify(catalog, signature)
+	}
+	return update.VerifySignature(catalog, signature, signatureNamespace)
 }
 
 // httpClient refuses to follow a redirect to a host that is not trusted, so a
@@ -111,35 +125,49 @@ func (c *Client) httpClient() *http.Client {
 	return &clone
 }
 
-// Fetch downloads and validates the catalog. Entries built for a plugin API
-// this TideMail doesn't speak are dropped; entries with no build for this
-// platform are kept, so the UI can show them as unavailable.
+// Fetch downloads the catalog, checks its signature and validates it. Entries
+// built for a plugin API this TideMail doesn't speak are dropped; entries with
+// no build for this platform are kept, so the UI can show them as unavailable.
 func (c *Client) Fetch(ctx context.Context) (Catalog, error) {
-	u := c.url()
+	data, err := c.get(ctx, "plugin catalog", c.url(), maxCatalogBytes)
+	if err != nil {
+		return Catalog{}, err
+	}
+	signature, err := c.get(ctx, "plugin catalog's signature", c.url()+".sig", maxSignatureBytes)
+	if err != nil {
+		return Catalog{}, err
+	}
+	if err := c.verify(data, signature); err != nil {
+		return Catalog{}, fmt.Errorf("the plugin catalog can't be trusted: %w", err)
+	}
+	return c.parse(data)
+}
+
+func (c *Client) get(ctx context.Context, what, u string, limit int64) ([]byte, error) {
 	if !c.trusted(u) {
-		return Catalog{}, fmt.Errorf("refusing to fetch the plugin catalog from %s", u)
+		return nil, fmt.Errorf("refusing to fetch the %s from %s", what, u)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return Catalog{}, err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "tide-plugin-catalog")
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return Catalog{}, fmt.Errorf("fetch the plugin catalog: %w", err)
+		return nil, fmt.Errorf("fetch the %s: %w", what, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return Catalog{}, fmt.Errorf("fetch the plugin catalog: HTTP %d (no plugin release published yet?)", resp.StatusCode)
+		return nil, fmt.Errorf("fetch the %s: HTTP %d", what, resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxCatalogBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return Catalog{}, fmt.Errorf("read the plugin catalog: %w", err)
+		return nil, fmt.Errorf("read the %s: %w", what, err)
 	}
-	if len(data) > maxCatalogBytes {
-		return Catalog{}, errors.New("the plugin catalog is too large")
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("the %s is too large", what)
 	}
-	return c.parse(data)
+	return data, nil
 }
 
 func (c *Client) parse(data []byte) (Catalog, error) {

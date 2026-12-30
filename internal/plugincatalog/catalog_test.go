@@ -308,7 +308,56 @@ func fetchFrom(t *testing.T, status int, body []byte, trusted func(string) bool)
 		_, _ = w.Write(body)
 	}))
 	defer srv.Close()
-	return (&Client{URL: srv.URL, Trusted: func(u string) bool { return strings.HasPrefix(u, srv.URL) || (trusted != nil && trusted(u)) }}).Fetch(context.Background())
+	return (&Client{
+		URL:     srv.URL + "/catalog.json",
+		Trusted: func(u string) bool { return strings.HasPrefix(u, srv.URL) || (trusted != nil && trusted(u)) },
+		Verify:  func(_, _ []byte) error { return nil },
+	}).Fetch(context.Background())
+}
+
+// testdata holds the catalog and signature published with plugins v0.3.0, so
+// this checks the real key and the namespace the signing script uses.
+func TestFetchRequiresTheReleaseKeysSignature(t *testing.T) {
+	read := func(name string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	catalog, signature := read("catalog.json"), read("catalog.json.sig")
+	changed := bytes.Replace(catalog, []byte("analytics"), []byte("analytixs"), 1)
+	for name, tc := range map[string]struct {
+		catalog, signature []byte
+		want               string
+	}{
+		"published":       {catalog, signature, ""},
+		"changed catalog": {changed, signature, "does not match"},
+		"no signature":    {catalog, nil, "signature: HTTP 404"},
+		"not a signature": {catalog, []byte("<html>"), "not readable"},
+		"huge signature":  {catalog, make([]byte, maxSignatureBytes+1), "too large"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("/catalog.json", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(tc.catalog) })
+			if tc.signature != nil {
+				mux.HandleFunc("/catalog.json.sig", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(tc.signature) })
+			}
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			got, err := (&Client{URL: srv.URL + "/catalog.json", Trusted: trustAll}).Fetch(context.Background())
+			if tc.want == "" {
+				if err != nil || len(got.Plugins) != 5 {
+					t.Fatalf("got %d plugins, %v", len(got.Plugins), err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) || len(got.Plugins) != 0 {
+				t.Fatalf("got %d plugins, err = %v, want %q", len(got.Plugins), err, tc.want)
+			}
+		})
+	}
 }
 
 func TestFetch(t *testing.T) {
