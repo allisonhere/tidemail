@@ -235,7 +235,7 @@ func (m shortcutEditor) takers(s shortcut, k string) (out []int) {
 }
 
 func (m shortcutEditor) free(s shortcut, k string) bool {
-	return refusal(s, k) == "" && len(m.takers(s, k)) == 0
+	return refusal(s, k) == "" && textBoxUse(s, k) == "" && len(m.takers(s, k)) == 0
 }
 
 // refuses reports a key s can never have. s may be nil.
@@ -385,6 +385,11 @@ func (m shortcutEditor) browse(k string) (shortcutEditor, tea.Cmd) {
 		m.refresh()
 	case "?":
 		m.mode, m.toast, m.fresh = scHelp, "", false
+	case "ctrl+s":
+		if m.unsaved() == 0 {
+			return m.look(k), nil
+		}
+		m.save = true
 	case "enter":
 		return m.command("change")
 	case "delete":
@@ -429,6 +434,9 @@ func (m shortcutEditor) look(k string) shortcutEditor {
 	if len(at) == 0 {
 		m.pressed, m.layer = k, keyLayer(k)
 		m.toast = prettyKey(k) + " is free. Nothing uses it."
+		if does := textBoxKeys[k]; does != "" {
+			m.toast = prettyKey(k) + " has no shortcut. In text boxes it " + does + "."
+		}
 		if why := reservedKeys[k]; why != "" {
 			m.toast = why
 		}
@@ -663,12 +671,17 @@ func (m shortcutEditor) commit(keys []string, extra string) (shortcutEditor, tea
 	if extra == "" {
 		m.snapshot("change " + s.name)
 	}
-	s.keys = keys
 	m.mode = scBrowse
 	var names []string
 	for _, k := range keys {
 		names = append(names, prettyKey(k))
 	}
+	for _, k := range keys {
+		if does := textBoxUse(*s, k); does != "" && !slices.Contains(s.keys, k) {
+			extra += " In text boxes it no longer " + does + "."
+		}
+	}
+	s.keys = keys
 	m.toast = s.name + " is now " + strings.Join(names, " or ") + "." + extra + " Press Backspace to undo."
 	m.refresh()
 	m.fresh = true

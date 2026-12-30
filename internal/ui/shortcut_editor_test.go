@@ -88,7 +88,7 @@ func TestShortcutEditorChanges(t *testing.T) {
 	if free.mode != scClash {
 		t.Fatalf("mode %v, toast %q", free.mode, free.toast)
 	}
-	if m := scPress(t, scAt(t, "AttachFile"), enter, tea.KeyMsg{Type: tea.KeyCtrlB}); m.keysOf("AttachFile") != "ctrl+b" || m.mode != scBrowse {
+	if m := scPress(t, scAt(t, "AttachFile"), enter, tea.KeyMsg{Type: tea.KeyF4}); m.keysOf("AttachFile") != "f4" || m.mode != scBrowse {
 		t.Fatalf("free key: %s", m.keysOf("AttachFile"))
 	}
 	if m := scPress(t, scAt(t, "AttachFile"), enter, scRune('w')); m.keysOf("AttachFile") != "alt+f" || m.problem == "" {
@@ -350,5 +350,34 @@ func TestShortcutEditorListsEveryUseOfAKey(t *testing.T) {
 	}
 	if one := scPress(t, m, scRune('T')); strings.Contains(ansi.Strip(one.box()), "again") {
 		t.Error("one use needs one press")
+	}
+}
+
+func TestShortcutEditorKnowsTextBoxKeys(t *testing.T) {
+	enter, ctrlB := tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyCtrlB}
+	m := scAt(t, "AttachFile")
+	if slices.Contains(m.suggest(*m.current()), "ctrl+b") || m.free(*m.current(), "ctrl+b") {
+		t.Error("a key text boxes use is offered as free")
+	}
+	if m = scPress(t, m, enter, ctrlB); m.keysOf("AttachFile") != "ctrl+b" || !strings.Contains(m.toast, "no longer moves a letter back") {
+		t.Errorf("%s, %q", m.keysOf("AttachFile"), m.toast)
+	}
+	if m = scAt(t, "MaximizeReader"); textBoxUse(*m.current(), "ctrl+w") != "" {
+		t.Error("reading has no text boxes")
+	}
+}
+
+func TestShortcutEditorSaveKey(t *testing.T) {
+	ctrlS := tea.KeyMsg{Type: tea.KeyCtrlS}
+	m := scPress(t, scAt(t, "Archive"), ctrlS)
+	if m.save || m.current().id != "SyncAll" || strings.Contains(ansi.Strip(m.box()), "ctrl+s save") {
+		t.Fatal("with nothing to save, Ctrl+S is looked up like any key")
+	}
+	m = scPress(t, scAt(t, "Archive"), tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyF4})
+	if !strings.Contains(ansi.Strip(m.box()), "ctrl+s save") {
+		t.Fatal("no hint to save")
+	}
+	if m = scPress(t, m, ctrlS); !m.save || m.done {
+		t.Fatal("Ctrl+S should save and stay")
 	}
 }

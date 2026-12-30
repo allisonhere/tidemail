@@ -2273,8 +2273,8 @@ Press any shortcut to find it, or use `↑` and `↓`. `Enter` then waits for th
 key: press it the way you want to use it. If nothing happens, your terminal or
 window manager is keeping that key, so it can't work in TideMail either. When
 another shortcut already has the key, you can swap the two or take it. `/` searches
-by name, `Backspace` undoes or goes back to the default, and `Esc` finishes and asks
-whether to save. `?` lists the rest: a second key for one shortcut, removing a key,
+by name, `Backspace` undoes or goes back to the default, `Ctrl+S` saves, and `Esc`
+finishes, asking first if something isn't saved. `?` lists the rest: a second key for one shortcut, removing a key,
 and restoring your last save or the defaults. Saved changes work at once, and the
 hints, help and command palette follow them.
 

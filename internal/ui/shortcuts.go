@@ -101,6 +101,22 @@ func refusal(s shortcut, k string) string {
 	return ""
 }
 
+// textBoxKeys are what the one-line text boxes (To, Subject, the account form)
+// do with keys no shortcut has. A shortcut may take one; the box then loses it.
+var textBoxKeys = map[string]string{
+	"ctrl+a": "goes to the start", "ctrl+e": "goes to the end", "ctrl+f": "moves a letter on", "ctrl+b": "moves a letter back",
+	"alt+f": "moves a word on", "alt+b": "moves a word back", "ctrl+w": "deletes the word before", "alt+d": "deletes the word after",
+	"ctrl+k": "deletes to the end", "ctrl+u": "deletes to the start", "ctrl+d": "deletes the next letter", "ctrl+h": "deletes the letter before",
+}
+
+// textBoxUse says what k does in the text boxes where s works, or "".
+func textBoxUse(s shortcut, k string) string {
+	if !strings.ContainsAny(s.screens, "wA") || slices.Contains(s.def, k) {
+		return ""
+	}
+	return textBoxKeys[k]
+}
+
 func screenNames(screens string) string {
 	var names []string
 	for _, r := range screens {

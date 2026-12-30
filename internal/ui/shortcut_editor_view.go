@@ -450,7 +450,7 @@ func (m shortcutEditor) board(x, y int) []string {
 			fg, bg, bold = contrastFg(c.successFg), c.successFg, true // you pressed it, and it's free
 		case s == nil:
 			fg = c.muted
-		case s != nil && len(m.takers(*s, k)) > 0:
+		case s != nil && (len(m.takers(*s, k)) > 0 || textBoxUse(*s, k) != ""):
 			fg, bg = c.text, c.fieldBg
 			if changed(k) {
 				fg, bold = m.changedColor(), true
@@ -520,8 +520,12 @@ func (m shortcutEditor) footer(width int) []string {
 	if m.mode != scBrowse && m.mode != scSearch {
 		return []string{"", "", ""} // the dialog has its own
 	}
+	hints := []string{"enter", "change", "/", "search", "?", "more", "esc", "finish"}
+	if m.unsaved() > 0 {
+		hints = slices.Insert(hints, 2, "ctrl+s", "save")
+	}
 	return []string{"", toast.String(),
-		line("enter", "change", "/", "search", "?", "more", "esc", "finish")}
+		line(hints...)}
 }
 
 func (m shortcutEditor) dialog(width int) string {
