@@ -82,13 +82,75 @@ func TestRender(t *testing.T) {
 		"a word wider than the line":                                 {8, `<p>abcdefghijkl</p>`, "abcdefgh\nijkl"},
 		"divider from an empty bordered block":                       {10, `<p>a</p><p style="border-top:1px solid #ddd"></p><p>b</p>`, "a\n\n──────────\n\nb"},
 		"a banner needs no divider":                                  {12, `<p>a</p><hr><div style="background:#1a5fb4">Sale</div><hr><p>b</p>`, "a\n\n  Sale\n\nb"},
-		"no divider at either end":                                   {10, `<hr><p>a</p><hr>`, "a"},
+		"a word in a divider": {20,
+			`<table width="100%"><tr><td><div style="border-top:1px solid #ddd"></div></td><td>or</td><td><div style="border-top:1px solid #ddd"></div></td></tr></table>`,
+			"──────── or ────────"},
+		"a line beside a heading": {20,
+			`<table width="100%"><tr><td>Details</td><td><div style="border-top:1px solid #ddd"></div></td></tr></table>`,
+			"Details ────────────"},
+		"no divider at either end": {10, `<hr><p>a</p><hr>`, "a"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := text(Render(parse(t, tc.src), testOptions(tc.width))); got != tc.want {
 				t.Errorf("got\n%s\n\nwant\n%s", got, tc.want)
 			}
 		})
+	}
+}
+
+// trackerMail is a delivery tracker: each step is a small icon on a disc
+// between two thin strips, which are blank at either end.
+func trackerMail() string {
+	strip := func(bg string) string {
+		if bg == "" {
+			return `<td width="50%"><table width="100%"><tr><td height="4"></td></tr></table></td>`
+		}
+		return `<td width="50%"><table width="100%"><tr><td height="7"></td></tr><tr><td height="4" style="background:` + bg +
+			`"><div style="height:0;background:` + bg + `;border-bottom:4px solid ` + bg + `"></div></td></tr></table></td>`
+	}
+	step := func(left, disc, right, label string) string {
+		return `<td width="25%" valign="top"><table width="100%"><tr><td><table width="100%"><tr>` + strip(left) +
+			`<td><div style="background:` + disc + `"><img ` + ImageAttr + `="0" width="19" alt="Step"></div></td>` + strip(right) +
+			`</tr></table></td></tr><tr><td style="text-align:center">` + label + `</td></tr></table></td>`
+	}
+	const done, todo = "#1196AB", "#E9E7E7"
+	return `<table width="100%"><tr>` + step("", done, done, "Ordered") + step(done, done, done, "Shipped") +
+		step(todo, todo, todo, "Out") + step(todo, todo, "", "Delivered") + `</tr></table>`
+}
+
+func TestRenderDrawsATrackerAsOneLine(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plain bool
+		want  string
+	}{
+		"styled": {false, "     ●━━━━━━━━━━━━━●━━━━━━━━─────○─────────────○\n  Ordered       Shipped         Out        Delivered"},
+		"plain":  {true, "     *=============*========-----o-------------o\n  Ordered       Shipped         Out        Delivered"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := testOptions(56)
+			opts.Plain = tc.plain
+			opts.ImageText = func(int) string { return "Step" }
+			res := Render(parse(t, trackerMail()), opts)
+			if got := text(res); got != tc.want {
+				t.Errorf("got\n%s\n\nwant\n%s", got, tc.want)
+			}
+			for _, line := range res.Lines {
+				for _, s := range line {
+					if s.Style.BG.Set {
+						t.Errorf("%q is painted", s.Text)
+					}
+				}
+			}
+			for _, s := range res.Lines[0] {
+				finished := strings.ContainsAny(s.Text, "●━*=")
+				if finished != (s.Style.FG == Color{R: 0x11, G: 0x96, B: 0xab, Set: true}) {
+					t.Errorf("%q has the wrong color: %+v", s.Text, s.Style)
+				}
+			}
+		})
+	}
+	for width := 1; width < 90; width++ {
+		checkFits(t, trackerMail(), width)
 	}
 }
 

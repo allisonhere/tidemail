@@ -139,6 +139,9 @@ func (l *layouter) table(x *box, width int, out *output) {
 	if len(g.rows) == 0 {
 		return
 	}
+	if t, ok := newTrack(x, g); ok && l.track(t, width, out) {
+		return
+	}
 	mins, maxs := l.measureGrid(g)
 	if visible(maxs) <= 1 {
 		l.stack(g, width, out)
@@ -587,7 +590,11 @@ func (l *layouter) compose(x *box, g *grid, widths []int, width int, out *output
 				continue
 			}
 			if pad := indent + d.left - used; pad > 0 {
-				line = append(line, Span{Text: strings.Repeat(" ", pad)})
+				fill := Span{Text: strings.Repeat(" ", pad)}
+				if n := len(line); n > 0 && pad == columnGap && line[n-1].Style.track && d.out.lines[i][0].Style.track {
+					fill = trackLine(line[n-1].Style.FG, pad, l.opts.Plain)
+				}
+				line = append(line, fill)
 				used += pad
 			}
 			line = append(line, d.out.lines[i]...)

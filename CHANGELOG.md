@@ -19,6 +19,9 @@ All notable changes to TideMail are documented in this file.
   The `→` cursor used to cover them. Reported by
   [@cm4rs](https://github.com/cm4rs)
   ([#331](https://github.com/allisonhere/tidemail/issues/331)).
+- New email layout: delivery trackers, such as Amazon's, are drawn as one line
+  with a dot for each step. They used to be broken into colored blocks. A line
+  beside a heading now fills the rest of the row.
 
 ## v1.17.0
 
