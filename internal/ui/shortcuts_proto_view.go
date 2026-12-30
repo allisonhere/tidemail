@@ -431,6 +431,9 @@ func (m shortcutsPrototype) board(x, y int) []string {
 	out := []string{head.String()}
 	refused := accentReadableOn(mixColors(c.baseBg, c.errorFg, 0.6), c.baseBg, 3)
 	anyRefused := false
+	changed := func(k string) bool {
+		return slices.ContainsFunc(m.takers(*s, k), func(i int) bool { return !slices.Contains(m.all[i].def, k) })
+	}
 	draw := func(p *scPen, k, label string, row int) {
 		if k != "" {
 			*m.hits = append(*m.hits, scHit{x + p.w, x + p.w + 3, y + row, "key", k, 0})
@@ -449,6 +452,9 @@ func (m shortcutsPrototype) board(x, y int) []string {
 			fg = c.muted
 		case s != nil && len(m.takers(*s, k)) > 0:
 			fg, bg = c.text, c.fieldBg
+			if changed(k) {
+				fg, bold = m.changedColor(), true
+			}
 		}
 		p.cell(fg, bg, bold, label).put(c.baseBg, " ")
 	}
