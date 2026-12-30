@@ -149,6 +149,12 @@ func (m shortcutEditor) guide() string {
 		return "Type what you want to do, such as reply or attach. Then press Enter."
 	case m.mode == scFind:
 		return "Press any key on your keyboard to see what it does in TideMail."
+	case m.first != "" && m.mode == scCapture:
+		return "Now press the second key."
+	case m.first != "":
+		return "Now press the second key, or Esc to stop."
+	case m.two && m.mode == scCapture:
+		return "Press the first of the two keys."
 	case m.mode == scCapture && m.wide():
 		if m.reportsHeld {
 			return "Press the key you want. Hold Shift, Ctrl or Alt to see which of those are free."
@@ -432,15 +438,26 @@ func (m shortcutEditor) board(x, y int) []string {
 	refused := accentReadableOn(mixColors(c.baseBg, c.errorFg, 0.6), c.baseBg, 3)
 	anyRefused := false
 	changed := func(k string) bool {
-		return slices.ContainsFunc(m.takers(*s, k), func(i int) bool { return !slices.Contains(m.all[i].def, k) })
+		return slices.ContainsFunc(m.takers(*s, k), func(i int) bool {
+			return !slices.ContainsFunc(m.all[i].def, func(have string) bool { return sameStart(have, k) })
+		})
 	}
 	draw := func(p *scPen, k, label string, row int) {
 		if k != "" {
 			*m.hits = append(*m.hits, scHit{x + p.w, x + p.w + 3, y + row, "key", k, 0})
 		}
+		// The highlighted shortcut lights up both of its keys; while the second
+		// is awaited the board shows what each would be behind the first.
+		own := s != nil && k != "" && slices.ContainsFunc(s.keys, func(have string) bool {
+			return have == k || isSequence(have) && slices.Contains(strings.Fields(have), k)
+		})
+		if m.first != "" && k != "" {
+			k = m.first + " " + k
+			own = s != nil && slices.Contains(s.keys, k)
+		}
 		fg, bg, bold := c.successFg, c.baseBg, false // free
 		switch {
-		case s != nil && slices.Contains(s.keys, k):
+		case own:
 			fg, bg, bold = c.accentFg, c.accent, true // a pair with its Shift, Ctrl or Alt
 		case k == "" || m.refuses(s, k):
 			anyRefused = true
@@ -544,8 +561,17 @@ func (m shortcutEditor) dialog(width int) string {
 	case scCapture:
 		title = s.name
 		dots := strings.Repeat(".", m.beats%4)
-		p := pen().bold(c.accent, "Press the new key"+dots).to(24)
-		if len(s.keys) > 0 && !m.adding {
+		ask := "Press the new key"
+		if m.two {
+			ask = "Press the first key"
+		}
+		if m.first != "" {
+			ask = "Now the second key"
+		}
+		p := pen().bold(c.accent, ask+dots).to(24)
+		if m.first != "" {
+			p.put(c.muted, "after ").cell(c.text, c.fieldBg, false, " "+prettyKey(m.first)+" ")
+		} else if len(s.keys) > 0 && !m.adding {
 			p.put(c.muted, "current ").cell(c.text, c.fieldBg, false, " "+prettyKey(s.keys[m.slot])+" ")
 		} else if m.adding && len(s.keys) > 0 {
 			p.put(c.muted, "as well as ").cell(c.text, c.fieldBg, false, " "+prettyKey(s.keys[0])+" ")
@@ -555,6 +581,10 @@ func (m shortcutEditor) dialog(width int) string {
 		switch {
 		case m.problem != "":
 			say(c.errorFg, m.problem)
+		case m.first != "":
+			say(c.muted, prettyKey(m.first)+" is the first key. Press the one that comes after it.")
+		case m.two:
+			say(c.muted, "You will press two keys, one after the other. The first can begin several shortcuts.")
 		case m.beats >= 6:
 			say(c.text, "Pressed something and nothing happened? Your terminal or window manager is keeping that key. Try another.")
 		default:
@@ -563,9 +593,12 @@ func (m shortcutEditor) dialog(width int) string {
 		for len(lines) < fixed {
 			lines = append(lines, "")
 		}
-		if keys := m.suggest(*s); len(keys) > 0 {
+		if keys := m.suggest(*s); len(keys) > 0 && (!m.two || m.first != "") {
 			p := pen().put(c.muted, "Ideas: ")
 			for _, k := range keys {
+				if _, second, ok := splitKeys(k); ok {
+					k = second
+				}
 				p.cell(c.text, c.fieldBg, false, " "+prettyKey(k)+" ").put(c.muted, " ")
 			}
 			lines = append(lines, "", p.String())
@@ -575,7 +608,12 @@ func (m shortcutEditor) dialog(width int) string {
 		p := m.pending
 		first := m.all[p.others[0]]
 		title = prettyKey(p.key) + " is taken"
-		say(c.text, prettyKey(p.key)+" already means \""+first.name+"\" in "+screenNames(clashOn(*s, first, p.key))+". What should happen?")
+		if start, _, ok := splitKeys(p.key); ok && slices.Contains(first.keys, start) {
+			title = prettyKey(start) + " is taken"
+			say(c.text, prettyKey(start)+" already means \""+first.name+"\", so it can't also begin a two-key shortcut. What should happen?")
+		} else {
+			say(c.text, prettyKey(p.key)+" already means \""+first.name+"\" in "+screenNames(clashOn(*s, first, p.key))+". What should happen?")
+		}
 		if n := len(p.others) - 1; n == 1 {
 			say(c.muted, "And "+m.all[p.others[1]].name+".")
 		} else if n > 1 {

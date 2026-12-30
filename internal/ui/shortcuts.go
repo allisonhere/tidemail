@@ -88,6 +88,19 @@ func refusal(s shortcut, k string) string {
 	if slices.Contains(s.def, k) { // Home and End go to the top and bottom
 		return ""
 	}
+	if first, second, ok := splitKeys(k); ok {
+		switch {
+		case !strings.ContainsAny(s.screens, sequenceScreens):
+			return "Two keys in a row work only in the message list, folders and reading."
+		case reservedKeys[first] != "":
+			return reservedKeys[first]
+		case reservedKeys[second] != "":
+			return reservedKeys[second]
+		case strings.HasPrefix(k, " ") || strings.HasSuffix(k, " "):
+			return "Space can't be one of two keys."
+		}
+		return ""
+	}
 	if why := reservedKeys[k]; why != "" {
 		return why
 	}
@@ -159,6 +172,9 @@ var keyNames = map[string]string{" ": "Space", "up": "↑", "down": "↓", "left
 
 // prettyKey writes a key the way a keyboard labels it: Ctrl+O, Shift+K, F7.
 func prettyKey(k string) string {
+	if first, second, ok := splitKeys(k); ok {
+		return prettyKey(first) + " " + prettyKey(second)
+	}
 	if printableKey(k) || !strings.Contains(k, "+") {
 		return prettyBase(k)
 	}
@@ -199,6 +215,13 @@ func parseKey(text string) string {
 	text = strings.TrimSpace(text)
 	if printableKey(text) || text == "" {
 		return text
+	}
+	if parts := strings.Fields(text); len(parts) > 1 {
+		first, second := parseKey(parts[0]), parseKey(parts[1])
+		if len(parts) > 2 || first == "" || second == "" || first == " " || second == " " {
+			return ""
+		}
+		return first + " " + second
 	}
 	mods := map[string]bool{}
 	base := text
@@ -334,7 +357,7 @@ func findClash(list []shortcut) (a, b int, k string) {
 	for i, s := range list {
 		for j := i + 1; j < len(list); j++ {
 			for _, k := range s.keys {
-				if slices.Contains(list[j].keys, k) && clashOn(s, list[j], k) != "" {
+				if slices.ContainsFunc(list[j].keys, func(have string) bool { return keysClash(s, k, list[j], have) }) {
 					return i, j, k
 				}
 			}
@@ -394,9 +417,10 @@ func (m Model) shortcutList() []shortcut {
 }
 
 // paneAction returns the shortcut a key is in the focused pane, or "".
-func (m Model) paneAction(msg tea.KeyMsg) string {
-	screen := map[pane]string{paneAccounts: "f", paneMessages: "m", paneContent: "r"}[m.focused]
-	k := msg.String()
+func (m Model) paneAction(msg tea.KeyMsg) string { return m.paneShortcut(msg.String()) }
+
+func (m Model) paneShortcut(k string) string {
+	screen := m.paneScreen()
 	for _, s := range m.shortcutList() {
 		if strings.Contains(s.screens, screen) && slices.Contains(s.keys, k) {
 			return s.id
@@ -441,6 +465,9 @@ func hintKey(b key.Binding) string {
 	keys := b.Keys()
 	if len(keys) == 0 {
 		return ""
+	}
+	if isSequence(keys[0]) {
+		return prettyKey(keys[0])
 	}
 	k := plainKey(keys[0])
 	if rest, ok := strings.CutPrefix(k, "ctrl+"); ok && len(rest) == 1 {

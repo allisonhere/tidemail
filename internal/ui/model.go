@@ -506,6 +506,7 @@ type Model struct {
 	keys                   KeyMap
 	shortcuts              []shortcut // the table behind keys
 	shortcutEditor         shortcutEditor
+	pendingKey             string // the first of two keys, waiting for the second
 
 	settings Settings
 
@@ -922,6 +923,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleReaderSelectionTick(msg)
 
 	case tea.MouseMsg:
+		m.pendingKey = ""
 		if !m.cfg.Display.MouseSupport {
 			// Defense in depth: the mouse ProgramOption isn't registered at
 			// all when this is off, so no tea.MouseMsg should normally arrive.
@@ -2412,12 +2414,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// The "reopen with images" offer lasts only until the next other key.
-	if !keyMatches(msg, m.keys.OpenInBrowser) {
+	if act := m.paneShortcut(strings.TrimSpace(m.pendingKey + " " + msg.String())); act != "OpenInBrowser" && !beginsSequence(m.shortcutList(), m.paneScreen(), msg.String()) {
 		m.browserReopen = 0
 	}
 	// Modal overlays get first claim on keys so main-pane shortcuts cannot leak through dialogs. -allie
 	// Overlay / window takes priority
 	if m.overlay != overlayNone {
+		m.pendingKey = ""
 		return m.handleOverlayKey(msg)
 	}
 	next, cmd := m.handleMainKey(msg)
@@ -2494,7 +2497,10 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.exitSearchMode()
 	}
 
-	act := m.paneAction(msg)
+	act, done, pendingCmd := m.pressPaneKey(msg)
+	if done {
+		return m, pendingCmd
+	}
 	switch {
 	case act == "NewFolder":
 		return m.startNewFolder()
@@ -4606,6 +4612,8 @@ func (m Model) render() string {
 
 	if m.overlay != overlayNone {
 		view = m.renderOverlay(view)
+	} else if m.pendingKey != "" {
+		view = m.renderPendingKey(view)
 	}
 	view = clampView(view, m.width, m.height, m.styles.Theme.Bg)
 	view = lipgloss.NewStyle().

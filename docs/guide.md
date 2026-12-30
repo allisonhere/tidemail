@@ -2291,6 +2291,23 @@ one, and they are always in the command palette. Inbox and Trash are those of th
 account you're in; from Unified Inbox and the other views above the accounts, those
 of your default account.
 
+A shortcut can also be **two keys in a row**, such as `g` then `i`: press `?` in the
+Keyboard shortcuts screen, then `t`. In the main window, the first key shows a list
+of what can come next, and waits. `Esc` cancels. Two keys work in the message list,
+the folder list and the reader. A key that begins two-key shortcuts can't also be a
+shortcut by itself there, so TideMail offers to move the one that has it.
+
+**Vim style** (`?`, then `v`) sets a whole group at once. Do the same again to go back
+to the defaults:
+
+| Keys | Action |
+|------|--------|
+| `gg` / `G` | Top / bottom |
+| `gf` / `gl` / `gm` | Folder list / message list / open message |
+| `gi` / `gu` / `gw` / `gd` | Inbox / Unified Inbox / Waiting on Them / Trash |
+| `gt` | Go to a folder by name (`G` by default) |
+| `gr` | Group conversations (`g` by default) |
+
 The arrows, `Enter`, `Esc`, `Tab`, `j`/`k`, the text editor's own keys and the keys
 of screens such as Filters and Contacts can't be changed. A shortcut that works
 while you write can't be a plain letter. The tables above and in Help's guides show
@@ -2303,6 +2320,8 @@ The changes are in `config.toml`, by shortcut name:
 AttachFile = ["ctrl+b"]      # one key
 Archive = ["a", "f4"]        # two keys
 Snooze = []                  # no key; it stays in the command palette
+GoInbox = ["g i"]            # two keys in a row
+ToggleThreads = ["g r"]      # g begins two keys now, so this one moved
 ```
 
 Shortcuts you haven't changed aren't listed, so they follow TideMail's defaults. An

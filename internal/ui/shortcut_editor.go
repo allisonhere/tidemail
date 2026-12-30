@@ -50,6 +50,8 @@ type scHit struct {
 var scMore = []struct{ key, id, label string }{
 	{"a", "add", "add a second key to this shortcut"},
 	{"r", "remove", "remove a key from it"},
+	{"t", "two", "give it two keys in a row, like g then i"},
+	{"v", "vim", "Vim style on or off: gg, G, gi and more"},
 	{"u", "undo", "undo your last change"},
 	{"o", "restore", "restore your last save, or the defaults"},
 	{"s", "save", "save your changes"},
@@ -76,8 +78,10 @@ type shortcutEditor struct {
 	cursor        int
 	slot          int // which of the shortcut's keys
 	adding        bool
-	held          int  // the layer whose key is down
-	reportsHeld   bool // the terminal says when Shift, Ctrl or Alt is down
+	two           bool   // the new shortcut is to be two keys in a row
+	first         string // the first of two keys, waiting for the second
+	held          int    // the layer whose key is down
+	reportsHeld   bool   // the terminal says when Shift, Ctrl or Alt is down
 	layer         int
 	problem       string
 	toast         string
@@ -227,7 +231,7 @@ func (m shortcutEditor) changes() (n, without int) {
 // takers are the other shortcuts that already answer to k somewhere s works.
 func (m shortcutEditor) takers(s shortcut, k string) (out []int) {
 	for i, o := range m.all {
-		if o.id != s.id && slices.Contains(o.keys, k) && clashOn(s, o, k) != "" {
+		if o.id != s.id && slices.ContainsFunc(o.keys, func(have string) bool { return keysClash(s, k, o, have) }) {
 			out = append(out, i)
 		}
 	}
@@ -263,6 +267,12 @@ func (m shortcutEditor) suggest(s shortcut) []string {
 				limit--
 			}
 		}
+	}
+	if m.first != "" { // the second of two
+		for _, r := range letters + "abcdefghijklmnopqrstuvwxyz" {
+			add(6-len(out), m.first+" "+string(r))
+		}
+		return out
 	}
 	var plain, ctrl, fkeys []string
 	for _, r := range letters {
@@ -348,6 +358,9 @@ func (m shortcutEditor) Update(msg tea.Msg) (shortcutEditor, tea.Cmd) {
 }
 
 func (m shortcutEditor) browse(k string) (shortcutEditor, tea.Cmd) {
+	if m.first != "" {
+		return m.look(k), nil
+	}
 	page := max(1, m.listHeight()-3)
 	switch k {
 	case "up":
@@ -419,7 +432,20 @@ func (m shortcutEditor) browse(k string) (shortcutEditor, tea.Cmd) {
 // look shows what a key does: it goes to the shortcut and lights up its keys.
 // Pressing the key again goes to the next one that uses it.
 func (m shortcutEditor) look(k string) shortcutEditor {
+	if first := m.first; first != "" {
+		m.first = ""
+		if reservedKeys[k] != "" {
+			m.toast, m.pressed = "", ""
+			return m
+		}
+		k = first + " " + k
+	}
 	users := m.users(k)
+	if len(users) == 0 && beginsSequence(m.all, sequenceScreens, k) {
+		m.first, m.pressed, m.fresh, m.layer = k, k, false, 0
+		m.toast = prettyKey(k) + " begins two-key shortcuts. Now press the second key."
+		return m
+	}
 	if slices.ContainsFunc(users, func(i int) bool { return !slices.Contains(m.rows, i) }) {
 		m.tab, m.query = 0, ""
 		m.refresh()
@@ -497,12 +523,63 @@ func (m shortcutEditor) restore(k string) (shortcutEditor, tea.Cmd) {
 	return m, nil
 }
 
+// toggleVimStyle turns the Vim set on, or back to the defaults when it is on.
+func (m shortcutEditor) toggleVimStyle() shortcutEditor {
+	on := true
+	set := map[string][]string{}
+	for _, v := range vimStyle {
+		set[v.id] = v.keys
+		i := slices.IndexFunc(m.all, func(s shortcut) bool { return s.id == v.id })
+		on = on && slices.Equal(m.all[i].keys, v.keys)
+	}
+	m.toast = "Vim style is on. In the main window, press g to see what comes next."
+	if on {
+		m.toast = "Vim style is off."
+	}
+	m.snapshot("turn Vim style on or off")
+	for i := range m.all {
+		if keys, ok := set[m.all[i].id]; ok {
+			if on {
+				keys = m.all[i].def
+			}
+			m.all[i].keys = slices.Clone(keys)
+		}
+	}
+	// Whatever else you put on those keys gives them up.
+	lost := 0
+	for i := range m.all {
+		s := &m.all[i]
+		if _, ok := set[s.id]; ok || s.fixed != "" {
+			continue
+		}
+		var keep []string
+		for _, k := range s.keys {
+			if !slices.ContainsFunc(m.takers(*s, k), func(o int) bool { _, ok := set[m.all[o].id]; return ok }) {
+				keep = append(keep, k)
+			}
+		}
+		if len(keep) < len(s.keys) {
+			s.keys = keep
+			lost++
+		}
+	}
+	if lost > 0 {
+		m.toast += fmt.Sprintf(" %d of your own keys gave way.", lost)
+	}
+	m.toast += " Press Backspace to undo."
+	m.refresh()
+	m.fresh = true
+	return m
+}
+
 // command runs one of the screen's own actions.
 func (m shortcutEditor) command(id string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	m.mode, m.pressed, m.fresh = scBrowse, "", false
 	switch id {
-	case "change", "add":
+	case "vim":
+		return m.toggleVimStyle(), nil
+	case "change", "add", "two":
 		if s == nil {
 			break
 		}
@@ -511,6 +588,7 @@ func (m shortcutEditor) command(id string) (shortcutEditor, tea.Cmd) {
 			break
 		}
 		m.adding = id == "add" || len(s.keys) == 0
+		m.two = id == "two"
 		return m.startCapture()
 	case "remove":
 		if s == nil || s.fixed != "" || len(s.keys) == 0 {
@@ -606,7 +684,7 @@ func (m shortcutEditor) find(k string) shortcutEditor {
 }
 
 func (m shortcutEditor) startCapture() (shortcutEditor, tea.Cmd) {
-	m.mode, m.problem, m.toast = scCapture, "", ""
+	m.mode, m.problem, m.toast, m.first = scCapture, "", "", ""
 	m.gen++
 	m.beats = 0
 	return m, m.tick()
@@ -615,10 +693,29 @@ func (m shortcutEditor) startCapture() (shortcutEditor, tea.Cmd) {
 func (m shortcutEditor) capture(k string) (shortcutEditor, tea.Cmd) {
 	s := m.current()
 	if k == "esc" {
-		m.mode = scBrowse
+		m.mode, m.first = scBrowse, ""
 		return m, nil
 	}
-	m.layer = keyLayer(k)
+	m.layer, m.problem = keyLayer(k), ""
+	switch first := m.first; {
+	case first != "":
+		m.first = ""
+		k = first + " " + k
+	case m.two || strings.ContainsAny(s.screens, sequenceScreens) && m.beginsOther(*s, k):
+		// Any second key will do to see whether the first can begin a pair.
+		if why := refusal(*s, k+" x"); why != "" {
+			m.problem = why
+			return m, nil
+		}
+		for _, o := range m.takers(*s, k+" x") {
+			if m.all[o].fixed != "" {
+				m.problem = prettyKey(k) + " is " + m.all[o].name + ", which is " + m.all[o].fixed + "."
+				return m, nil
+			}
+		}
+		m.first, m.layer = k, 0
+		return m, nil
+	}
 	switch {
 	case refusal(*s, k) != "":
 		m.problem = refusal(*s, k)
@@ -636,6 +733,31 @@ func (m shortcutEditor) capture(k string) (shortcutEditor, tea.Cmd) {
 		return m.propose(keys, k, freed)
 	}
 	return m, nil
+}
+
+// beginsOther reports a key that begins another shortcut's two.
+func (m shortcutEditor) beginsOther(s shortcut, k string) bool {
+	return beginsSequence(slices.DeleteFunc(slices.Clone(m.all), func(o shortcut) bool { return o.id == s.id }), sequenceScreens, k)
+}
+
+// moveBehind is where a shortcut on the first key of a new pair can go: behind
+// the same key, on a letter of its name. The doubled letter is left for the top,
+// where Vim has it.
+func (m shortcutEditor) moveBehind(o shortcut, sequence string) string {
+	first, _, ok := splitKeys(sequence)
+	if !ok || !slices.Contains(o.keys, first) || !strings.ContainsAny(o.screens, sequenceScreens) {
+		return ""
+	}
+	for _, r := range strings.ToLower(o.name) + "abcdefghijklmnopqrstuvwxyz" {
+		k := first + " " + string(r)
+		if r < 'a' || r > 'z' || string(r) == first || k == sequence || refusal(o, k) != "" {
+			continue
+		}
+		if !slices.ContainsFunc(m.takers(o, k), func(i int) bool { return m.all[i].id != m.current().id }) {
+			return k
+		}
+	}
+	return ""
 }
 
 // propose sets the highlighted shortcut's keys, asking first if any are taken.
@@ -694,6 +816,9 @@ func (m shortcutEditor) choices() []scChoice {
 		!slices.ContainsFunc(m.takers(first, p.freed), func(i int) bool { return m.all[i].id != m.current().id }) {
 		out = append(out, scChoice{"swap", "Swap them", first.name + " becomes " + prettyKey(p.freed)})
 	}
+	if k := m.moveBehind(first, p.key); len(p.others) == 1 && k != "" {
+		out = append(out, scChoice{"behind", "Move it", first.name + " becomes " + prettyKey(k)})
+	}
 	result := first.name + " has no key"
 	if len(p.others) > 1 {
 		result = "the others lose this key"
@@ -724,6 +849,10 @@ func (m shortcutEditor) clash(k string) (shortcutEditor, tea.Cmd) {
 	if choice == "again" {
 		return m.startCapture()
 	}
+	to := p.freed
+	if choice == "behind" {
+		to, choice = m.moveBehind(m.all[p.others[0]], p.key), "swap"
+	}
 	m.snapshot("change " + m.current().name)
 	extra := ""
 	for _, o := range p.others {
@@ -731,15 +860,15 @@ func (m shortcutEditor) clash(k string) (shortcutEditor, tea.Cmd) {
 		var keys []string
 		for _, have := range other.keys {
 			switch {
-			case !slices.Contains(p.keys, have):
+			case !slices.ContainsFunc(p.keys, func(k string) bool { return keysClash(*m.current(), k, *other, have) }):
 				keys = append(keys, have)
 			case choice == "swap":
-				keys = append(keys, p.freed)
+				keys = append(keys, to)
 			}
 		}
 		other.keys = keys
 		if choice == "swap" {
-			extra = " " + other.name + " is now " + prettyKey(p.freed) + "."
+			extra = " " + other.name + " is now " + prettyKey(to) + "."
 		} else if len(keys) == 0 {
 			extra += " " + other.name + " has no key now."
 		} else {
