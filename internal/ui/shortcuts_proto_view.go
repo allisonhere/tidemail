@@ -109,9 +109,15 @@ func (m shortcutsPrototype) View() string {
 	right := fmt.Sprintf(" %d shortcuts ", len(m.all))
 	if n > 0 {
 		right = fmt.Sprintf(" %d changed ", n)
+		if u := m.unsaved(); u > 0 {
+			right = fmt.Sprintf(" %d changed, %d not saved ", n, u)
+		}
+	}
+	if u := m.unsaved(); n == 0 && u > 0 {
+		right = fmt.Sprintf(" %d not saved ", u)
 	}
 	if without > 0 {
-		right = fmt.Sprintf(" %d changed, %d without a key ", n, without)
+		right = fmt.Sprintf("%s, %d without a key ", strings.TrimRight(right, " "), without)
 	}
 	fill := max(0, inner-2-lipgloss.Width(title)-lipgloss.Width(right))
 	out := []string{edge.Render("╭─") + lipgloss.NewStyle().Foreground(c.accent).Background(c.baseBg).Bold(true).Render(title) +
@@ -195,6 +201,11 @@ func (m shortcutsPrototype) header(width, x, y int) []string {
 	return []string{guide.String(), "", tabs.String(), find.String(), ""}
 }
 
+// changedColor marks what you changed. Red means can't use here, and green free.
+func (m shortcutsPrototype) changedColor() lipgloss.Color {
+	return accentReadableOn("#ff9e3b", m.chrome.fieldBg, 4.5)
+}
+
 func (m shortcutsPrototype) caps(p *scPen, s shortcut, selected bool) {
 	c := m.chrome
 	if len(s.keys) == 0 {
@@ -204,14 +215,16 @@ func (m shortcutsPrototype) caps(p *scPen, s shortcut, selected bool) {
 		if i > 0 {
 			p.put(p.bg, " ")
 		}
-		fg, bg := c.text, c.fieldBg
+		fg, bg, bold := c.text, c.fieldBg, false
 		switch {
 		case s.fixed != "":
 			fg = c.muted
 		case selected && i == m.slot && len(s.keys) > 1:
 			fg, bg = c.accentFg, c.accent
+		case !slices.Contains(s.def, k):
+			fg, bold = m.changedColor(), true
 		}
-		p.cell(fg, bg, false, " "+prettyKey(k)+" ")
+		p.cell(fg, bg, bold, " "+prettyKey(k)+" ")
 	}
 }
 
@@ -266,7 +279,7 @@ func (m *shortcutsPrototype) list(width, height, x, y int) []string {
 				p.to(keyCol)
 				m.caps(p, s, selected)
 				if s.changed() {
-					p.put(c.accent, " ●")
+					p.put(m.changedColor(), " ●")
 				}
 				*m.hits = append(*m.hits, scHit{x, x + width - 1, y + i, "row", "", l.row})
 			}
@@ -336,6 +349,9 @@ func (m shortcutsPrototype) panel(width, height, x, y int) []string {
 	c := m.chrome
 	board := m.board(x, y+height-9)
 	lines := append(m.facts(width), m.actions()...)
+	if m.mode == scBrowse && m.pressed != "" && len(m.users(m.pressed)) > 1 {
+		lines = m.several()
+	}
 	for len(lines) < height-9 {
 		lines = append(lines, "")
 	}
@@ -344,6 +360,29 @@ func (m shortcutsPrototype) panel(width, height, x, y int) []string {
 		lines[i] = clampView(l, width, 1, c.baseBg)
 	}
 	return lines
+}
+
+// several lists the shortcuts a pressed key has in different places, so that it
+// is plain which one Enter would change.
+func (m shortcutsPrototype) several() []string {
+	c := m.chrome
+	s := m.current()
+	pen := func() *scPen { return (&scPen{bg: c.baseBg}).put(c.baseBg, "  ") }
+	users := m.users(m.pressed)
+	out := []string{pen().cell(c.text, c.fieldBg, true, " "+prettyKey(m.pressed)+" ").put(c.text, fmt.Sprintf(" does %d things", len(users))).String(), ""}
+	for _, i := range users {
+		o := m.all[i]
+		if o.id == s.id {
+			out = append(out, pen().put(c.accent, "▸ ").bold(c.text, o.name).to(30).put(c.text, o.group).String())
+		} else {
+			out = append(out, pen().put(c.muted, "  "+o.name).to(30).put(c.muted, o.group).String())
+		}
+	}
+	out = append(out, "", pen().bold(c.accent, prettyKey(m.pressed)+" again").to(16).put(c.text, "next one").String())
+	if s.fixed != "" {
+		return append(out, pen().put(c.muted, s.name+" can't be changed").String())
+	}
+	return append(out, pen().bold(c.accent, "Enter").to(16).put(c.text, "change "+s.name).String())
 }
 
 // actions lists what is worth doing with the highlighted shortcut now. The
@@ -548,52 +587,64 @@ func (m shortcutsPrototype) dialog(width int) string {
 		}
 		lines = append(lines, "", pen().put(c.muted, "Tab changes group. Space flips the keyboard.").String(),
 			"", pen().put(c.text, "esc").put(c.muted, " close").String())
-	case scResetAll:
-		title = "Reset every shortcut?"
+	case scRestore:
+		title = "Restore"
 		n, _ := m.changes()
-		say(c.text, fmt.Sprintf("This puts back all %d you changed. You can still undo it.", n))
-		lines = append(lines, "", pen().put(c.text, "y").put(c.muted, " reset   ").put(c.text, "esc").put(c.muted, " cancel").String())
+		count := func(n int, some string) string {
+			if n == 0 {
+				return "nothing to change"
+			}
+			return fmt.Sprintf(some, n)
+		}
+		for i, row := range [][2]string{
+			{"Last save", count(m.unsaved(), "undoes %d since then")},
+			{"Defaults", count(n, "resets all %d you've changed")},
+		} {
+			mark, fg := "  ", c.text
+			if i == m.choice {
+				mark, fg = "▸ ", c.accent
+			}
+			lines = append(lines, pen().put(c.accent, mark).bold(fg, row[0]).to(15).put(c.muted, row[1]).String())
+		}
+		lines = append(lines, "", pen().put(c.muted, "You can undo this. Nothing is saved until you save.").String(),
+			"", pen().put(c.text, "enter").put(c.muted, " restore   ").put(c.text, "esc").put(c.muted, " cancel").String())
 	case scReview:
-		title = "Save these changes?"
-		n, _ := m.changes()
-		if n == 0 {
-			say(c.muted, "You haven't changed anything.")
-		}
+		title = "Save your changes?"
 		shown := 0
-		var conf []string
-		for _, a := range m.all {
-			if !a.changed() {
+		for i, a := range m.all {
+			if slices.Equal(a.keys, m.saved[i]) {
 				continue
 			}
-			var now, was, quoted []string
-			for _, k := range a.keys {
-				now, quoted = append(now, prettyKey(k)), append(quoted, fmt.Sprintf("%q", k))
-			}
-			for _, k := range a.def {
-				was = append(was, prettyKey(k))
-			}
-			if shown++; shown > 5 {
+			if shown++; shown > 8 {
 				continue
 			}
-			p := pen().put(c.text, truncate(a.name, 23)).to(24).put(c.muted, strings.Join(was, "/")+" → ")
-			if len(now) == 0 {
-				p.put(c.errorFg, "no key")
-			} else {
-				p.bold(c.accent, strings.Join(now, "/"))
+			names := func(keys []string) string {
+				var out []string
+				for _, k := range keys {
+					out = append(out, prettyKey(k))
+				}
+				if len(out) == 0 {
+					return "no key"
+				}
+				return strings.Join(out, "/")
 			}
+			fg := m.changedColor()
+			if len(a.keys) == 0 {
+				fg = c.errorFg
+			}
+			p := pen().put(c.text, truncate(a.name, 23)).to(24).put(c.muted, names(m.saved[i])+" → ").bold(fg, names(a.keys))
 			lines = append(lines, clampView(p.String(), inner, 1, c.surfaceBg))
-			conf = append(conf, a.id+" = ["+strings.Join(quoted, ", ")+"]")
 		}
-		if shown > 5 {
-			say(c.muted, fmt.Sprintf("and %d more", shown-5))
+		if shown > 8 {
+			say(c.muted, fmt.Sprintf("and %d more", shown-8))
 		}
-		if n > 0 {
-			lines = append(lines, "", pen().put(c.muted, "In config.toml:").String(), pen().put(c.muted, "[keys]").String())
-			for _, l := range conf {
-				lines = append(lines, pen().put(c.muted, truncate(l, inner)).String())
-			}
+		p := pen().put(c.text, "enter")
+		if m.leaving {
+			p.put(c.muted, " save and finish   ").put(c.text, "d").put(c.muted, " don't save   ").put(c.text, "esc").put(c.muted, " go back")
+		} else {
+			p.put(c.muted, " save   ").put(c.text, "esc").put(c.muted, " go back")
 		}
-		lines = append(lines, "", pen().put(c.text, "enter").put(c.muted, " save   ").put(c.text, "d").put(c.muted, " discard   ").put(c.text, "esc").put(c.muted, " keep editing").String())
+		lines = append(lines, "", p.String())
 	default:
 		return ""
 	}

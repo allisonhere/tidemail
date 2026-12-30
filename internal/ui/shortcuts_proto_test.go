@@ -13,6 +13,11 @@ import (
 
 func scPress(t *testing.T, m tea.Model, keys ...tea.KeyMsg) shortcutsPrototype {
 	t.Helper()
+	// The app only ever goes forward, so its copies share the list. Tests
+	// branch from one state.
+	p := m.(shortcutsPrototype)
+	p.all, p.undo = slices.Clone(p.all), slices.Clone(p.undo)
+	m = p
 	for _, k := range keys {
 		m, _ = m.Update(k)
 	}
@@ -293,5 +298,51 @@ func TestShortcutEditorFollowsHeldKeys(t *testing.T) {
 	c := scPress(t, scAt(t, "Reply"), tea.KeyMsg{Type: tea.KeyEnter})
 	if c = step(c, 3); c.mode != scCapture || c.layer != 3 {
 		t.Fatal("holding Alt while choosing")
+	}
+}
+
+func TestShortcutEditorSaveAndRestore(t *testing.T) {
+	enter, down, back := tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyDown}, tea.KeyMsg{Type: tea.KeyBackspace}
+	f4, f1 := tea.KeyMsg{Type: tea.KeyF4}, tea.KeyMsg{Type: tea.KeyF1}
+	more := func(r rune) []tea.KeyMsg { return []tea.KeyMsg{scRune('?'), scRune(r)} }
+	m := scPress(t, scAt(t, "Archive"), enter, f4)
+	m = scPress(t, scPress(t, m, more('s')...), enter)
+	if m.mode != scBrowse || m.unsaved() != 0 || m.keysOf("Archive") != "f4" {
+		t.Fatalf("saving: mode %v, %d unsaved, %s", m.mode, m.unsaved(), m.keysOf("Archive"))
+	}
+	m = scPress(t, m, enter, f1)
+	last := scPress(t, scPress(t, m, more('o')...), enter)
+	if last.keysOf("Archive") != "f4" || last.unsaved() != 0 {
+		t.Fatalf("last save: %s", last.keysOf("Archive"))
+	}
+	if m := scPress(t, last, back); m.keysOf("Archive") != "f1" {
+		t.Fatalf("undoing it: %s", m.keysOf("Archive"))
+	}
+	def := scPress(t, scPress(t, m, more('o')...), down, enter)
+	if n, _ := def.changes(); n != 0 || def.unsaved() != 1 {
+		t.Fatalf("defaults: %d changed, %d unsaved", n, def.unsaved())
+	}
+	// The save is still there after going back to the defaults.
+	if m := scPress(t, scPress(t, def, more('o')...), enter); m.keysOf("Archive") != "f4" {
+		t.Fatalf("defaults, then last save: %s", m.keysOf("Archive"))
+	}
+	if m := scPress(t, m, tea.KeyMsg{Type: tea.KeyEsc}); m.mode != scReview || !m.leaving {
+		t.Fatal("left without asking about unsaved changes")
+	}
+}
+
+func TestShortcutEditorListsEveryUseOfAKey(t *testing.T) {
+	m, _ := scAt(t, "Archive").Update(tea.WindowSizeMsg{Width: 126, Height: 38})
+	r := scPress(t, m, scRune('r'))
+	for _, want := range []string{"does 2 things", "Rename a folder", "r again", "change Reply"} {
+		if !strings.Contains(ansi.Strip(r.View()), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if r = scPress(t, r, scRune('r')); !strings.Contains(ansi.Strip(r.View()), "change Rename a folder") {
+		t.Error("the second press should offer the folder")
+	}
+	if one := scPress(t, m, scRune('T')); strings.Contains(ansi.Strip(one.View()), "again") {
+		t.Error("one use needs one press")
 	}
 }

@@ -123,7 +123,7 @@ const (
 	scClash
 	scFind
 	scReview
-	scResetAll
+	scRestore
 	scHelp
 )
 
@@ -153,8 +153,8 @@ var scMore = []struct{ key, id, label string }{
 	{"a", "add", "add a second key to this shortcut"},
 	{"r", "remove", "remove a key from it"},
 	{"u", "undo", "undo your last change"},
-	{"o", "reset all", "put every shortcut back"},
-	{"s", "review", "see your changes"},
+	{"o", "restore", "restore your last save, or the defaults"},
+	{"s", "save", "save your changes"},
 	{"c", "check", "check what / ? or Space does"},
 }
 
@@ -185,6 +185,9 @@ type shortcutsPrototype struct {
 	toast         string
 	pending       scPending
 	undo          []scUndo
+	saved         [][]string // every shortcut's keys at the last save
+	leaving       bool       // the save question was asked on the way out
+	choice        int        // in the restore box
 	gen, beats    int
 	hits          *[]scHit
 }
@@ -204,6 +207,7 @@ func HighlightedShortcut(m tea.Model) string {
 // shortcut called at highlighted.
 func NewShortcutsPrototype(th Theme, at string) tea.Model {
 	m := shortcutsPrototype{chrome: newManagerChrome(100, th, false), all: loadShortcuts(), hits: new([]scHit), width: 100, height: 32}
+	m.saved = m.allKeys()
 	m.refresh()
 	if i := slices.IndexFunc(m.rows, func(r int) bool { return m.all[r].id == at }); i > 0 {
 		m.move(i)
@@ -294,12 +298,36 @@ func (m *shortcutsPrototype) move(by int) {
 	m.followLayer()
 }
 
-func (m *shortcutsPrototype) snapshot(what string) {
-	u := scUndo{what: what}
+func (m shortcutsPrototype) allKeys() [][]string {
+	var out [][]string
 	for _, s := range m.all {
-		u.keys = append(u.keys, slices.Clone(s.keys))
+		out = append(out, slices.Clone(s.keys))
 	}
-	m.undo = append(m.undo, u)
+	return out
+}
+
+func (m *shortcutsPrototype) snapshot(what string) {
+	m.undo = append(m.undo, scUndo{what: what, keys: m.allKeys()})
+}
+
+// unsaved counts the shortcuts that differ from the last save.
+func (m shortcutsPrototype) unsaved() (n int) {
+	for i, s := range m.all {
+		if !slices.Equal(s.keys, m.saved[i]) {
+			n++
+		}
+	}
+	return n
+}
+
+// users are the shortcuts that answer to a key, in list order.
+func (m shortcutsPrototype) users(k string) (out []int) {
+	for i, s := range m.all {
+		if slices.Contains(s.keys, k) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 func (m shortcutsPrototype) changes() (n, without int) {
@@ -420,27 +448,26 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.find(k), nil
 		case scReview:
 			switch k {
-			case "enter", "d", "y":
-				return m, scQuit()
+			case "enter", "y":
+				m.saved, m.mode = m.allKeys(), scBrowse
+				m.toast = "Saved (pretend: it's forgotten when you quit)."
+				if m.leaving {
+					return m, scQuit()
+				}
+			case "d":
+				if m.leaving {
+					return m, scQuit()
+				}
 			case "esc":
 				m.mode = scBrowse
 			}
+		case scRestore:
+			return m.restore(k)
 		case scHelp:
 			for _, c := range scMore {
 				if k == c.key {
 					return m.command(c.id)
 				}
-			}
-			m.mode = scBrowse
-		case scResetAll:
-			if k == "y" || k == "enter" {
-				m.snapshot("reset everything")
-				for i := range m.all {
-					m.all[i].keys = slices.Clone(m.all[i].def)
-				}
-				m.toast = "Every shortcut is back to normal. Press Backspace to undo."
-				m.refresh()
-				m.fresh = true
 			}
 			m.mode = scBrowse
 		}
@@ -501,10 +528,10 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 			m.refresh()
 			break
 		}
-		if n, _ := m.changes(); n == 0 {
+		if m.unsaved() == 0 {
 			return m, scQuit()
 		}
-		m.mode = scReview
+		m.mode, m.leaving = scReview, true
 	default:
 		return m.look(k), nil
 	}
@@ -514,14 +541,14 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 // look shows what a key does: it goes to the shortcut and lights up its keys.
 // Pressing the key again goes to the next one that uses it.
 func (m shortcutsPrototype) look(k string) shortcutsPrototype {
-	uses := func(i int) bool { return slices.Contains(m.all[i].keys, k) }
-	if !slices.ContainsFunc(m.rows, uses) {
+	users := m.users(k)
+	if slices.ContainsFunc(users, func(i int) bool { return !slices.Contains(m.rows, i) }) {
 		m.tab, m.query = 0, ""
 		m.refresh()
 	}
 	var at []int
 	for row, i := range m.rows {
-		if uses(i) {
+		if slices.Contains(users, i) {
 			at = append(at, row)
 		}
 	}
@@ -545,9 +572,48 @@ func (m shortcutsPrototype) look(k string) shortcutsPrototype {
 	m.pressed = k
 	m.toast = prettyKey(k) + " is " + s.name + "."
 	if len(at) > 1 {
-		m.toast += fmt.Sprintf(" It does %d things in different places. Press it again for the next.", len(at))
+		m.toast += fmt.Sprintf(" It does %d things: press it again for the next one.", len(at))
 	}
 	return m
+}
+
+// restore answers the restore box.
+func (m shortcutsPrototype) restore(k string) (tea.Model, tea.Cmd) {
+	switch k {
+	case "up", "down", "tab":
+		m.choice = 1 - m.choice
+		return m, nil
+	case "enter":
+	case "esc":
+		m.mode = scBrowse
+		return m, nil
+	default:
+		return m, nil
+	}
+	n, _ := m.changes()
+	if m.choice == 0 {
+		n = m.unsaved()
+	}
+	if n == 0 {
+		return m, nil
+	}
+	m.snapshot("restore")
+	for i := range m.all {
+		if m.choice == 0 {
+			m.all[i].keys = slices.Clone(m.saved[i])
+		} else {
+			m.all[i].keys = slices.Clone(m.all[i].def)
+		}
+	}
+	m.mode = scBrowse
+	m.refresh()
+	m.toast = "Back to your last save."
+	if m.choice == 1 {
+		m.toast = "Back to the defaults."
+	}
+	m.toast += " Press Backspace to undo."
+	m.fresh = true
+	return m, nil
 }
 
 // command runs one of the screen's own actions.
@@ -577,14 +643,17 @@ func (m shortcutsPrototype) command(id string) (tea.Model, tea.Cmd) {
 		m.fresh = true
 	case "reset":
 		if s == nil || !s.changed() {
-			m.toast = "This one is already the original."
+			m.toast = "This one is already the default."
 			break
 		}
 		return m.propose(slices.Clone(s.def), "", "")
-	case "reset all":
-		m.mode = scResetAll
-		if n, _ := m.changes(); n == 0 {
-			m.mode, m.toast = scBrowse, "You haven't changed anything."
+	case "restore":
+		m.mode, m.toast, m.choice = scRestore, "", 0
+		if m.unsaved() == 0 {
+			m.choice = 1
+		}
+		if n, _ := m.changes(); n == 0 && m.unsaved() == 0 {
+			m.mode, m.toast = scBrowse, "Nothing to restore: everything is the default, and saved."
 		}
 	case "undo":
 		if len(m.undo) == 0 {
@@ -598,8 +667,12 @@ func (m shortcutsPrototype) command(id string) (tea.Model, tea.Cmd) {
 		}
 		m.toast = "Undid: " + last.what + "."
 		m.refresh()
-	case "review":
-		m.mode = scReview
+	case "save":
+		if m.unsaved() == 0 {
+			m.toast = "Nothing new to save."
+			break
+		}
+		m.mode, m.leaving = scReview, false
 	case "check":
 		m.mode, m.toast = scFind, ""
 	}
