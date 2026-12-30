@@ -147,6 +147,17 @@ type scHit struct {
 	index     int
 }
 
+// scMore is the ? menu. Its letters work only while it is open, so that outside
+// it every letter can be looked up.
+var scMore = []struct{ key, id, label string }{
+	{"a", "add", "add a second key to this shortcut"},
+	{"r", "remove", "remove a key from it"},
+	{"u", "undo", "undo your last change"},
+	{"o", "reset all", "put every shortcut back"},
+	{"s", "review", "see your changes"},
+	{"c", "check", "check what / ? or Space does"},
+}
+
 type scUndo struct {
 	keys [][]string
 	what string
@@ -161,11 +172,14 @@ type shortcutsPrototype struct {
 	mode          scMode
 	tab           int
 	query         string
-	keyFilter     string
-	rows          []int // indexes into all
+	pressed       string // the last key looked up, lit on the keyboard
+	fresh         bool   // a change was just made, so Backspace undoes it
+	rows          []int  // indexes into all
 	cursor        int
 	slot          int // which of the shortcut's keys
 	adding        bool
+	held          int  // the layer whose key is down
+	reportsHeld   bool // the terminal says when Shift, Ctrl or Alt is down
 	layer         int
 	problem       string
 	toast         string
@@ -197,7 +211,7 @@ func NewShortcutsPrototype(th Theme, at string) tea.Model {
 	return m
 }
 
-func (m shortcutsPrototype) Init() tea.Cmd { return nil }
+func (m shortcutsPrototype) Init() tea.Cmd { return scTerm(scKeysOn) }
 
 func (m *shortcutsPrototype) current() *shortcut {
 	if len(m.rows) == 0 {
@@ -235,9 +249,6 @@ func (m *shortcutsPrototype) refresh() {
 		if tab.name == "My changes" && !s.changed() || tab.screens != "" && !strings.ContainsAny(s.screens, tab.screens) {
 			continue
 		}
-		if m.keyFilter != "" && !slices.Contains(s.keys, m.keyFilter) {
-			continue
-		}
 		text := strings.ToLower(s.name + " " + s.help + " " + s.group)
 		for _, k := range s.keys {
 			text += " " + strings.ToLower(prettyKey(k))
@@ -256,6 +267,15 @@ func (m *shortcutsPrototype) refresh() {
 	m.followLayer()
 }
 
+// restLayer is the keyboard's view when no key is held.
+func (m *shortcutsPrototype) restLayer() {
+	if m.pressed != "" {
+		m.layer = keyLayer(m.pressed)
+		return
+	}
+	m.followLayer()
+}
+
 func (m *shortcutsPrototype) followLayer() {
 	s := m.current()
 	if s == nil {
@@ -270,7 +290,7 @@ func (m *shortcutsPrototype) followLayer() {
 func (m *shortcutsPrototype) move(by int) {
 	m.cursor = clamp(m.cursor+by, 0, max(0, len(m.rows)-1))
 	m.slot = 0
-	m.toast = ""
+	m.toast, m.pressed, m.fresh = "", "", false
 	m.followLayer()
 }
 
@@ -359,6 +379,15 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case ShortcutsReload:
+		return m, scQuit()
+	case scReportsHeld:
+		m.reportsHeld = true
+	case scHeld:
+		m.held = msg.layer
+		if m.layer = msg.layer; msg.layer == 0 {
+			m.restLayer()
+		}
 	case scTick:
 		if msg.gen != m.gen {
 			return m, nil
@@ -376,7 +405,7 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		k := msg.String()
 		if k == "ctrl+c" && m.mode != scCapture && m.mode != scFind {
-			return m, tea.Quit
+			return m, scQuit()
 		}
 		switch m.mode {
 		case scBrowse:
@@ -392,11 +421,16 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case scReview:
 			switch k {
 			case "enter", "d", "y":
-				return m, tea.Quit
+				return m, scQuit()
 			case "esc":
 				m.mode = scBrowse
 			}
 		case scHelp:
+			for _, c := range scMore {
+				if k == c.key {
+					return m.command(c.id)
+				}
+			}
 			m.mode = scBrowse
 		case scResetAll:
 			if k == "y" || k == "enter" {
@@ -404,8 +438,9 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				for i := range m.all {
 					m.all[i].keys = slices.Clone(m.all[i].def)
 				}
-				m.toast = "Every shortcut is back to normal. Press u to undo."
+				m.toast = "Every shortcut is back to normal. Press Backspace to undo."
 				m.refresh()
+				m.fresh = true
 			}
 			m.mode = scBrowse
 		}
@@ -414,20 +449,19 @@ func (m shortcutsPrototype) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
-	s := m.current()
 	page := max(1, m.listHeight()-3)
 	switch k {
-	case "up", "k":
+	case "up":
 		m.move(-1)
-	case "down", "j":
+	case "down":
 		m.move(1)
-	case "pgup", "K":
+	case "pgup":
 		m.move(-page)
-	case "pgdown", "J":
+	case "pgdown":
 		m.move(page)
 	case "home":
 		m.move(-len(m.all))
-	case "end", "G":
+	case "end":
 		m.move(len(m.all))
 	case "tab", "shift+tab":
 		by := 1
@@ -435,23 +469,93 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 			by = len(scTabs) - 1
 		}
 		m.tab = (m.tab + by) % len(scTabs)
+		m.pressed = ""
 		m.refresh()
-	case "left", "h":
+	case "left", "right":
 		m.slot--
-		m.followLayer()
-	case "right", "l":
-		m.slot++
+		if k == "right" {
+			m.slot += 2
+		}
+		m.pressed = ""
 		m.followLayer()
 	case " ":
 		m.layer = (m.layer + 1) % len(scLayers)
 	case "/":
-		m.mode, m.keyFilter, m.toast, m.tab = scSearch, "", "", 0 // search looks everywhere
+		// Search looks everywhere.
+		m.mode, m.toast, m.pressed, m.fresh, m.tab = scSearch, "", "", false, 0
 		m.refresh()
 	case "?":
-		m.mode, m.toast = scHelp, ""
-	case "f":
-		m.mode, m.toast = scFind, ""
-	case "enter", "+", "=":
+		m.mode, m.toast, m.fresh = scHelp, "", false
+	case "enter":
+		return m.command("change")
+	case "delete":
+		return m.command("remove")
+	case "backspace":
+		if m.fresh {
+			return m.command("undo")
+		}
+		return m.command("reset")
+	case "esc":
+		if m.query != "" {
+			m.query = ""
+			m.refresh()
+			break
+		}
+		if n, _ := m.changes(); n == 0 {
+			return m, scQuit()
+		}
+		m.mode = scReview
+	default:
+		return m.look(k), nil
+	}
+	return m, nil
+}
+
+// look shows what a key does: it goes to the shortcut and lights up its keys.
+// Pressing the key again goes to the next one that uses it.
+func (m shortcutsPrototype) look(k string) shortcutsPrototype {
+	uses := func(i int) bool { return slices.Contains(m.all[i].keys, k) }
+	if !slices.ContainsFunc(m.rows, uses) {
+		m.tab, m.query = 0, ""
+		m.refresh()
+	}
+	var at []int
+	for row, i := range m.rows {
+		if uses(i) {
+			at = append(at, row)
+		}
+	}
+	m.fresh = false
+	if len(at) == 0 {
+		m.pressed, m.layer = k, keyLayer(k)
+		m.toast = prettyKey(k) + " is free. Nothing uses it."
+		if why := reservedKeys[k]; why != "" {
+			m.toast = why
+		}
+		return m
+	}
+	next := slices.IndexFunc(at, func(row int) bool { return row > m.cursor })
+	if again := m.pressed == k; !again || next < 0 {
+		next = 0
+	}
+	m.move(at[next] - m.cursor)
+	s := m.current()
+	m.slot = slices.Index(s.keys, k)
+	m.followLayer()
+	m.pressed = k
+	m.toast = prettyKey(k) + " is " + s.name + "."
+	if len(at) > 1 {
+		m.toast += fmt.Sprintf(" It does %d things in different places. Press it again for the next.", len(at))
+	}
+	return m
+}
+
+// command runs one of the screen's own actions.
+func (m shortcutsPrototype) command(id string) (tea.Model, tea.Cmd) {
+	s := m.current()
+	m.mode, m.pressed, m.fresh = scBrowse, "", false
+	switch id {
+	case "change", "add":
 		if s == nil {
 			break
 		}
@@ -459,28 +563,30 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 			m.toast = s.name + " can't be changed: it's " + s.fixed + "."
 			break
 		}
-		m.adding = k != "enter" || len(s.keys) == 0
+		m.adding = id == "add" || len(s.keys) == 0
 		return m.startCapture()
-	case "x", "delete":
+	case "remove":
 		if s == nil || s.fixed != "" || len(s.keys) == 0 {
 			break
 		}
 		gone := s.keys[m.slot]
 		m.snapshot("remove " + prettyKey(gone))
 		s.keys = slices.Delete(slices.Clone(s.keys), m.slot, m.slot+1)
-		m.toast = prettyKey(gone) + " no longer does anything for " + s.name + ". Press u to undo."
+		m.toast = prettyKey(gone) + " no longer does anything for " + s.name + ". Press Backspace to undo."
 		m.refresh()
-	case "backspace", "r":
+		m.fresh = true
+	case "reset":
 		if s == nil || !s.changed() {
 			m.toast = "This one is already the original."
 			break
 		}
 		return m.propose(slices.Clone(s.def), "", "")
-	case "R":
-		if n, _ := m.changes(); n > 0 {
-			m.mode = scResetAll
+	case "reset all":
+		m.mode = scResetAll
+		if n, _ := m.changes(); n == 0 {
+			m.mode, m.toast = scBrowse, "You haven't changed anything."
 		}
-	case "u":
+	case "undo":
 		if len(m.undo) == 0 {
 			m.toast = "Nothing to undo."
 			break
@@ -492,18 +598,10 @@ func (m shortcutsPrototype) browse(k string) (tea.Model, tea.Cmd) {
 		}
 		m.toast = "Undid: " + last.what + "."
 		m.refresh()
-	case "s", "ctrl+s":
+	case "review":
 		m.mode = scReview
-	case "esc", "q":
-		if m.keyFilter != "" || m.query != "" {
-			m.keyFilter, m.query = "", ""
-			m.refresh()
-			break
-		}
-		if n, _ := m.changes(); n == 0 {
-			return m, tea.Quit
-		}
-		m.mode = scReview
+	case "check":
+		m.mode, m.toast = scFind, ""
 	}
 	return m, nil
 }
@@ -550,11 +648,7 @@ func (m shortcutsPrototype) find(k string) tea.Model {
 	if k == "esc" {
 		return m
 	}
-	m.keyFilter, m.query, m.tab, m.cursor = k, "", 0, 0
-	m.refresh()
-	m.layer = keyLayer(k)
-	m.toast = prettyKey(k) + " reached TideMail."
-	return m
+	return m.look(k)
 }
 
 func (m shortcutsPrototype) startCapture() (tea.Model, tea.Cmd) {
@@ -634,8 +728,9 @@ func (m shortcutsPrototype) commit(keys []string, extra string) (tea.Model, tea.
 	for _, k := range keys {
 		names = append(names, prettyKey(k))
 	}
-	m.toast = s.name + " is now " + strings.Join(names, " or ") + "." + extra + " Press u to undo."
+	m.toast = s.name + " is now " + strings.Join(names, " or ") + "." + extra + " Press Backspace to undo."
 	m.refresh()
+	m.fresh = true
 	return m, nil
 }
 
@@ -739,10 +834,7 @@ func (m shortcutsPrototype) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 					m.layer = h.index
 				}
 			case "key":
-				layer := m.layer
-				next := m.find(h.value).(shortcutsPrototype)
-				next.toast, next.layer = "", layer
-				return next, nil
+				return m.look(h.value), nil
 			case "row":
 				if h.index == m.cursor {
 					return m.browse("enter")

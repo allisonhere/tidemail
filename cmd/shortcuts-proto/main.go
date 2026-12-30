@@ -34,7 +34,9 @@ func main() {
 	}
 	ui.LoadCustomThemes()
 	theme, _ := ui.ThemeByName(cfg.Theme)
-	p := tea.NewProgram(ui.NewShortcutsPrototype(theme, os.Getenv(atEnv)), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	input := &ui.ShortcutsInput{File: os.Stdin}
+	p := tea.NewProgram(ui.NewShortcutsPrototype(theme, os.Getenv(atEnv)), tea.WithInput(input), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	input.Send = p.Send
 
 	var rebuilt atomic.Bool
 	exe, err := os.Executable()
@@ -47,7 +49,7 @@ func main() {
 			for range time.Tick(500 * time.Millisecond) {
 				if now, err := os.Stat(exe); err == nil && !os.SameFile(first, now) {
 					rebuilt.Store(true)
-					p.Quit()
+					p.Send(ui.ShortcutsReload{})
 					return
 				}
 			}

@@ -92,7 +92,7 @@ func TestShortcutEditorChanges(t *testing.T) {
 	if swap.keysOf("AttachFile") != "ctrl+r" || swap.keysOf("RemoveAttach") != "alt+f" {
 		t.Fatalf("swap: %s, %s", swap.keysOf("AttachFile"), swap.keysOf("RemoveAttach"))
 	}
-	if m := scPress(t, swap, scRune('u')); m.keysOf("AttachFile") != "alt+f" || m.keysOf("RemoveAttach") != "ctrl+r" {
+	if m := scPress(t, swap, tea.KeyMsg{Type: tea.KeyBackspace}); m.keysOf("AttachFile") != "alt+f" || m.keysOf("RemoveAttach") != "ctrl+r" {
 		t.Fatal("undo did not restore both")
 	}
 	take := scPress(t, scAt(t, "AttachFile"), enter, tea.KeyMsg{Type: tea.KeyCtrlR}, down, enter)
@@ -100,20 +100,16 @@ func TestShortcutEditorChanges(t *testing.T) {
 		t.Fatal("take")
 	}
 	// Resetting the shortcut that lost its key asks for it back.
-	if m := scPress(t, take, scRune('j')); m.current().id != "RemoveAttach" {
+	if m := scPress(t, take, down); m.current().id != "RemoveAttach" {
 		t.Fatal("wrong row")
 	} else if m = scPress(t, m, tea.KeyMsg{Type: tea.KeyBackspace}); m.mode != scClash {
 		t.Fatal("reset took a key silently")
 	} else if m = scPress(t, m, esc); m.mode != scBrowse || m.keysOf("RemoveAttach") != "" {
 		t.Fatal("esc changed something")
 	}
-	second := scPress(t, scAt(t, "Archive"), scRune('+'), tea.KeyMsg{Type: tea.KeyF4})
+	second := scPress(t, scAt(t, "Archive"), scRune('?'), scRune('a'), tea.KeyMsg{Type: tea.KeyF4})
 	if second.keysOf("Archive") != "a,f4" {
 		t.Fatalf("second key: %s", second.keysOf("Archive"))
-	}
-	found := scPress(t, scAt(t, "Archive"), scRune('f'), tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}, Alt: true})
-	if len(found.rows) != 2 {
-		t.Fatalf("Alt+P does two things, found %d", len(found.rows))
 	}
 }
 
@@ -133,9 +129,9 @@ func TestShortcutEditorFitsTheWindow(t *testing.T) {
 	for _, size := range [][2]int{{60, 18}, {80, 24}, {110, 30}, {180, 50}} {
 		for name, keys := range map[string][]tea.KeyMsg{
 			"browse": nil, "capture": {enter}, "refused": {enter, scRune('w')},
-			"clash": {enter, {Type: tea.KeyCtrlR}}, "review": {enter, {Type: tea.KeyCtrlR}, enter, scRune('s')},
+			"clash": {enter, {Type: tea.KeyCtrlR}}, "review": {enter, {Type: tea.KeyCtrlR}, enter, scRune('?'), scRune('s')},
 			"more":    {scRune('?')},
-			"nothing": {scRune('f'), {Type: tea.KeyF12}},
+			"nothing": {{Type: tea.KeyF12}},
 		} {
 			m, _ := scAt(t, "AttachFile").Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			view := scPress(t, m, keys...).View()
@@ -200,8 +196,102 @@ func TestShortcutEditorShowsOnlyUsefulActions(t *testing.T) {
 	shows(scAt(t, "SyncAll"), "pick the other key", true)
 	changed := scPress(t, m, tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyF4})
 	shows(changed, "go back to a", true)
-	shows(changed, "Press u to undo", true)
-	if m := scPress(t, changed, scRune('?'), scRune('x')); m.mode != scBrowse || m.keysOf("Archive") != "f4" {
-		t.Error("closing the list of extras also ran one")
+	shows(changed, "Press Backspace to undo", true)
+}
+
+func TestShortcutEditorShowsThePressedShortcut(t *testing.T) {
+	altP := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}, Alt: true}
+	for _, tc := range []struct {
+		key tea.KeyMsg
+		id  string
+	}{
+		{scRune('M'), "AccountManager"}, {scRune('s'), "Sync"}, {scRune('u'), "UnreadOnly"}, {scRune('f'), "Forward"}, {scRune('x'), "MarkRead"},
+		{scRune('q'), "Quit"}, {tea.KeyMsg{Type: tea.KeyCtrlS}, "SyncAll"}, {altP, "PrevLink"},
+	} {
+		// From a tab that hides it, and with a search in the way.
+		m := scPress(t, scAt(t, "Archive"), tea.KeyMsg{Type: tea.KeyShiftTab}, tc.key)
+		if s := m.current(); s == nil || s.id != tc.id || s.keys[m.slot] != tc.key.String() || !strings.Contains(m.toast, s.name) {
+			t.Errorf("%s went to %+v, %q", tc.key, s, m.toast)
+		}
+		if n, _ := m.changes(); n != 0 || m.mode != scBrowse {
+			t.Errorf("%s did more than look", tc.key)
+		}
+	}
+	m := scPress(t, scAt(t, "Archive"), altP, altP)
+	if m.current().id != "PasswordDialog" {
+		t.Errorf("second Alt+P went to %s", m.current().id)
+	}
+	if m = scPress(t, m, altP); m.current().id != "PrevLink" {
+		t.Errorf("third Alt+P went to %s", m.current().id)
+	}
+	if m := scPress(t, scAt(t, "Archive"), tea.KeyMsg{Type: tea.KeyF12}); m.current().id != "Archive" || !strings.Contains(m.toast, "F12 is free") {
+		t.Errorf("free key: %s, %q", m.current().id, m.toast)
+	}
+}
+
+func TestShortcutEditorInputTranslation(t *testing.T) {
+	var sent []tea.Msg
+	in := &ShortcutsInput{Send: func(m tea.Msg) { sent = append(sent, m) }}
+	for name, tc := range map[string][2]string{
+		"letter":         {"\x1b[97;;97u\x1b[97;1:3u", "a"},
+		"shifted letter": {"\x1b[109:77;2;77u", "M"},
+		"shifted mark":   {"\x1b[47:63;2;63u", "?"},
+		"other alphabet": {"\x1b[233;;233u", "é"},
+		"ctrl":           {"\x1b[114;5u", "\x12"},
+		"ctrl+digit":     {"\x1b[49;5u", ""},
+		"alt":            {"\x1b[102;3u", "\x1bf"},
+		"alt+shift":      {"\x1b[102:70;4u", "\x1bF"},
+		"caps lock on":   {"\x1b[114;69u", "\x12"},
+		"enter":          {"\x1b[13u\x1b[13;1:3u", "\r"},
+		"escape":         {"\x1b[27u", "\x1b"},
+		"backspace":      {"\x1b[127;1:1u", "\x7f"},
+		"tab, shift+tab": {"\x1b[9u\x1b[9;2u", "\t\x1b[Z"},
+		"space":          {"\x1b[32;;32u", " "},
+		"arrow":          {"\x1b[B\x1b[1;1:3B", "\x1b[B"},
+		"shift+arrow":    {"\x1b[1;2D", "\x1b[1;2D"},
+		"f1, f3, f7":     {"\x1b[P\x1b[13~\x1b[18;1:1~", "\x1bOP\x1b[13~\x1b[18~"},
+		"mouse":          {"\x1b[<0;10;5M", "\x1b[<0;10;5M"},
+		"the usual form": {"aM\x12\x1bf", "aM\x12\x1bf"},
+	} {
+		if got := string(in.translate([]byte(tc[0]))); got != tc[1] {
+			t.Errorf("%s: %q, want %q", name, got, tc[1])
+		}
+	}
+	if len(sent) != 0 {
+		t.Errorf("sent %v", sent)
+	}
+	// A sequence split between two reads.
+	if got := string(in.translate([]byte("\x1b[10"))) + string(in.translate([]byte("9:77;2;77u"))); got != "M" {
+		t.Errorf("split: %q", got)
+	}
+	in.translate([]byte("\x1b[?31u\x1b[57441;2u\x1b[57442;6u\x1b[57442;2:3u\x1b[57441;1:3u\x1b[57443;3u"))
+	want := []tea.Msg{scReportsHeld{}, scHeld{1}, scHeld{2}, scHeld{1}, scHeld{0}, scHeld{3}}
+	if !slices.Equal(sent, want) {
+		t.Errorf("sent %v, want %v", sent, want)
+	}
+}
+
+func TestShortcutEditorFollowsHeldKeys(t *testing.T) {
+	step := func(m tea.Model, layer int) shortcutsPrototype {
+		m, _ = m.Update(scHeld{layer})
+		return m.(shortcutsPrototype)
+	}
+	m := scAt(t, "Reply") // a plain r
+	if m = step(m, 2); m.layer != 2 {
+		t.Fatal("holding Ctrl didn't flip the keyboard")
+	}
+	if m = step(m, 0); m.layer != 0 {
+		t.Fatal("letting go didn't flip it back")
+	}
+	// Ctrl+R while held, then let go: the keyboard stays with the shortcut.
+	if m = step(scPress(t, step(m, 2), tea.KeyMsg{Type: tea.KeyCtrlR}), 0); m.current().id != "ReplyAll" || m.layer != 2 {
+		t.Fatalf("%s, layer %d", m.current().id, m.layer)
+	}
+	if m = step(scPress(t, step(m, 2), tea.KeyMsg{Type: tea.KeyCtrlY}), 0); m.layer != 2 {
+		t.Fatal("a free key's view went away on letting go")
+	}
+	c := scPress(t, scAt(t, "Reply"), tea.KeyMsg{Type: tea.KeyEnter})
+	if c = step(c, 3); c.mode != scCapture || c.layer != 3 {
+		t.Fatal("holding Alt while choosing")
 	}
 }

@@ -144,6 +144,9 @@ func (m shortcutsPrototype) guide() string {
 	case m.mode == scFind:
 		return "Press any key on your keyboard to see what it does in TideMail."
 	case m.mode == scCapture && m.wide():
+		if m.reportsHeld {
+			return "Press the key you want. Hold Shift, Ctrl or Alt to see which of those are free."
+		}
 		return "Press the key you want. Click Shift, Ctrl or Alt to see which of those are free."
 	case m.mode == scCapture:
 		return "Press the key you want."
@@ -151,16 +154,12 @@ func (m shortcutsPrototype) guide() string {
 		return "Everything else you can do here."
 	case m.mode != scBrowse:
 		return "Answer the question in the box."
-	case m.keyFilter != "" && s == nil:
-		return "Nothing uses " + prettyKey(m.keyFilter) + ", so you can give it to any shortcut. Press Esc to go back."
-	case m.keyFilter != "":
-		return "This is what " + prettyKey(m.keyFilter) + " does now. Press Esc to go back."
 	case s == nil:
 		return "Press Esc to see every shortcut again."
 	case s.fixed != "":
-		return "This one can't be changed. Use ↑ and ↓ to pick another."
+		return "This one can't be changed. Use ↑ and ↓ to pick another, or press any shortcut."
 	}
-	return "Pick a shortcut with ↑ and ↓, press Enter, then press the key you want."
+	return "Press any shortcut to find it, or use ↑ and ↓. Then press Enter to change it."
 }
 
 func (m shortcutsPrototype) header(width, x, y int) []string {
@@ -187,8 +186,6 @@ func (m shortcutsPrototype) header(width, x, y int) []string {
 		find.put(c.accent, "/ ").put(c.text, m.query).cell(c.baseBg, c.cursor, false, " ")
 	case m.mode == scFind:
 		find.bold(c.accent, "Waiting for a key…").put(c.muted, "   esc cancels")
-	case m.keyFilter != "":
-		find.put(c.muted, "What ").cell(c.accentFg, c.accent, true, " "+prettyKey(m.keyFilter)+" ").put(c.muted, " does.  esc shows everything again")
 	case m.query != "":
 		find.put(c.accent, "/ ").put(c.text, m.query).put(c.muted, "   esc clears")
 	default:
@@ -274,11 +271,8 @@ func (m *shortcutsPrototype) list(width, height, x, y int) []string {
 				*m.hits = append(*m.hits, scHit{x, x + width - 1, y + i, "row", "", l.row})
 			}
 		} else if len(m.rows) == 0 && i == 1 {
-			text := "   No shortcut has that name. To see if a key is free: esc, then f."
-			switch {
-			case m.keyFilter != "":
-				text = "   " + prettyKey(m.keyFilter) + " is free everywhere."
-			case scTabs[m.tab].name == "My changes" && m.query == "":
+			text := "   No shortcut has that name. Press esc to see them all."
+			if scTabs[m.tab].name == "My changes" && m.query == "" {
 				text = "   You haven't changed any shortcuts."
 			}
 			p.put(c.muted, truncate(text, width))
@@ -372,7 +366,7 @@ func (m shortcutsPrototype) actions() []string {
 	default:
 		add("Enter", "change "+prettyKey(s.keys[m.slot]))
 		add("← →", "pick the other key")
-		add("x", "remove "+prettyKey(s.keys[m.slot]))
+		add("Delete", "remove "+prettyKey(s.keys[m.slot]))
 	}
 	if s.changed() {
 		var was []string
@@ -389,7 +383,10 @@ func (m shortcutsPrototype) board(x, y int) []string {
 	c := m.chrome
 	s := m.current()
 	head := (&scPen{bg: c.baseBg}).put(c.muted, "  Keyboard")
-	if m.mode == scBrowse {
+	switch {
+	case m.reportsHeld:
+		head.put(c.muted, "   Hold Shift, Ctrl or Alt to see theirs")
+	case m.mode == scBrowse:
 		head.put(c.muted, "   Space flips to Shift, Ctrl and Alt")
 	}
 	out := []string{head.String()}
@@ -407,7 +404,9 @@ func (m shortcutsPrototype) board(x, y int) []string {
 			anyRefused = true
 			p.struck(refused, label).put(c.baseBg, " ")
 			return
-		case s == nil && k != m.keyFilter:
+		case k == m.pressed && k != "" && (s == nil || len(m.takers(*s, k)) == 0):
+			fg, bg, bold = contrastFg(c.successFg), c.successFg, true // you pressed it, and it's free
+		case s == nil:
 			fg = c.muted
 		case s != nil && len(m.takers(*s, k)) > 0:
 			fg, bg = c.text, c.fieldBg
@@ -477,7 +476,7 @@ func (m shortcutsPrototype) footer(width int) []string {
 		return []string{"", "", ""} // the dialog has its own
 	}
 	return []string{"", toast.String(),
-		line("enter", "change", "/", "search", "f", "check a key", "?", "more", "esc", "finish")}
+		line("enter", "change", "/", "search", "?", "more", "esc", "finish")}
 }
 
 func (m shortcutsPrototype) dialog(width int) string {
@@ -544,14 +543,11 @@ func (m shortcutsPrototype) dialog(width int) string {
 		lines = append(lines, "", pen().put(c.text, "enter").put(c.muted, " choose   ").put(c.text, "esc").put(c.muted, " leave it as it was").String())
 	case scHelp:
 		title = "More"
-		for _, row := range [][2]string{
-			{"+", "add a second key"}, {"x", "remove a key"}, {"u", "undo"}, {"R", "put every shortcut back"},
-			{"Tab", "next group"}, {"Space", "flip the keyboard: Shift, Ctrl, Alt"}, {"s", "see your changes"},
-		} {
-			lines = append(lines, pen().bold(c.accent, row[0]).to(10).put(c.text, row[1]).String())
+		for _, row := range scMore {
+			lines = append(lines, pen().bold(c.accent, row.key).to(4).put(c.text, row.label).String())
 		}
-		lines = append(lines, "", pen().put(c.muted, "You can also click shortcuts, groups and keys.").String(),
-			"", pen().put(c.text, "any key").put(c.muted, " close").String())
+		lines = append(lines, "", pen().put(c.muted, "Tab changes group. Space flips the keyboard.").String(),
+			"", pen().put(c.text, "esc").put(c.muted, " close").String())
 	case scResetAll:
 		title = "Reset every shortcut?"
 		n, _ := m.changes()
