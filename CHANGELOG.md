@@ -4,7 +4,7 @@ Please report bugs ;)
 
 All notable changes to TideMail are documented in this file.
 
-## Unreleased
+## v1.17.0
 
 ### Security
 
