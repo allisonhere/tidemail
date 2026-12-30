@@ -11,6 +11,7 @@ import (
 	"net/mail"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/filename"
 	"github.com/allisonhere/tidemail/internal/imap"
 	"github.com/allisonhere/tidemail/internal/mailapp"
+	"github.com/allisonhere/tidemail/internal/tnefmail"
 )
 
 func runMessageAttachments(args []string, out, errOut io.Writer, jsonMode bool) int {
@@ -100,7 +102,9 @@ func runMessageAttachments(args []string, out, errOut io.Writer, jsonMode bool) 
 		if e != nil {
 			return fail("attachment_fetch_failed", "Cannot fetch attachments from IMAP; check the account connection and sync the message before retrying.", 1)
 		}
-		if len(atts) == 0 {
+		// Mail cached before TideMail unpacked winmail.dat lists that one file,
+		// and the message now has the files inside it.
+		if len(atts) == 0 || slices.ContainsFunc(atts, func(a db.Attachment) bool { return tnefmail.IsTNEF(a.ContentType) }) {
 			atts = remote
 		} else {
 			if len(atts) != len(remote) {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/textproto"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/tnefmail"
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-message"
@@ -801,6 +803,9 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 	}
 
 	ordinal := -1
+	var tnef tnefmail.Result // the first body found in a TNEF part
+	var richTextOnly []bodyAttachment
+	tnefCIDs := map[int]string{}
 	for {
 		part, err := r.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -835,8 +840,8 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 			data = bytes.ToValidUTF8(data, nil)
 		}
 		contentID := normalizeCID(part.Header.Get("Content-ID"))
-		addAttachment := func() {
-			attachments = append(attachments, bodyAttachment{
+		asAttachment := func() bodyAttachment {
+			return bodyAttachment{
 				Filename:        filenameFromPart(part, params, ct),
 				ContentType:     ct,
 				ContentID:       contentID,
@@ -845,10 +850,39 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 				Inline:          disposition == "inline" || (contentID != "" && disposition != "attachment"),
 				Data:            data,
 				Ordinal:         ordinal,
-			})
+			}
 		}
+		addAttachment := func() { attachments = append(attachments, asAttachment()) }
 		switch {
 		case strings.HasPrefix(ct, "multipart/"):
+		// Outlook's winmail.dat: list the files packed inside it instead.
+		case tnefmail.IsTNEF(ct):
+			res, err := tnefmail.Unpack(data)
+			// winmail.dat itself stays listed when something in it can't be.
+			if err != nil || res.Incomplete || len(attachments)+len(res.Files) > maxBodyParts {
+				addAttachment()
+			}
+			if err != nil || len(attachments)+len(res.Files) > maxBodyParts {
+				break
+			}
+			if tnef.HTML == "" && tnef.Text == "" {
+				tnef = res
+			}
+			if res.RichTextOnly && !res.Incomplete {
+				richTextOnly = append(richTextOnly, asAttachment())
+			}
+			for _, f := range res.Files {
+				if f.ContentID != "" {
+					tnefCIDs[len(attachments)] = f.ContentID
+				}
+				attachments = append(attachments, bodyAttachment{
+					Filename:    f.Name,
+					ContentType: f.ContentType,
+					Disposition: "attachment",
+					Data:        f.Data,
+					Ordinal:     ordinal,
+				})
+			}
 		// A text part explicitly marked as an attachment (e.g. a .txt file) is a
 		// file, not the message body.
 		case disposition == "attachment":
@@ -874,8 +908,37 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 			addAttachment()
 		}
 	}
+	// A message Outlook sent entirely as TNEF has no MIME body of its own.
+	if text == "" && html == "" {
+		text, html = tnef.Text, tnef.HTML
+		if text == "" {
+			if stripped := stripHTML(html); meaningfulBodyText(stripped) {
+				text = stripped
+			}
+		}
+		// Text that can't be shown must not disappear with its container.
+		if text == "" && html == "" {
+			attachments = append(attachments, richTextOnly...)
+		}
+	}
+	// Outlook gives ordinary files a Content-ID too, so only the ones the body
+	// shows are embedded.
+	if len(tnefCIDs) > 0 {
+		shown := map[string]bool{}
+		for _, m := range cidReference.FindAllStringSubmatch(html, -1) {
+			shown[strings.ToLower(m[1])] = true
+		}
+		for i, cid := range tnefCIDs {
+			if a := &attachments[i]; shown[strings.ToLower(cid)] {
+				a.ContentID, a.Disposition, a.Inline = cid, "inline", true
+			}
+		}
+	}
 	return text, html, attachments
 }
+
+// cidReference finds the Content-IDs an HTML body refers to.
+var cidReference = regexp.MustCompile(`(?i)\bcid:([^"'\s<>)]+)`)
 
 // ExtractHTML returns the original decoded HTML body, without the terminal
 // control-character filtering applied to stored messages. MIME attachments

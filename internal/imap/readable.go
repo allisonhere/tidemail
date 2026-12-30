@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/allisonhere/tidemail/internal/db"
+	"github.com/allisonhere/tidemail/internal/tnefmail"
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 )
@@ -248,8 +249,13 @@ func (c *Client) readableLeaves(uidSet imap.UIDSet) ([]readableLeaf, error) {
 }
 
 // wantedForReading reports whether a part is something the reader shows: the
-// text, the HTML, or an image the HTML embeds by Content-ID.
+// text, the HTML, or an image the HTML embeds by Content-ID. A TNEF part
+// (winmail.dat) is wanted too: it is unpacked into the files it carries,
+// which needs its bytes.
 func wantedForReading(part *imap.BodyStructureSinglePart) bool {
+	if tnefmail.IsTNEF(part.MediaType()) {
+		return true
+	}
 	if d := part.Disposition(); d != nil && strings.EqualFold(d.Value, "attachment") {
 		return false
 	}

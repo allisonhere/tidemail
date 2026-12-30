@@ -39,6 +39,11 @@ All notable changes to TideMail are documented in this file.
   TideMail stops loading a folder as soon as the cursor leaves it. Measured by
   [@praffulomg](https://github.com/praffulomg)
   ([#236](https://github.com/allisonhere/tidemail/discussions/236)).
+- Mail from Outlook and Exchange that packs its attachments into one `winmail.dat`
+  now lists the files inside it, with their real names. If the message's text is
+  only in there, TideMail shows it. This applies to newly synced mail. Reported by
+  [@vitallish](https://github.com/vitallish), who also wrote the first version and
+  tests ([#330](https://github.com/allisonhere/tidemail/issues/330)).
 - TideMail accepts PGP signatures made with SHA-3 when sending signed mail. The PGP
   plugin needs an update too. Reported by
   [@stemberajan](https://github.com/stemberajan)

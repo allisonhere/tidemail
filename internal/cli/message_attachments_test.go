@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -259,6 +260,18 @@ func TestMessageAttachmentsIMAPFallback(t *testing.T) {
 		if err != nil || !bytes.Equal(data, []byte{0, 1, 2, 255}) {
 			t.Fatalf("%v %v", data, err)
 		}
+	}
+	// Mail cached before winmail.dat was unpacked lists only that, so what the
+	// server's copy holds now is exported in its place.
+	if _, err := database.Exec("UPDATE attachments SET filename='winmail.dat', content_type='application/ms-tnef' WHERE message_id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	unpacked := t.TempDir()
+	if code := RunMailRead("messages", []string{"attachments", fmt.Sprint(id), "--out", unpacked, "--json"}, io.Discard, io.Discard); code != 0 {
+		t.Fatalf("export of a cached winmail.dat: %d", code)
+	}
+	if data, err := os.ReadFile(filepath.Join(unpacked, "remote.bin")); err != nil || !bytes.Equal(data, []byte{0, 1, 2, 255}) {
+		t.Fatalf("export of a cached winmail.dat: %v %v", data, err)
 	}
 	// The fetch leaves the original message unread.
 	assertUnread(t, client, appended.UID)
