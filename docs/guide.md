@@ -2300,10 +2300,14 @@ shortcut by itself there, so TideMail offers to move the one that has it.
 
 ### Keymaps
 
-**Settings → Keyboard → Keymap** picks the set of keys to start from: **Standard** or
-**Vim style**. Your own shortcuts go on top and stay when you switch. If one of yours
-uses a key of the keymap, yours wins, and Settings names what was left without it.
-In `config.toml` it is `keymap = "vim"`. Vim style changes these:
+A keymap is the set of keys you start from: **Standard** or **Vim style**. Choose one in
+**Settings → Keyboard → Keymap**, or put `keymap = "vim"` at the top of `config.toml`,
+above the first `[section]`.
+
+Your own shortcuts go on top of the keymap and stay when you switch. If one of yours uses
+a key of the keymap, yours wins, and Settings names what was left without it.
+
+Vim style changes these:
 
 | Keys | Action |
 |------|--------|
