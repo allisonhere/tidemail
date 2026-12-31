@@ -22,7 +22,59 @@ type MessageAuth struct {
 	SpamFlag bool `json:"spam_flag,omitempty"`
 }
 
-var authResult = regexp.MustCompile(`(?i)\b(spf|dkim|dmarc)\s*=\s*([a-z]+)`)
+// authResult matches a method's result at the start of one ";"-separated
+// segment of an Authentication-Results header. Anywhere else the same text is
+// a property such as smtp.mailfrom, whose value the sender chooses.
+var authResult = regexp.MustCompile(`(?i)^\s*(spf|dkim|dmarc)\s*=\s*([a-z]+)(?:\s|$)`)
+
+// authSegments splits an Authentication-Results value at its semicolons, after
+// putting a space in place of every comment and quoted string. Servers copy
+// the envelope sender into both, so a sender could otherwise write results
+// there. A comment that never ends takes the rest of the value with it: a
+// missing result is safer than a forged one.
+func authSegments(value string) []string {
+	var b strings.Builder
+	depth := 0
+	for i := 0; i < len(value); i++ {
+		switch c := value[i]; {
+		case c == '\\':
+			i++ // the escaped character is never syntax
+		case c == '"':
+			// Inside a comment a quote has no special meaning, but servers copy
+			// quoted addresses there, and a ")" in one must not end the comment.
+			if end := quotedEnd(value, i); end > 0 {
+				i = end
+			} else if depth == 0 {
+				i = len(value)
+			}
+			if depth == 0 {
+				b.WriteByte(' ')
+			}
+		case c == '(':
+			depth++
+			b.WriteByte(' ')
+		case c == ')' && depth > 0:
+			depth--
+		case depth == 0:
+			b.WriteByte(c)
+		}
+	}
+	return strings.Split(b.String(), ";")
+}
+
+// quotedEnd returns the index of the quote that closes the one at start, or 0
+// when there is none.
+func quotedEnd(s string, start int) int {
+	for i := start + 1; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '"':
+			return i
+		}
+	}
+	return 0
+}
 
 var authValues = map[string]bool{
 	"pass": true, "fail": true, "softfail": true, "neutral": true, "none": true,
@@ -48,7 +100,11 @@ func AuthFromHeaders(headers string) *MessageAuth {
 		value := strings.TrimSpace(lines[i+1])
 		switch lines[i] {
 		case "Authentication-Results":
-			for _, m := range authResult.FindAllStringSubmatch(value, -1) {
+			for _, segment := range authSegments(value) {
+				m := authResult.FindStringSubmatch(segment)
+				if m == nil {
+					continue
+				}
 				res := authValue(m[2])
 				switch strings.ToLower(m[1]) {
 				case "spf":

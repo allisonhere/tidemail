@@ -218,8 +218,8 @@ func (c *Client) FetchAttachment(ctx context.Context, mailboxName string, uid ui
 }
 
 // readableLeaves reads the message's structure and lists its parts in order.
-// It returns none for a message that is not multipart or has too many parts:
-// such a message is fetched whole.
+// It returns none for a message that is not multipart, has too many
+// parts or nests them too deeply: such a message is fetched whole.
 func (c *Client) readableLeaves(uidSet imap.UIDSet) ([]readableLeaf, error) {
 	msgs, err := c.conn.Fetch(uidSet, &imap.FetchOptions{
 		UID:           true,
@@ -236,13 +236,18 @@ func (c *Client) readableLeaves(uidSet imap.UIDSet) ([]readableLeaf, error) {
 		return nil, nil
 	}
 	var leaves []readableLeaf
+	tooDeep := false
 	multi.Walk(func(path []int, part imap.BodyStructure) bool {
+		if len(path) > maxMIMEDepth {
+			tooDeep = true
+			return false
+		}
 		if single, ok := part.(*imap.BodyStructureSinglePart); ok {
 			leaves = append(leaves, readableLeaf{path: slices.Clone(path), part: single, wanted: wantedForReading(single)})
 		}
 		return true
 	})
-	if len(leaves) > readableMaxParts {
+	if tooDeep || len(leaves) > readableMaxParts {
 		return nil, nil
 	}
 	return leaves, nil

@@ -1,5 +1,12 @@
 # Contributor guidance
 
+## Keep 1.x feature-frozen
+
+Check the current branch and working tree before editing. Use `main` for 1.x
+bug fixes, security, performance, compatibility, documentation, release work
+and refinements to existing behavior. Keep new capabilities out of 1.x.
+Separate fixes from feature work so fixes can ship independently.
+
 ## Preserve the installed binary for update testing
 
 Do not update, replace, or reinstall the user's installed TideMail binary unless

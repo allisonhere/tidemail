@@ -27,6 +27,13 @@ var (
 const (
 	// maxBodyParts bounds how many parts of a message are read.
 	maxBodyParts = 1000
+	// maxMIMEDepth bounds how many multiparts may be nested in one another.
+	// Every byte is copied once for each level around it, so without a limit a
+	// small message takes time and memory out of all proportion to its size.
+	maxMIMEDepth = 100
+	// maxSearchUIDs bounds the messages one search may return. A server can
+	// name four billion UIDs in a range a few bytes long.
+	maxSearchUIDs = 5_000_000
 	// oversizedHeaderBytes is how much header an oversized message may send.
 	oversizedHeaderBytes = 256 << 10
 )
@@ -39,6 +46,35 @@ func tooLarge(what string, size int64) error {
 }
 
 func megabytes(n int64) string { return fmt.Sprintf("%d MB", (n+(1<<20)-1)>>20) }
+
+// searchUIDs lists the messages a UID SEARCH found, in ascending order. It
+// replaces SearchData.AllUIDs, which expands whatever range the server sent:
+// one that ends at the highest UID never finishes, and a zero UID panics.
+func searchUIDs(data *imap.SearchData) ([]imap.UID, error) {
+	set, ok := data.All.(imap.UIDSet)
+	if !ok {
+		return nil, nil
+	}
+	var total uint64
+	for _, r := range set {
+		if r.Start == 0 || r.Stop == 0 {
+			return nil, errors.New("uid search returned a zero UID")
+		}
+		if r.Stop < r.Start {
+			return nil, fmt.Errorf("uid search returned an invalid range %d:%d", r.Start, r.Stop)
+		}
+		if total += uint64(r.Stop-r.Start) + 1; total > maxSearchUIDs {
+			return nil, fmt.Errorf("uid search returned more than %d messages", maxSearchUIDs)
+		}
+	}
+	uids := make([]imap.UID, 0, total)
+	for _, r := range set {
+		for n := uint64(r.Start); n <= uint64(r.Stop); n++ {
+			uids = append(uids, imap.UID(n))
+		}
+	}
+	return uids, nil
+}
 
 type messageSize struct {
 	uid  imap.UID

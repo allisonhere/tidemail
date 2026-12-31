@@ -85,7 +85,8 @@ func (m Model) renderMessageContentLayout(msg db.Message) renderedContent {
 	title := m.styles.ContentTitle.Width(paneWidth).Render(truncate(messageListDisplayText(unescapeDisplayText(msg.Subject)), titleWidth))
 	metaStr := msg.Date.Format("Mon, 02 Jan 2006 15:04")
 	if msg.From != "" {
-		metaStr += "  From: " + msg.From
+		metaStr += "  From: "
+		metaStr += fitSender(msg.From, metaWidth-lipgloss.Width(metaStr))
 	}
 	meta := " " + m.styles.ContentMeta.Width(contentWidth).Render(truncate(metaStr, metaWidth))
 	if tags := m.renderContentMessageTags(msg, contentWidth); tags != "" {
@@ -232,8 +233,12 @@ func (m Model) contentLinkText(index, width int, selected bool) string {
 		label = "! " + label
 	}
 	room := width - lipgloss.Width(suffix)
-	if room < 8 {
-		return truncate(prefix+label+suffix, width)
+	if room < 8 && suffix != "" {
+		// No space for both: where the link goes matters more than its label.
+		if strings.HasPrefix(label, "! ") {
+			prefix += "! "
+		}
+		return truncate(prefix, width) + truncateLeft(strings.TrimSpace(suffix), max(1, width-lipgloss.Width(prefix)))
 	}
 	return truncate(prefix+label, room) + suffix
 }
@@ -721,13 +726,15 @@ func (m Model) renderThreadContentLayout(thread messageThread) renderedContent {
 
 	var blocks []string
 	var images []renderImage
+	allowance := m.viewImageAllowance()
 	for _, msg := range thread.Messages {
 		header := m.threadMessageHeader(msg, contentWidth)
-		body, msgImages := m.renderMessageBodyImages(msg, contentWidth)
+		res := m.renderMessageInView(msg, contentWidth, allowance)
+		body := res.body
 		if strings.TrimSpace(body) == "" {
 			body = "No message body."
 		}
-		images = append(images, msgImages...)
+		images = append(images, res.images...)
 		blocks = append(blocks, header+"\n\n"+body)
 	}
 	body := collapseQuoteBlocks(strings.Join(blocks, "\n\n"), m.contentQuotesCollapsed)
@@ -745,10 +752,30 @@ func (m Model) renderThreadContentLayout(thread messageThread) renderedContent {
 	return renderedContent{content: fillViewWidth(content, paneWidth, m.styles.Theme.Bg), images: images, linkStart: linkStart}
 }
 
+// fitSender is a From value as one safe line of at most width cells. When it is
+// too long the name is cut and the address kept, so a padded name can't push the
+// real address out of sight.
+func fitSender(from string, width int) string {
+	from = sanitizePluginLine(from)
+	if lipgloss.Width(from) <= width {
+		return from
+	}
+	at := strings.LastIndex(from, " <")
+	if at < 0 {
+		return truncate(from, max(1, width))
+	}
+	nameWidth := width - lipgloss.Width(from[at:])
+	if nameWidth < 1 {
+		return truncate(from[at+1:], max(1, width))
+	}
+	return truncate(from[:at], nameWidth) + from[at:]
+}
+
 func (m Model) threadMessageHeader(msg db.Message, width int) string {
 	meta := msg.Date.Format("Mon, 02 Jan 2006 15:04")
 	if msg.From != "" {
-		meta += "  From: " + msg.From
+		meta += "  From: "
+		meta += fitSender(msg.From, width-lipgloss.Width("── "+meta+" ──"))
 	}
 	line := "── " + meta + " ──"
 	if lipgloss.Width(line) > width {
@@ -820,6 +847,7 @@ func (m Model) renderFullHeaders(msg db.Message, width int) string {
 	}
 	var headerLines []string
 	for _, f := range fields {
+		f.value = sanitizePluginLine(f.value)
 		if f.value == "" {
 			continue
 		}
@@ -1157,8 +1185,9 @@ func (m *Model) syncThreadContentLinks(thread messageThread) {
 	}
 	var links []string
 	m.contentLinkLabels = make(map[string]string)
+	allowance := m.viewImageAllowance()
 	for _, msg := range thread.Messages {
-		result := m.renderMessageForDisplay(msg, m.contentBodyWidth())
+		result := m.renderMessageInView(msg, m.contentBodyWidth(), allowance)
 		links = mergeActionableLinks(links, result.links)
 		for target, label := range result.linkLabels {
 			if m.contentLinkLabels[target] == "" {

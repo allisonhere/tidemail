@@ -185,7 +185,9 @@ func (b *builder) build(n *html.Node, in inherited) *box {
 		if err != nil {
 			return nil
 		}
-		return &box{kind: kindImage, image: i, style: in.style, align: in.align}
+		x := &box{kind: kindImage, image: i, style: in.style, align: in.align}
+		b.applyWidth(n, d, x)
+		return x
 	case "p", "dl", "figure", "fieldset":
 		x.kind, x.before, x.after = kindBlock, true, true
 	case "div", "center", "section", "article", "header", "footer", "nav", "aside", "main", "body", "html", "form",
@@ -445,7 +447,7 @@ func (b *builder) edges(n *html.Node, d Decls, x *box) {
 	}
 	for _, side := range []string{"border-top", "border-bottom"} {
 		if v := d[side]; v != "" && !strings.HasPrefix(v, "0") && !strings.Contains(v, "none") {
-			*x = box{kind: kindRule, block: true, before: true, after: true, span: x.span, rowspan: x.rowspan}
+			*x = box{kind: kindRule, block: true, before: true, after: true, span: x.span, rowspan: x.rowspan, fill: x.fill, share: x.share}
 			return
 		}
 	}

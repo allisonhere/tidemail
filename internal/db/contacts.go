@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type Contact struct {
@@ -32,12 +33,21 @@ func normalizeAddress(raw string) (addr, name string) {
 		return "", ""
 	}
 	if a, err := mail.ParseAddress(raw); err == nil {
-		return strings.ToLower(strings.TrimSpace(a.Address)), strings.TrimSpace(a.Name)
+		return strings.ToLower(strings.TrimSpace(a.Address)), cleanContactName(a.Name)
 	}
 	if strings.Contains(raw, "@") && !strings.ContainsAny(raw, " <>") {
 		return strings.ToLower(raw), ""
 	}
 	return "", ""
+}
+
+// cleanContactName makes a name one line without control characters.
+// ParseAddress decodes encoded words, so a sender's name can hold them even
+// though the header was filtered.
+func cleanContactName(name string) string {
+	return strings.Join(strings.FieldsFunc(name, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
 }
 
 func scanCuratedContacts(rows interface {
@@ -52,6 +62,7 @@ func scanCuratedContacts(rows interface {
 		if err := rows.Scan(&c.ID, &c.Addr, &c.DisplayName, &c.Source, &createdAt, &c.Phone, &c.Organization, &c.Title, &c.Note); err != nil {
 			return out, err
 		}
+		c.DisplayName = cleanContactName(c.DisplayName) // rows saved before names were cleaned
 		if createdAt > 0 {
 			c.CreatedAt = time.Unix(createdAt, 0)
 		}

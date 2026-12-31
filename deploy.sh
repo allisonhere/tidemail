@@ -15,7 +15,7 @@
 # redraw, not exit mid-frame. Every step reports its own status instead.
 set -uo pipefail
 
-DEPLOY_SCRIPT_VERSION="3.2.0"
+DEPLOY_SCRIPT_VERSION="3.3.0"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$PROJECT_DIR/$(basename "${BASH_SOURCE[0]}")"
@@ -53,6 +53,11 @@ AUR_TAG_FILES=()
 # plain terminal, where it can ask for a passphrase, and as "SIGN_SCRIPT --check"
 # to see whether the key is ready. Empty: the workflow publishes by itself.
 SIGN_SCRIPT=""
+# The public keys an app that signs is signed with, one "ssh-ed25519 AAAA..."
+# line each. The console checks a published signature against these keys before
+# it uses the release's checksums. The signature's namespace must be
+# "BINARY_NAME-release-vX.Y.Z".
+SIGNERS_FILE="internal/update/release_signers"
 # Releases of other repositories that "Sign release" signs too, when one is
 # waiting as a draft: "name:checkout:owner/repo:script:asset". The checkout is
 # relative to this repository, the script to the checkout; it is run as
@@ -569,12 +574,24 @@ spin_tick() {
 # run_streamed DESC CMD...
 # Streams combined output into the log pane while animating the busy line.
 # Returns the command's exit status.
+#
+# The pipe and the exit code live in a directory only this user can enter: in a
+# shared /tmp, another user could otherwise plant the exit code of a failing
+# step. A caller that keeps a log sets STREAM_DIR to its own such directory.
 run_streamed() {
   local desc=$1; shift
-  local fifo rc_file line rc status
-  fifo=$(mktemp -u "${TMPDIR:-/tmp}/${BINARY_NAME}-deploy-fifo-XXXXXX")
-  rc_file="${fifo}.rc"
-  mkfifo "$fifo" 2>/dev/null || { log_err "could not create pipe for: $desc"; return 1; }
+  local dir=${STREAM_DIR:-} fifo rc_file line rc status
+  if [ -z "$dir" ]; then
+    dir=$(mktemp -d "${TMPDIR:-/tmp}/${BINARY_NAME}-deploy-XXXXXX") ||
+      { log_err "could not create a temporary directory for: $desc"; return 1; }
+  fi
+  fifo="$dir/output"
+  rc_file="$dir/status"
+  if ! mkfifo "$fifo" 2>/dev/null; then
+    log_err "could not create pipe for: $desc"
+    [ -n "${STREAM_DIR:-}" ] || rm -rf "$dir"
+    return 1
+  fi
 
   set_busy "$desc"
   ( "$@" >"$fifo" 2>&1; echo $? >"$rc_file" ) &
@@ -598,6 +615,7 @@ run_streamed() {
   wait "$pid" 2>/dev/null
   status=$(cat "$rc_file" 2>/dev/null || echo 1)
   rm -f "$fifo" "$rc_file"
+  [ -n "${STREAM_DIR:-}" ] || rm -rf "$dir"
   clear_busy
   return "${status:-1}"
 }
@@ -1453,9 +1471,14 @@ act_lint() {
   fi
   log_detail "linter: $(command -v "$linter" 2>/dev/null || echo "$linter")"
   # The frame clips long lines, so keep the full output in a file as well.
-  local lint_log="${TMPDIR:-/tmp}/${BINARY_NAME:-tidemail}-lint.log"
+  # It shares run_streamed's directory, which is kept when there is a log to read.
+  local STREAM_DIR lint_log
+  STREAM_DIR=$(mktemp -d "${TMPDIR:-/tmp}/${BINARY_NAME}-lint-XXXXXX") ||
+    { log_err "could not create a temporary directory for the linter"; return 1; }
+  lint_log="$STREAM_DIR/lint.log"
   if run_streamed "golangci-lint run" \
     bash -c 'set -o pipefail; "$1" run 2>&1 | tee "$2"' _ "$linter" "$lint_log"; then
+    rm -rf "$STREAM_DIR"
     log_ok "lint clean"
     return 0
   fi
@@ -1947,7 +1970,8 @@ immutable_releases_state() {
 }
 
 # release_sign_state TAG prints draft, signed or unsigned, or fails when GitHub
-# has no such release or cannot be read.
+# has no such release or cannot be read. "signed" only means that the release
+# has a file with the signature's name; verify_release_signature checks it.
 release_sign_state() {
   local view
   view=$(gh release view "$1" --repo "$REPO" --json isDraft,assets \
@@ -1959,6 +1983,51 @@ release_sign_state() {
   esac
 }
 
+# download_signed_checksums TAG DIR saves the release's checksums as
+# DIR/checksums and fails unless their signature is by one of SIGNERS_FILE's
+# keys and for this very release. Whoever controls the GitHub account can
+# replace both files, but cannot sign. Use only the file saved here: a second
+# download could be a different one.
+download_signed_checksums() {
+  local tag=$1 dir=$2 signers="$PROJECT_DIR/$SIGNERS_FILE" out
+  if ! command -v ssh-keygen >/dev/null 2>&1; then
+    log_err "ssh-keygen is required to check the signature of $tag (install openssh)"
+    return 1
+  fi
+  if ! sed -n "s/^ssh-/${BINARY_NAME} ssh-/p" "$signers" >"$dir/allowed" 2>/dev/null || [ ! -s "$dir/allowed" ]; then
+    log_err "no release keys in $SIGNERS_FILE, so the signature of $tag can't be checked"
+    return 1
+  fi
+  if ! run_quiet "downloading $CHECKSUMS_ASSET" \
+      gh release download "$tag" --repo "$REPO" -p "$CHECKSUMS_ASSET" -O "$dir/checksums"; then
+    log_err "could not download $CHECKSUMS_ASSET for $tag"
+    return 1
+  fi
+  if ! run_quiet "downloading $CHECKSUMS_ASSET.sig" \
+      gh release download "$tag" --repo "$REPO" -p "$CHECKSUMS_ASSET.sig" -O "$dir/checksums.sig"; then
+    log_err "could not download $CHECKSUMS_ASSET.sig for $tag"
+    return 1
+  fi
+  if ! out=$(ssh-keygen -Y verify -f "$dir/allowed" -I "$BINARY_NAME" -n "${BINARY_NAME}-release-${tag}" \
+      -s "$dir/checksums.sig" <"$dir/checksums" 2>&1); then
+    log_err "the signature of $tag is NOT valid — do not publish or install this release"
+    log_detail "${out##*$'\n'}"
+    log_detail "someone may have changed https://github.com/${REPO}/releases/tag/${tag}"
+    return 1
+  fi
+}
+
+# verify_release_signature TAG checks a published release without keeping files.
+verify_release_signature() {
+  local work rc
+  work=$(mktemp -d "${TMPDIR:-/tmp}/${BINARY_NAME}-verify-XXXXXX") ||
+    { log_err "could not create a temporary directory"; return 1; }
+  download_signed_checksums "$1" "$work"
+  rc=$?
+  rm -rf "$work"
+  return "$rc"
+}
+
 # sign_release TAG [NAME] runs SIGN_SCRIPT, then looks at the release itself:
 # only a signature GitHub serves counts. NAME says whose release it is when it
 # is not this app's.
@@ -1966,6 +2035,13 @@ sign_release() {
   local tag=$1 label="${2:+$2 }$1" state question
   state=$(release_sign_state "$tag") || state=missing
   if [ "$state" = signed ]; then
+    # Another repository signs its own file for its own purpose, and nothing here
+    # is published from it, so say only what was looked at.
+    if [ -n "${2:-}" ]; then
+      log_info "$label is public and has a $CHECKSUMS_ASSET.sig, which is not checked here"
+      return 0
+    fi
+    verify_release_signature "$tag" || return 1
     log_ok "$label is signed and public"
     return 0
   fi
@@ -2309,11 +2385,24 @@ act_aur_publish() {
       log_err "cannot publish $AUR_PKGNAME for a release that is not signed"
       return 1
     fi
+    # A rehearsal signed nothing, so there is no signature to check yet.
+    if [ "$DRY_RUN" -eq 1 ]; then
+      log_warn "would check the signature of $VERSION, then render and push the PKGBUILD"
+      return 0
+    fi
   fi
 
   local work
-  work=$(mktemp -d "${TMPDIR:-/tmp}/${BINARY_NAME}-aur-XXXXXX")
-  if ! run_quiet "downloading $CHECKSUMS_ASSET" \
+  work=$(mktemp -d "${TMPDIR:-/tmp}/${BINARY_NAME}-aur-XXXXXX") ||
+    { log_err "could not create a temporary directory"; return 1; }
+  if signs_releases; then
+    if ! download_signed_checksums "$VERSION" "$work"; then
+      log_err "cannot publish $AUR_PKGNAME without a valid signature on $VERSION"
+      rm -rf "$work"
+      return 1
+    fi
+    log_ok "the signature of $VERSION is valid"
+  elif ! run_quiet "downloading $CHECKSUMS_ASSET" \
       gh release download "$VERSION" --repo "$REPO" -p "$CHECKSUMS_ASSET" -O "$work/checksums"; then
     log_err "could not download $CHECKSUMS_ASSET for $VERSION"
     rm -rf "$work"

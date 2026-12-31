@@ -41,12 +41,12 @@ tag=${tag##*/}
 base=https://github.com/allisonhere/tidemail/releases/download/$tag
 curl -fsSL --remote-name-all "$base/install.sh" "$base/SHA256SUMS" "$base/SHA256SUMS.sig"
 curl -fsSL -o allowed_signers https://mylivelab.com/tide/tidemail/help/release-signers
-ssh-keygen -Y verify -f allowed_signers -I tidemail -n "tidemail-release-$tag" -s SHA256SUMS.sig < SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
-sh install.sh
+ssh-keygen -Y verify -f allowed_signers -I tidemail -n "tidemail-release-$tag" -s SHA256SUMS.sig < SHA256SUMS &&
+  sha256sum --check --ignore-missing SHA256SUMS &&
+  sh install.sh
 ```
 
-Both checks must print `Good` or `OK`; if either fails, stop and
+The installer runs only if both checks print `Good` or `OK`; if either fails,
 [report it](https://github.com/allisonhere/tidemail/security). On macOS, use
 `shasum -a 256 --check --ignore-missing SHA256SUMS`. The key's fingerprint is
 `SHA256:gcl2YZX/EpiEhy2jbpHiRsWDtbrSFa+7Gp6Dh8oMGhY`; `ssh-keygen -lf allowed_signers`

@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // checksumsAssetName is the release asset listing the SHA-256 of every archive.
@@ -578,7 +579,10 @@ func summarizeReleaseNotes(body string) string {
 		return "New TideMail release available."
 	}
 	for _, block := range strings.Split(body, "\n\n") {
-		line := strings.Join(strings.Fields(strings.TrimSpace(block)), " ")
+		// Release text is not signed, so it must not carry escape sequences.
+		line := strings.Join(strings.FieldsFunc(block, func(r rune) bool {
+			return unicode.IsSpace(r) || unicode.IsControl(r)
+		}), " ")
 		if line == "" {
 			continue
 		}

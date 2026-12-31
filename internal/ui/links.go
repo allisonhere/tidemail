@@ -5,9 +5,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/PuerkitoBio/goquery"
 	xhtml "golang.org/x/net/html"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 var httpURLPattern = regexp.MustCompile(`https?://[^\s<>"'\[]+`)
@@ -364,9 +367,12 @@ func nextOSC8Target(line string) (target, rest string) {
 	}
 }
 
+// cleanDetectedURL returns the web address raw leads to, or "" when it is not
+// one TideMail can show honestly: a link whose host can't be read, or has
+// hidden characters in it, would appear without its real destination.
 func cleanDetectedURL(raw string) (result string) {
 	defer func() {
-		if hasURLControls(result) {
+		if hasURLControls(result) || !hasReadableHost(result) {
 			result = ""
 		}
 	}()
@@ -417,7 +423,7 @@ func unwrapGenericRedirectURL(raw string) (string, bool) {
 	values := u.Query()
 	for _, name := range redirectParamNames {
 		for _, value := range values[name] {
-			if cleaned := cleanRedirectTarget(value); cleaned != "" {
+			if cleaned := cleanRedirectTarget(value); hasReadableHost(cleaned) {
 				return cleaned, true
 			}
 		}
@@ -506,22 +512,71 @@ func isLikelyRedditCommentID(s string) bool {
 
 var labelHostPattern = regexp.MustCompile(`(?i)\b(?:https?://)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})\b`)
 
+// parseLinkOrigin parses only the scheme and host of link. Browsers open links
+// url.Parse rejects for their path, such as https://example.com/%zz, so the
+// host must be readable without the rest. Browsers also end the host at a
+// backslash. It returns nil when link has no usable host.
+func parseLinkOrigin(link string) *url.URL {
+	scheme, rest, ok := strings.Cut(strings.TrimSpace(link), "://")
+	if !ok {
+		return nil
+	}
+	if end := strings.IndexAny(rest, `/\?#`); end >= 0 {
+		rest = rest[:end]
+	}
+	u, err := url.Parse(scheme + "://" + rest)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	return u
+}
+
+func hasReadableHost(link string) bool {
+	u := parseLinkOrigin(link)
+	return u != nil && visibleHost(u.Host) == u.Host
+}
+
+// visibleHost removes control, format and space characters from a parsed host.
+// url.Parse decodes %C2%9B and the like in a host, so checking the link's own
+// text does not catch them. Bytes that are not UTF-8 become U+FFFD.
+func visibleHost(host string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Z) {
+			return -1
+		}
+		return r
+	}, host)
+}
+
 // linkHost returns the lower-case host of an http(s) destination without a
 // leading "www.", or "" when link has no host.
 func linkHost(link string) string {
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || u.Hostname() == "" {
+	u := parseLinkOrigin(link)
+	if u == nil {
 		return ""
 	}
-	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	return strings.TrimPrefix(strings.ToLower(visibleHost(u.Hostname())), "www.")
 }
 
-// linkDestinationSuffix is the " (host)" tail shown after a link's label.
+// maxShownHost is the widest host drawn after a label.
+const maxShownHost = 40
+
+// linkDestinationSuffix is the " (host)" tail shown after a link's label. A long
+// host loses its start, never its end: the end is what says whose site it is.
 func linkDestinationSuffix(link string) string {
 	if host := linkHost(link); host != "" {
-		return " (" + host + ")"
+		return " (" + truncateLeft(host, maxShownHost) + ")"
 	}
 	return ""
+}
+
+// truncateLeft shortens s to width cells by removing its start.
+func truncateLeft(s string, width int) string {
+	over := ansi.StringWidth(s) - width
+	if over <= 0 {
+		return s
+	}
+	return ansi.TruncateLeft(s, over+1, "…")
 }
 
 // linkLabelMismatch reports whether label names a domain that is not the

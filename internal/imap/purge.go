@@ -102,8 +102,12 @@ func (c *Client) trashUIDsByMessageID(ctx context.Context, trash string, ids []s
 		if err != nil {
 			return nil, fmt.Errorf("search %s: %w", trash, err)
 		}
-		set := make(map[imap.UID]bool)
-		for _, uid := range found.AllUIDs() {
+		uids, err := searchUIDs(found)
+		if err != nil {
+			return nil, fmt.Errorf("search %s: %w", trash, err)
+		}
+		set := make(map[imap.UID]bool, len(uids))
+		for _, uid := range uids {
 			set[uid] = true
 		}
 		out[id] = set

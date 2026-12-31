@@ -26,11 +26,19 @@ type messageRenderResult struct {
 	linkLabels map[string]string
 	images     []renderImage
 	ok         bool
+
+	allowance imageAllowance // left for the rest of the view
 }
 
 type messageRenderer func(messageRenderContext) messageRenderResult
 
 func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderResult {
+	return m.renderMessageInView(msg, width, m.viewImageAllowance())
+}
+
+// renderMessageInView renders one of the messages shown together, taking its
+// images out of the allowance they share.
+func (m Model) renderMessageInView(msg db.Message, width int, allowance *imageAllowance) messageRenderResult {
 	msg = m.pgpOverlay(msg)
 	key := bodyCacheKey{
 		messageID:   msg.ID,
@@ -42,6 +50,7 @@ func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderR
 		fingerprint: len(msg.BodyHTML) + len(msg.BodyText),
 		imageKey:    m.imageRenderKey(msg.ID),
 		pgpPlugin:   m.hasPGPPlugin(),
+		allowance:   *allowance,
 	}
 	// A message with no ID has no stable identity to cache under — a preview
 	// of something not yet stored — so it always renders fresh.
@@ -54,6 +63,8 @@ func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderR
 			res.links = append([]string(nil), res.links...)
 			res.linkLabels = maps.Clone(res.linkLabels)
 			res.images = append([]renderImage(nil), res.images...)
+			*allowance = res.allowance
+			m.images.touchImages(res.images)
 			return res
 		}
 	}
@@ -68,7 +79,11 @@ func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderR
 		bodyStyle:   m.styles.ContentBody.Width(width),
 		images:      m.imageContext(msg, width),
 	}
+	if ctx.images != nil {
+		ctx.images.allowance = allowance
+	}
 	result := renderMessageWithContext(ctx)
+	result.allowance = *allowance
 	if m.pgpEncryptedUnread(msg) {
 		inner, inset := indentedBody(ctx)
 		result.body = indentBlock(inner.bodyStyle.Render(m.pgpCallout()), inset)
@@ -85,8 +100,8 @@ func (m Model) renderMessageForDisplay(msg db.Message, width int) messageRenderR
 
 // imageRenderKey folds every image-state input that changes a body's bytes
 // into the body cache key: whether raster images are enabled, whether remote
-// images were allowed for this message, and the store's generation (bumped
-// when a remote fetch lands).
+// images were allowed for this message, and the message's image generation
+// (it moves when a remote fetch lands or its decoded pixels are dropped).
 func (m Model) imageRenderKey(messageID int64) string {
 	if m.images == nil {
 		return "off"
@@ -94,7 +109,7 @@ func (m Model) imageRenderKey(messageID int64) string {
 	if !m.images.graphics() {
 		return "none"
 	}
-	return fmt.Sprintf("%t:%d", m.images.isAllowed(messageID), m.images.gen())
+	return fmt.Sprintf("%t:%d", m.images.isAllowed(messageID), m.images.messageGen(messageID))
 }
 
 // indentedBody reserves the explicit left inset within the available width.

@@ -44,6 +44,7 @@ type Style struct {
 	Link      string // destination
 
 	upper bool
+	track bool // a line that joins the one in the next column
 }
 
 // Span is text in one style.
@@ -263,7 +264,7 @@ func (l *layouter) block(x *box, width int, out *output) {
 			return Line{{Text: x.marker, Style: Style{Muted: true}}}
 		}, w)
 	default:
-		if x.fill.Set && width > 8 {
+		if x.fill.Set && width > 8 && !onlyRules(x) {
 			l.filled(x, width, out)
 			return
 		}
@@ -690,6 +691,9 @@ func (l *layouter) measure(x *box) (lo, hi int) {
 		return 1, 1
 	case kindTable:
 		g := newGrid(x)
+		if t, ok := newTrack(x, g); ok {
+			return l.measureTrack(t)
+		}
 		mins, maxs := l.measureGrid(g)
 		for i := range mins {
 			lo += mins[i]

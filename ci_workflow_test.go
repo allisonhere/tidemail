@@ -705,6 +705,30 @@ func TestCIWorkflowWorkflowLintJob(t *testing.T) {
 	}
 }
 
+// A cache written by ordinary CI could put changed code into signed binaries.
+func TestReleaseWorkflowDoesNotRestoreGoCaches(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/release.yml")
+	if err != nil {
+		t.Fatalf("read release.yml: %v", err)
+	}
+	setups := 0
+	for _, step := range strings.Split(string(data), "\n      - ")[1:] {
+		if strings.Contains(step, "uses: actions/cache") {
+			t.Errorf("release.yml restores a cache:\n%s", step)
+		}
+		if !strings.Contains(step, "uses: actions/setup-go@") {
+			continue
+		}
+		setups++
+		if !regexp.MustCompile(`(?m)^          cache: false$`).MatchString(step) {
+			t.Errorf("setup-go in release.yml must set cache: false:\n%s", step)
+		}
+	}
+	if setups == 0 {
+		t.Error("release.yml has no setup-go step")
+	}
+}
+
 func TestCIWorkflowReleaseGlobsPreserveChecksumFormat(t *testing.T) {
 	data, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {

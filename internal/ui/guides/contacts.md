@@ -45,8 +45,9 @@ how many it skipped. A file that can't be read is counted without stopping the
 rest.
 
 **Export.** Press `x`, open the folder you want, and choose **select this
-folder**. TideMail writes every contact to `contacts.vcf` there, replacing a
-`contacts.vcf` already in that folder.
+folder**. TideMail writes every contact to `contacts.vcf` there, readable only by
+you. If that file already exists it is kept, and the new one is named
+`contacts (1).vcf`.
 
 ## Contacts in compose
 

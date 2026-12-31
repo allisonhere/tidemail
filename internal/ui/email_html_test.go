@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/html"
 )
 
 func TestSanitizeEmailHTMLBlocksRemoteContent(t *testing.T) {
@@ -193,5 +195,108 @@ func TestSanitizeEmailHTMLAllowImages(t *testing.T) {
 		if strings.Contains(out, bad) {
 			t.Errorf("export still contains %q:\n%s", bad, out)
 		}
+	}
+}
+
+// assertNoActiveHTML parses an export the way a browser would, with scripts on
+// and off, and fails on any element the filter should have removed.
+func assertNoActiveHTML(t *testing.T, src, out string) {
+	t.Helper()
+	for _, scripting := range []bool{true, false} {
+		doc, err := html.ParseWithOptions(strings.NewReader(out), html.ParseOptionEnableScripting(scripting))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n := range doc.Descendants() {
+			if n.Type != html.ElementNode {
+				continue
+			}
+			switch n.Data {
+			case "script", "iframe", "object", "embed", "link", "base", "form", "img":
+				t.Errorf("scripting=%v: %q gave a live <%s>:\n%s", scripting, src, n.Data, out)
+			case "meta":
+				if isMetaRefresh(n) {
+					t.Errorf("scripting=%v: %q gave a live meta refresh:\n%s", scripting, src, out)
+				}
+			}
+		}
+	}
+}
+
+func TestSanitizeEmailHTMLCannotRebuildMarkup(t *testing.T) {
+	const refresh = `<meta http-equiv="refresh" content="0;url=https://evil.example/x">`
+	for _, src := range []string{
+		`<style></sty@import;le>` + refresh + `</style>`,
+		`<STYLE></STY@IMPORT;LE>` + refresh + `</STYLE>`,
+		`<style></sTy@ImPoRt ;Le >` + refresh + `</style>`,
+		"<style></sty@import \n\t x;le\n>" + refresh + `</style>`,
+		`<style><@import;/style>` + refresh + `</style>`,
+		`<style></@import;style>` + refresh + `</style>`,
+		`<style></sty@imp@import;ort;le>` + refresh + `</style>`,
+		`<style></sty@im@imp@import;ort;port;le>` + refresh + `</style>`,
+		`<style></sty@import url(https://evil.example/a);le>` + refresh + `</style>`,
+		`<style></sty@import;le><script>x</script><iframe src="https://evil.example"></iframe></style>`,
+		`<body><p>x<style></sty@import;le>` + refresh + `</style></p>`,
+		`<svg><style></sty@import;le>` + refresh + `</style></svg>`,
+		`<noscript>` + refresh + `<img src="https://evil.example/a.png"></noscript>`,
+		`<body><p>x</p><NoScript>` + refresh + `</NoScript>`,
+		`<noscript>&lt;meta http-equiv="refresh" content="0;url=https://evil.example/x"></noscript>`,
+		`<noembed></noemb@import;ed>` + refresh + `</noembed>`,
+		`<noframes></nofr@import;ames>` + refresh + `</noframes>`,
+		`<xmp></x@import;mp>` + refresh + `</xmp>`,
+		`<textarea></text@import;area>` + refresh + `</textarea>`,
+		`<title></ti@import;tle>` + refresh + `</title>`,
+		`<plaintext></plain@import;text>` + refresh,
+	} {
+		for _, allowImages := range []bool{false, true} {
+			out, _, err := sanitizeEmailHTML(src, allowImages)
+			if err != nil {
+				t.Errorf("%q: %v", src, err)
+				continue
+			}
+			assertNoActiveHTML(t, src, out)
+			if strings.Count(out, "Content-Security-Policy") != 1 {
+				t.Errorf("%q: want exactly one policy:\n%s", src, out)
+			}
+		}
+	}
+}
+
+func TestSanitizeEmailHTMLDropsStyleHoldingEndTag(t *testing.T) {
+	out, _, err := sanitizeEmailHTML(`<style>p{color:red}</p></style><style>b{color:blue}</style><p>hi</p>`, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "color:red") || !strings.Contains(out, "<style>b{color:blue}</style>") || !strings.Contains(out, "<p>hi</p>") {
+		t.Fatalf("only the style with an end tag should go:\n%s", out)
+	}
+}
+
+func TestStripCSSRemoteLeavesNothingToRemove(t *testing.T) {
+	for _, css := range []string{
+		`@imp@import;ort url(https://evil.example/a.css);`,
+		`@im@imp@import;ort;port "https://evil.example/a.css";`,
+		`@IMP@import ;ORT "https://evil.example/a.css";`,
+		`p{background:u@import;rl(https://evil.example/a.png)}`,
+		// The space left by the import ends the escape and completes "url(".
+		`p{background:u\72@import;l(https://evil.example/a.png)}`,
+	} {
+		for _, allowImages := range []bool{false, true} {
+			out := stripCSSRemote(css, allowImages)
+			// With images allowed, a plain url() may stay but an import may not.
+			if cssImport.MatchString(unescapeCSS(out)) || !allowImages && cssLoads.MatchString(unescapeCSS(out)) {
+				t.Errorf("%s still loads as %s", css, out)
+			}
+			if again := stripCSSRemote(out, allowImages); again != out {
+				t.Errorf("%s is not stable: %s then %s", css, out, again)
+			}
+		}
+	}
+	// Nested imports must not cost one pass for each layer.
+	const layers = 5000
+	nested := strings.Repeat("@imp", layers) + "@import;" + strings.Repeat("ort;", layers)
+	once := stripCSSRemoteOnce(nested, false)
+	if again := stripCSSRemoteOnce(once, false); again != once {
+		t.Error("nested imports need more than one pass")
 	}
 }

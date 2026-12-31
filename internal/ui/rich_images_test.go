@@ -828,7 +828,7 @@ func TestResizeRefreshesCellGeometry(t *testing.T) {
 	m.applyViewportImages(before.images)
 	flushImageUploads(t, &m)
 	sink.Reset()
-	gen := m.images.gen()
+	gen := m.images.messageGen(0)
 
 	// A terminal that reports no pixel size keeps the last valid geometry.
 	m.images.detectGeometry = func() richmail.CellGeometry { return richmail.CellGeometry{} }
@@ -849,7 +849,7 @@ func TestResizeRefreshesCellGeometry(t *testing.T) {
 	if !bytes.Contains(sink.Bytes(), []byte(fmt.Sprintf("a=d,d=I,i=%d,", before.images[0].id))) {
 		t.Fatalf("old placement not released: %q", sink.String())
 	}
-	if len(m.images.resident) != 0 || m.images.gen() == gen {
+	if len(m.images.resident) != 0 || m.images.messageGen(0) == gen {
 		t.Fatal("geometry change must clear resident images and invalidate renders")
 	}
 	after := m.renderMessageForDisplay(msg, 70)
@@ -859,5 +859,150 @@ func TestResizeRefreshesCellGeometry(t *testing.T) {
 	b, a := before.images[0].placement, after.images[0].placement
 	if a.Cols*2 != b.Cols || a.Rows*2 < b.Rows-1 || a.Rows*2 > b.Rows+1 {
 		t.Fatalf("placement not rebuilt for larger cells: before %+v after %+v", b, a)
+	}
+}
+
+// Every limit on one image leaves room for a message to repeat it thousands of
+// times, so the rows and the number of placed images are bounded per message.
+func TestRepeatedImageStaysWithinMessageBudget(t *testing.T) {
+	for _, layout := range []bool{false, true} {
+		m, _ := graphicsModel(t)
+		m.cfg.Display.HTMLLayout = layout
+		m.images.partStores[70] = richmail.NewPartStore([]richmail.Part{
+			{ContentID: "tall", Data: pngBytes(t, 8, 4752)},
+			{ContentID: "small", Data: pngBytes(t, 8, 16)},
+		})
+		for name, tag := range map[string]string{
+			"rows":  `<p><img src="cid:tall" alt="Photo"></p>`,
+			"count": `<p><img src="cid:small" alt="Photo" width="8"></p>`,
+		} {
+			m.bodyCache.clear()
+			res := m.renderMessageForDisplay(db.Message{ID: 70, HasAttachment: true, BodyHTML: strings.Repeat(tag, 1000)}, 80)
+			rows := 0
+			for _, line := range strings.Split(res.body, "\n") {
+				if lineHasImagePlaceholder(line) {
+					rows++
+				}
+			}
+			if len(res.images) == 0 || len(res.images) > maxViewImages || rows > maxViewImageRows {
+				t.Errorf("layout=%t %s: placed %d images on %d rows", layout, name, len(res.images), rows)
+			}
+			if !strings.Contains(ansi.Strip(res.body), "[image: Photo]") {
+				t.Errorf("layout=%t %s: images past the budget lost their placeholder", layout, name)
+			}
+		}
+	}
+}
+
+func TestImageBudgetBoundsDecodedBytes(t *testing.T) {
+	m, _ := graphicsModel(t)
+	ictx := &imageRenderContext{store: m.images, messageID: 71}
+	data := pngBytes(t, 10, 10) // 400 bytes of pixels
+	loads := 0
+	load := func(limits richmail.Limits) richmail.Resolved {
+		loads++
+		return richmail.DecodeRemote(data, limits)
+	}
+	broken := func(limits richmail.Limits) richmail.Resolved {
+		loads++
+		return richmail.DecodeRemote(data[:len(data)-20], limits)
+	}
+	b := &imageBudget{imageAllowance: &imageAllowance{decodes: 10, bytes: 1000}, resolved: map[string]richmail.Resolved{}}
+	for range 5 {
+		if r := b.decode("a", ictx, load); r.Status != richmail.ResolveOK {
+			t.Fatalf("first image: %+v", r)
+		}
+		if r := b.decode("broken", ictx, broken); r.Status != richmail.ResolveMalformed {
+			t.Fatalf("broken image: %+v", r)
+		}
+	}
+	if loads != 2 || b.bytes != 200 {
+		t.Fatalf("repeats were decoded or counted again: %d decodes, %d bytes left", loads, b.bytes)
+	}
+	if r := b.decode("c", ictx, load); r.Status != richmail.ResolveTooLarge {
+		t.Fatalf("an image past the budget was decoded: %+v", r)
+	}
+	b = &imageBudget{imageAllowance: &imageAllowance{decodes: 1, bytes: 1000}, resolved: map[string]richmail.Resolved{}}
+	b.decode("d", ictx, load)
+	if r := b.decode("e", ictx, load); r.Status != richmail.ResolveTooLarge {
+		t.Fatalf("more images decoded than allowed: %+v", r)
+	}
+}
+
+// The cached bodies outnumber what the pixel cache can hold, so a body whose
+// pixels were dropped must render again instead of leaving an empty space.
+func TestDecodedCacheIsBoundedByBytes(t *testing.T) {
+	m, _ := graphicsModel(t)
+	msg := db.Message{ID: 72, BodyHTML: `<img src="` + pngDataURI(t, 120, 60) + `" alt="Hero">`}
+	m.renderMessageForDisplay(msg, 70)
+	before, other := m.images.messageGen(72), m.images.messageGen(99)
+	for i := range 5 {
+		m.images.storeDecode(fmt.Sprint("big", i), 73, &richmail.Decoded{Bytes: 100 << 20})
+		var total int64
+		for _, e := range m.images.decoded {
+			total += e.image.Bytes
+		}
+		if total > maxViewDecodedBytes {
+			t.Fatalf("decoded cache holds %d bytes", total)
+		}
+	}
+	if m.images.messageGen(72) == before || m.images.messageGen(99) != other {
+		t.Fatal("dropping pixels must invalidate the messages that used them, and no others")
+	}
+	m.applyViewportImages(m.renderMessageForDisplay(msg, 70).images)
+	if len(m.images.queued) != 1 {
+		t.Fatal("the image was not decoded again")
+	}
+}
+
+// A thread is one view: its messages share one allowance, so an image that is
+// drawn always has pixels left to upload, and one that is not keeps its text
+// placeholder and its attachment row.
+func TestThreadImagesPastBudgetKeepPlaceholderAndAttachment(t *testing.T) {
+	for _, warm := range []bool{false, true} {
+		m, sink := graphicsModel(t)
+		const size = 80 * 40 * 4
+		m.images.allowance.bytes = 3 * size
+		thread := messageThread{Key: "t", Count: 4}
+		var atts []db.Attachment
+		show := func(msg db.Message) {
+			m.applyViewportImages(m.renderMessageForDisplay(msg, m.contentBodyWidth()).images)
+		}
+		for i := range 5 {
+			id, cid := int64(500+i), fmt.Sprintf("pic%d", i)
+			m.images.partStores[id] = richmail.NewPartStore([]richmail.Part{{ContentID: cid, Data: pngBytes(t, 80, 40)}})
+			msg := db.Message{ID: id, HasAttachment: true, BodyHTML: fmt.Sprintf(`<p>Text</p><img src="cid:%s" alt="Photo %d">`, cid, i)}
+			if i < 4 {
+				thread.Messages = append(thread.Messages, msg)
+				atts = append(atts, db.Attachment{MessageID: id, Filename: cid + ".png", ContentType: "image/png", ContentID: cid, Inline: true})
+			}
+			if warm && (i == 0 || i == 4) {
+				show(msg) // its body is cached and its pixels are the oldest
+			}
+		}
+		thread.Representative = thread.Messages[0]
+		m.contentAttachments = atts
+		rendered := m.renderThreadContentLayout(thread)
+		if len(rendered.images) != 3 {
+			t.Fatalf("warm=%t: drew %d images, want the 3 that fit", warm, len(rendered.images))
+		}
+		text := ansi.Strip(rendered.content)
+		if !strings.Contains(text, "[image: Photo 3]") || !strings.Contains(text, "pic3.png") || strings.Contains(text, "pic0.png") {
+			t.Errorf("warm=%t: the image past the budget must keep its placeholder and attachment row:\n%s", warm, text)
+		}
+		m.applyViewportImages(rendered.images)
+		flushImageUploads(t, &m)
+		for _, im := range rendered.images {
+			if !strings.Contains(sink.String(), fmt.Sprintf("i=%d,", im.id)) {
+				t.Errorf("warm=%t: image %d is drawn as empty rows", warm, im.id)
+			}
+		}
+		var total int64
+		for _, e := range m.images.decoded {
+			total += e.image.Bytes
+		}
+		if total > m.images.allowance.bytes {
+			t.Errorf("warm=%t: decoded cache holds %d bytes", warm, total)
+		}
 	}
 }
