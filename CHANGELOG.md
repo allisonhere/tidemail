@@ -6,6 +6,14 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Security
+
+- An HTML message could send control sequences to your terminal through doubly
+  encoded characters. Opening the message was enough for it to clear or redraw the
+  screen or, in terminals that allow it, replace the clipboard. TideMail now shows
+  `?` in place of such characters. The new email layout was not affected. Reported
+  by [@stemberajan](https://github.com/stemberajan).
+
 ### Added
 
 - **Sync in background** (right-click a folder, or the command palette) keeps a

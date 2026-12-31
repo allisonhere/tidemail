@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"html"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/glamour"
@@ -160,10 +162,34 @@ func tidemailDarkStyle(th Theme) string {
 }` + "\n"
 }
 
+// entityRefRe matches HTML character references. The semicolon is optional
+// because html.UnescapeString, which glamour uses, accepts "&#27" too.
+var entityRefRe = regexp.MustCompile(`&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);?`)
+
+// neutralizeControlEntities replaces every reference that decodes to a control
+// character with "?". Replacing instead of deleting keeps the text on either
+// side from joining into a new reference. Decoders disagree on whether a
+// one-digit reference such as "&#7" needs its semicolon, so it is always added
+// before the check.
+func neutralizeControlEntities(s string) string {
+	return entityRefRe.ReplaceAllStringFunc(s, func(ref string) string {
+		for _, r := range html.UnescapeString(strings.TrimSuffix(ref, ";") + ";") {
+			if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
+				return "?"
+			}
+		}
+		return ref
+	})
+}
+
 func renderMarkdown(src string, width int, th Theme, plainUI bool, opts ...glamour.TermRendererOption) string {
 	if strings.TrimSpace(src) == "" {
 		return ""
 	}
+	// glamour decodes entities itself, after the message text was filtered, and
+	// its output goes to the terminal. A doubly encoded &#27; would become a real
+	// ESC there.
+	src = neutralizeControlEntities(src)
 	if plainUI {
 		// Plain UI: render without ANSI styles.
 		r, err := glamour.NewTermRenderer(append([]glamour.TermRendererOption{
