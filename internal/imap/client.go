@@ -615,8 +615,12 @@ func (c *Client) markDeletedAndExpunge(uidSet imap.UIDSet) error {
 	if err != nil {
 		return fmt.Errorf("find other deleted messages: %w", err)
 	}
+	deleted, err := searchUIDs(found)
+	if err != nil {
+		return fmt.Errorf("find other deleted messages: %w", err)
+	}
 	var others imap.UIDSet
-	for _, uid := range found.AllUIDs() {
+	for _, uid := range deleted {
 		if !uidSet.Contains(uid) {
 			others.AddNum(uid)
 		}
@@ -739,7 +743,7 @@ func (c *Client) remainingUIDs(uidSet imap.UIDSet) ([]imap.UID, error) {
 	if err != nil {
 		return nil, err
 	}
-	return found.AllUIDs(), nil
+	return searchUIDs(found)
 }
 
 // moveRetryDelays is the pause before each retry of a MOVE the server refused
@@ -895,7 +899,10 @@ func (c *Client) MarkAllSeen(ctx context.Context, mailbox string) error {
 	if err != nil {
 		return fmt.Errorf("search unread: %w", err)
 	}
-	uids := found.AllUIDs()
+	uids, err := searchUIDs(found)
+	if err != nil {
+		return fmt.Errorf("search unread: %w", err)
+	}
 	for len(uids) > 0 {
 		n := min(1000, len(uids))
 		if err := c.conn.Store(imap.UIDSetNum(uids[:n]...), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close(); err != nil {

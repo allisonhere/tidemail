@@ -41,7 +41,8 @@ Trash, TideMail moves the old copy to Trash and erases it there at once, leaving
 - **Turn it off** with **Settings → Editor → Sync drafts to the server** (`sync_drafts = false`).
   Drafts then stay on this computer, as in earlier versions.
 - **PGP drafts are never uploaded.** A draft set to sign or encrypt keeps its plain text on this
-  computer only.
+  computer only. A copy uploaded before you turned that on stays on the server until you send or
+  delete the draft, so turn on signing or encryption before you write.
 - **Offline or failed uploads retry.** The draft stays marked as changed, and TideMail tries again
   the next time that Drafts folder syncs. Drafts written with `tidemail draft create` upload the
   same way. Only drafts edited in the last 14 days are swept up; older ones stay local until you

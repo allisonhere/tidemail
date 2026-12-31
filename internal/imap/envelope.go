@@ -89,11 +89,11 @@ func applyEnvelopeHeader(m *db.Message, raw []byte) {
 	h := mail.Header{Header: message.Header{Header: fields}}
 
 	subject, _ := h.Subject()
-	m.Subject = sanitizeControl(subject)
+	m.Subject = sanitizeHeader(subject)
 	id, _ := h.MessageID()
-	m.MessageID = sanitizeControl(id)
+	m.MessageID = sanitizeHeader(id)
 	replies, _ := h.MsgIDList("In-Reply-To")
-	m.InReplyTo = sanitizeControl(strings.Join(replies, " "))
+	m.InReplyTo = sanitizeHeader(strings.Join(replies, " "))
 	if date, err := h.Date(); err == nil {
 		m.Date = date
 	}
@@ -112,7 +112,7 @@ func headerAddresses(h *mail.Header, field string) string {
 	addrs, err := h.AddressList(field)
 	if err != nil {
 		text, _ := h.Text(field)
-		return sanitizeControl(normalizeHeaderWhitespace(text))
+		return sanitizeHeader(normalizeHeaderWhitespace(text))
 	}
 	list := make([]imap.Address, 0, len(addrs))
 	for _, a := range addrs {
@@ -122,5 +122,5 @@ func headerAddresses(h *mail.Header, field string) string {
 		}
 		list = append(list, imap.Address{Name: a.Name, Mailbox: mailbox, Host: host})
 	}
-	return sanitizeControl(addressList(list))
+	return sanitizeHeader(addressList(list))
 }

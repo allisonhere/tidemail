@@ -295,8 +295,8 @@ func (m Model) performUnsubscribe(cur db.Message) (tea.Model, tea.Cmd) {
 // unsubscribeHost is the display host for the confirmation overlay.
 func unsubscribeHost(msg db.Message) string {
 	target := messageUnsubscribeTarget(msg)
-	if u, err := url.Parse(target); err == nil && u.Host != "" {
-		return u.Host
+	if u := parseLinkOrigin(target); u != nil {
+		return visibleHost(u.Host)
 	}
-	return target
+	return visibleHost(target)
 }

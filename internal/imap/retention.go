@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
@@ -69,7 +68,10 @@ func (c *Client) SearchOlder(ctx context.Context, mailboxName string, before tim
 		if err != nil {
 			return nil, fmt.Errorf("uid search: %w", err)
 		}
-		found := data.AllUIDs()
+		found, err := searchUIDs(data)
+		if err != nil {
+			return nil, err
+		}
 		if c.beforeRejected && received == nil && len(found) > 0 {
 			msgs, err := c.conn.Fetch(imap.UIDSet{{Start: 1, Stop: 0}}, &imap.FetchOptions{UID: true, InternalDate: true}).Collect()
 			if err != nil {
@@ -79,15 +81,11 @@ func (c *Client) SearchOlder(ctx context.Context, mailboxName string, before tim
 		}
 		var uids []uint32
 		for _, uid := range found {
-			if uid == 0 {
-				return nil, fmt.Errorf("uid search returned a zero UID")
-			}
 			if c.beforeRejected && !received[uid] {
 				continue
 			}
 			uids = append(uids, uint32(uid))
 		}
-		slices.Sort(uids)
 		return uids, nil
 	}
 	all, err := search(imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagDeleted}})

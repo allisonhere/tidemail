@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -664,14 +665,15 @@ func (cm ContactManager) confirmFilePicker() ContactManager {
 		cm.setStatus(msg, isErr)
 		return cm
 	}
-	path := filepath.Join(cm.filePicker.currentDir, "contacts.vcf")
-	f, err := os.Create(path)
-	if err != nil {
-		cm.setStatus("create failed: "+err.Error(), true)
+	var data bytes.Buffer
+	if err := cm.db.ExportVCard(&data); err != nil {
+		cm.setStatus("export failed: "+err.Error(), true)
 		return cm
 	}
-	defer f.Close()
-	if err := cm.db.ExportVCard(f); err != nil {
+	// An address book is private, and the folder may be shared: never replace a
+	// file or follow a symlink there. An existing file gets a numbered sibling.
+	path, err := writeNewFile(cm.filePicker.currentDir, "contacts.vcf", data.Bytes(), 0o600)
+	if err != nil {
 		cm.setStatus("export failed: "+err.Error(), true)
 		return cm
 	}

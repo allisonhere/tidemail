@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"slices"
@@ -41,14 +42,14 @@ const placeholderRune = '\U0010EEEE'
 
 // renderImage is one image actually placed in the reading pane, carried from the
 // body render to the terminal upload step. Only identity strings are retained,
-// never the source bytes, so a data URI cannot keep its payload alive through
-// the viewport cache once decoding has happened.
+// never the source bytes or the pixels, so the many cached bodies cannot keep
+// more image data alive than the decoded cache allows.
 type renderImage struct {
 	id        uint32
 	messageID int64
 	sourceCID string
 	sourceLoc string
-	image     *richmail.Decoded
+	decodeKey string // where the pixels are in uiImageStore.decoded
 	placement richmail.Placement
 	label     string
 	link      string
@@ -58,6 +59,7 @@ type renderImage struct {
 type imagePlan struct {
 	image    richmail.Image
 	resolved richmail.Resolved
+	key      string // the decode cache key of resolved
 	id       uint32
 	place    richmail.Placement
 	label    string
@@ -82,6 +84,7 @@ type imageRenderContext struct {
 	availCols   int
 	cellGeom    richmail.CellGeometry
 	parts       *richmail.PartStore
+	allowance   *imageAllowance // shared by every message in the view
 }
 
 // uiImageStore owns the terminal graphics backend and every cache that keeps
@@ -91,6 +94,7 @@ type uiImageStore struct {
 	backend    termimage.Backend
 	limits     richmail.Limits
 	remoteOpts richmail.RemoteOptions
+	allowance  imageAllowance // what one view starts with
 	ids        *termimage.IDAllocator
 	enabled    bool
 
@@ -98,7 +102,9 @@ type uiImageStore struct {
 	partStores  map[int64]*richmail.PartStore
 	partOrder   []int64
 	partBytes   int
-	decoded     map[string]*richmail.Decoded
+	decoded     map[string]*decodedEntry
+	decodeOrder []string         // keys of decoded, least recently used first
+	evictions   map[int64]uint64 // per message, how often its pixels were dropped
 	remote      map[string]*remoteEntry
 	remoteOrder []string
 	remoteBytes int
@@ -113,7 +119,7 @@ type uiImageStore struct {
 	// uploadSeq identifies the current image set; results for an older set
 	// are discarded. queued holds images waiting for takeUploadCmd.
 	uploadSeq uint64
-	queued    []renderImage
+	queued    []queuedImage
 	debounce  time.Duration
 
 	// resident tracks images the terminal still holds, so returning to a
@@ -149,6 +155,18 @@ type residentImage struct {
 	lastUse  uint64
 }
 
+// decodedEntry is one decoded image and the messages rendered with it.
+type decodedEntry struct {
+	image    *richmail.Decoded
+	messages map[int64]bool
+}
+
+// queuedImage is an image waiting to be encoded, with its pixels.
+type queuedImage struct {
+	renderImage
+	pixels image.Image
+}
+
 // imageUpload is one encoded image ready to write to the terminal.
 type imageUpload struct {
 	id       uint32
@@ -164,8 +182,20 @@ type imageUploadMsg struct {
 	uploads []imageUpload
 }
 
-// maxDecodedCacheEntries bounds decoded-image memory across a large mailbox.
-const maxDecodedCacheEntries = 128
+// One view, a message or a whole thread, may decode maxViewImages images taking
+// maxViewDecodedBytes in all, and place maxViewImages of them on
+// maxViewImageRows rows. Every limit on a single image leaves room for mail to
+// repeat it thousands of times. Images past a limit show their text placeholder.
+//
+// maxViewDecodedBytes is also the size of the decoded cache, and
+// maxDecodedCacheEntries may not be smaller than maxViewImages, or a view would
+// push out its own images before they are uploaded.
+const (
+	maxViewImages          = 200
+	maxViewDecodedBytes    = 256 << 20
+	maxViewImageRows       = 4096
+	maxDecodedCacheEntries = 256
+)
 
 // Bound both large MIME payloads and empty indexes. Oversized stores remain
 // usable by the current render but are not retained in the cache.
@@ -197,10 +227,15 @@ func newUIImageStore(imagesSetting string) *uiImageStore {
 		backend:    termimage.New(caps),
 		limits:     richmail.DefaultLimits(),
 		remoteOpts: richmail.DefaultRemoteOptions(),
+		allowance: imageAllowance{
+			decodes: maxViewImages, bytes: maxViewDecodedBytes,
+			placed: maxViewImages, rows: maxViewImageRows,
+		},
 		ids:        termimage.NewIDAllocator(),
 		enabled:    !strings.EqualFold(strings.TrimSpace(imagesSetting), "off"),
 		partStores: map[int64]*richmail.PartStore{},
-		decoded:    map[string]*richmail.Decoded{},
+		decoded:    map[string]*decodedEntry{},
+		evictions:  map[int64]uint64{},
 		remote:     map[string]*remoteEntry{},
 		pending:    map[string]bool{},
 		allowed:    map[int64]bool{},
@@ -300,15 +335,6 @@ func (s *uiImageStore) bumpGeneration() {
 	s.mu.Unlock()
 }
 
-func (s *uiImageStore) gen() uint64 {
-	if s == nil {
-		return 0
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.generation
-}
-
 // partsFor returns a MIME part index, reloading it after cache eviction.
 func (s *uiImageStore) partsFor(messageID int64, load func() []richmail.Part) *richmail.PartStore {
 	if s == nil {
@@ -357,25 +383,55 @@ func decodeCacheKey(messageID int64, im richmail.Image) string {
 	}
 }
 
-func (s *uiImageStore) cachedDecode(key string) (*richmail.Decoded, bool) {
+// cachedDecode returns the pixels under key for a message about to use them.
+func (s *uiImageStore) cachedDecode(key string, messageID int64) (*richmail.Decoded, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d, ok := s.decoded[key]
-	return d, ok
+	e, ok := s.decoded[key]
+	if !ok {
+		return nil, false
+	}
+	e.messages[messageID] = true
+	if i := slices.Index(s.decodeOrder, key); i >= 0 {
+		s.decodeOrder = append(slices.Delete(s.decodeOrder, i, i+1), key)
+	}
+	return e.image, true
 }
 
-func (s *uiImageStore) storeDecode(key string, d *richmail.Decoded) {
+// storeDecode caches decoded pixels, dropping the least recently used ones
+// until they fit. Bodies already rendered with dropped pixels are out of date:
+// see messageGen.
+func (s *uiImageStore) storeDecode(key string, messageID int64, d *richmail.Decoded) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.decoded) >= maxDecodedCacheEntries {
-		// Cheap deterministic eviction: drop one arbitrary entry. The cache is
-		// a redraw optimisation, not a correctness requirement.
-		for k := range s.decoded {
-			delete(s.decoded, k)
-			break
+	total := d.Bytes
+	for _, e := range s.decoded {
+		total += e.image.Bytes
+	}
+	for len(s.decodeOrder) > 0 && (total > s.allowance.bytes || len(s.decoded) >= maxDecodedCacheEntries) {
+		oldest := s.decodeOrder[0]
+		s.decodeOrder = s.decodeOrder[1:]
+		if e, ok := s.decoded[oldest]; ok {
+			total -= e.image.Bytes
+			delete(s.decoded, oldest)
+			for id := range e.messages {
+				s.evictions[id]++
+			}
 		}
 	}
-	s.decoded[key] = d
+	s.decoded[key] = &decodedEntry{image: d, messages: map[int64]bool{messageID: true}}
+	s.decodeOrder = append(s.decodeOrder, key)
+}
+
+// messageGen changes whenever a message's rendered body may no longer match its
+// images: with the shared generation, and when pixels it used were dropped.
+func (s *uiImageStore) messageGen(messageID int64) uint64 {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.generation + s.evictions[messageID]
 }
 
 // remoteResult returns the fetch outcome for a URL.
@@ -471,16 +527,15 @@ func (s *uiImageStore) applyImages(images []renderImage) {
 	s.queued = nil
 	s.uploadSeq++
 	for _, im := range images {
-		if im.image == nil {
-			continue
-		}
 		s.activeIDs = append(s.activeIDs, im.id)
 		if r, ok := s.resident[im.id]; ok && r.geometry == uploadGeometry(im) {
 			s.useSeq++
 			r.lastUse = s.useSeq
 			continue
 		}
-		s.queued = append(s.queued, im)
+		if e, ok := s.decoded[im.decodeKey]; ok {
+			s.queued = append(s.queued, queuedImage{im, e.image.Image})
+		}
 	}
 }
 
@@ -509,13 +564,13 @@ func (s *uiImageStore) takeUploadCmd() tea.Cmd {
 				return nil
 			}
 			p := im.placement
-			data, ok := backend.Transmit(im.id, im.image.Image, p.Cols, p.Rows, p.PixelWidth, p.PixelHeight)
+			data, ok := backend.Transmit(im.id, im.pixels, p.Cols, p.Rows, p.PixelWidth, p.PixelHeight)
 			if !ok {
 				continue
 			}
 			uploads = append(uploads, imageUpload{
 				id:       im.id,
-				geometry: uploadGeometry(im),
+				geometry: uploadGeometry(im.renderImage),
 				bytes:    max(1, p.PixelWidth) * max(1, p.PixelHeight) * 4,
 				data:     data,
 			})
@@ -708,6 +763,7 @@ func buildImagePlans(manifest *richmail.Manifest, ictx *imageRenderContext) map[
 	if manifest == nil || ictx == nil {
 		return plans
 	}
+	budget := &imageBudget{imageAllowance: ictx.allowance, resolved: map[string]richmail.Resolved{}}
 	for _, im := range manifest.Images {
 		if im.Tracking {
 			continue
@@ -717,12 +773,12 @@ func buildImagePlans(manifest *richmail.Manifest, ictx *imageRenderContext) map[
 		switch im.Source.Kind {
 		case richmail.SourceRemote:
 			if ictx.parts.HasLocation(im.Source.Raw) {
-				plan = planEmbeddedImage(im, ictx, plan)
+				plan = planEmbeddedImage(im, ictx, budget, plan)
 			} else {
-				plan = planRemoteImage(im, ictx, plan)
+				plan = planRemoteImage(im, ictx, budget, plan)
 			}
 		case richmail.SourceCID, richmail.SourceData, richmail.SourceUnknown:
-			plan = planEmbeddedImage(im, ictx, plan)
+			plan = planEmbeddedImage(im, ictx, budget, plan)
 		default:
 			continue
 		}
@@ -734,23 +790,79 @@ func buildImagePlans(manifest *richmail.Manifest, ictx *imageRenderContext) map[
 	return plans
 }
 
-func planEmbeddedImage(im richmail.Image, ictx *imageRenderContext, plan imagePlan) imagePlan {
-	key := decodeCacheKey(ictx.messageID, im)
-	if d, ok := ictx.store.cachedDecode(key); ok {
-		plan.resolved = richmail.Resolved{Status: richmail.ResolveOK, Decoded: d}
-	} else {
-		plan.resolved = richmail.ResolveEmbedded(im, ictx.parts, ictx.store.limits)
-		if plan.resolved.Status == richmail.ResolveOK && plan.resolved.Decoded != nil {
-			ictx.store.storeDecode(key, plan.resolved.Decoded)
-		}
-	}
-	if plan.resolved.Status != richmail.ResolveOK || plan.resolved.Decoded == nil {
-		return plan
-	}
-	return finalizeImagePlan(im, ictx, plan, plan.resolved.Decoded)
+// imageAllowance is what the messages of one view may still decode and place.
+type imageAllowance struct {
+	decodes int
+	bytes   int64
+	placed  int
+	rows    int
 }
 
-func planRemoteImage(im richmail.Image, ictx *imageRenderContext, plan imagePlan) imagePlan {
+// viewImageAllowance returns the allowance to share between the messages of one
+// view. The view's pixels must all fit in the decoded cache until they are
+// uploaded, or an image drawn as empty rows would never be filled in.
+func (m Model) viewImageAllowance() *imageAllowance {
+	if m.images == nil {
+		return &imageAllowance{}
+	}
+	a := m.images.allowance
+	return &a
+}
+
+// touchImages marks the pixels of a cached body as used by the current view, so
+// that decoding the rest of the view does not drop them.
+func (s *uiImageStore) touchImages(images []renderImage) {
+	for _, im := range images {
+		s.cachedDecode(im.decodeKey, im.messageID)
+	}
+}
+
+// imageBudget is the view's allowance while one message is planned.
+type imageBudget struct {
+	*imageAllowance
+	// resolved holds this message's results by decode key, so an image shown
+	// many times is counted once and a broken one is not tried again.
+	resolved map[string]richmail.Resolved
+}
+
+// decode returns the pixels cached under key, or decodes them within budget.
+func (b *imageBudget) decode(key string, ictx *imageRenderContext, load func(richmail.Limits) richmail.Resolved) richmail.Resolved {
+	if r, ok := b.resolved[key]; ok {
+		return r
+	}
+	r := richmail.Resolved{Status: richmail.ResolveTooLarge, Reason: "too many images"}
+	if b.decodes > 0 && b.bytes > 0 {
+		if d, ok := ictx.store.cachedDecode(key, ictx.messageID); !ok {
+			limits := ictx.store.limits
+			limits.MaxDecodedBytes = b.bytes
+			r = load(limits)
+			if r.Status == richmail.ResolveOK {
+				ictx.store.storeDecode(key, ictx.messageID, r.Decoded)
+			}
+		} else if d.Bytes <= b.bytes {
+			r = richmail.Resolved{Status: richmail.ResolveOK, Decoded: d, Bytes: d.Bytes}
+		}
+		b.bytes -= r.Bytes
+		if r.Status == richmail.ResolveOK || r.Status == richmail.ResolveMalformed {
+			b.decodes--
+		}
+	}
+	b.resolved[key] = r
+	return r
+}
+
+func planEmbeddedImage(im richmail.Image, ictx *imageRenderContext, budget *imageBudget, plan imagePlan) imagePlan {
+	plan.key = decodeCacheKey(ictx.messageID, im)
+	plan.resolved = budget.decode(plan.key, ictx, func(limits richmail.Limits) richmail.Resolved {
+		return richmail.ResolveEmbedded(im, ictx.parts, limits)
+	})
+	if plan.resolved.Status != richmail.ResolveOK {
+		return plan
+	}
+	return finalizeImagePlan(im, ictx, budget, plan)
+}
+
+func planRemoteImage(im richmail.Image, ictx *imageRenderContext, budget *imageBudget, plan imagePlan) imagePlan {
 	if im.Decorative && !hasLargeHint(im) {
 		return plan
 	}
@@ -758,36 +870,38 @@ func planRemoteImage(im richmail.Image, ictx *imageRenderContext, plan imagePlan
 		plan.blocked = true
 		return plan
 	}
-	key := "remote:" + im.Source.URL
-	if d, ok := ictx.store.cachedDecode(key); ok {
-		plan.resolved = richmail.Resolved{Status: richmail.ResolveOK, Decoded: d}
-		return finalizeImagePlan(im, ictx, plan, d)
+	plan.key = "remote:" + im.Source.URL
+	var data []byte
+	if _, ok := ictx.store.cachedDecode(plan.key, ictx.messageID); !ok {
+		ictx.store.mu.Lock()
+		pending := ictx.store.pending[im.Source.URL]
+		ictx.store.mu.Unlock()
+		if pending {
+			plan.loading = true
+			return plan
+		}
+		entry, ok := ictx.store.remoteResult(im.Source.URL)
+		if !ok || !entry.done || entry.err != nil {
+			// An evicted result has no fetch running. Offer an explicit reload
+			// instead of leaving the reader waiting on a permanent spinner.
+			plan.blocked = true
+			return plan
+		}
+		data = entry.data
 	}
-	ictx.store.mu.Lock()
-	pending := ictx.store.pending[im.Source.URL]
-	ictx.store.mu.Unlock()
-	if pending {
-		plan.loading = true
+	plan.resolved = budget.decode(plan.key, ictx, func(limits richmail.Limits) richmail.Resolved {
+		return richmail.DecodeRemote(data, limits)
+	})
+	if plan.resolved.Status != richmail.ResolveOK {
 		return plan
 	}
-	entry, ok := ictx.store.remoteResult(im.Source.URL)
-	if !ok || !entry.done || entry.err != nil {
-		// An evicted result has no fetch running. Offer an explicit reload
-		// instead of leaving the reader waiting on a permanent spinner.
-		plan.blocked = true
-		return plan
-	}
-	plan.resolved = richmail.DecodeRemote(entry.data, ictx.store.limits)
-	if plan.resolved.Status != richmail.ResolveOK || plan.resolved.Decoded == nil {
-		return plan
-	}
-	ictx.store.storeDecode(key, plan.resolved.Decoded)
-	return finalizeImagePlan(im, ictx, plan, plan.resolved.Decoded)
+	return finalizeImagePlan(im, ictx, budget, plan)
 }
 
 // finalizeImagePlan decides whether a decoded image earns space in the pane and
 // computes its cell rectangle.
-func finalizeImagePlan(im richmail.Image, ictx *imageRenderContext, plan imagePlan, decoded *richmail.Decoded) imagePlan {
+func finalizeImagePlan(im richmail.Image, ictx *imageRenderContext, budget *imageBudget, plan imagePlan) imagePlan {
+	decoded := plan.resolved.Decoded
 	if im.Decorative && !largeDecoded(decoded) {
 		return plan
 	}
@@ -799,9 +913,11 @@ func finalizeImagePlan(im richmail.Image, ictx *imageRenderContext, plan imagePl
 		MaxWidth:    im.MaxWidth,
 		Align:       im.Align,
 	}, ictx.availCols, ictx.cellGeom)
-	if !ok {
+	if !ok || budget.placed == 0 || place.Rows > budget.rows {
 		return plan
 	}
+	budget.placed--
+	budget.rows -= place.Rows
 	plan.id = ictx.store.allocateID(ictx.messageID, im.Index)
 	plan.place = place
 	plan.emit = true
@@ -877,7 +993,7 @@ func expandImageMarkers(rendered string, plans map[int]imagePlan, ictx *imageRen
 				messageID: ictx.messageID,
 				sourceCID: plan.image.Source.CID,
 				sourceLoc: richmail.LocationKey(plan.image.Source.Raw),
-				image:     plan.resolved.Decoded,
+				decodeKey: plan.key,
 				placement: plan.place,
 				label:     plan.label,
 				link:      plan.image.Link,
@@ -1122,7 +1238,7 @@ func (m Model) ReleaseTerminalImages() {
 	m.images.clearImages()
 }
 
-// threadImageRenderKey folds per-message remote consent and the store
+// threadImageRenderKey folds per-message remote consent and image
 // generation into an image cache key for a whole thread.
 func (m Model) threadImageRenderKey(thread messageThread) string {
 	if m.images == nil {
@@ -1133,9 +1249,8 @@ func (m Model) threadImageRenderKey(thread messageThread) string {
 	}
 	var b strings.Builder
 	for _, msg := range thread.Messages {
-		fmt.Fprintf(&b, "%d:%t,", msg.ID, m.images.isAllowed(msg.ID))
+		fmt.Fprintf(&b, "%d:%t:%d,", msg.ID, m.images.isAllowed(msg.ID), m.images.messageGen(msg.ID))
 	}
-	fmt.Fprintf(&b, "g%d", m.images.gen())
 	return b.String()
 }
 

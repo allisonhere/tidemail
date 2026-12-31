@@ -428,8 +428,9 @@ func composeNotification(acctName string, msgs []db.Message) (title, body string
 }
 
 // senderDisplay prefers the From header's display name, falling back to the bare
-// address (or the raw header if it doesn't parse). Newlines are collapsed so the
-// value never spans notification rows.
+// address (or the raw header if it doesn't parse). It is made one safe line only
+// after parsing, because ParseAddress decodes encoded words: a name encoded
+// twice turns into real control characters there.
 func senderDisplay(from string) string {
 	from = strings.TrimSpace(from)
 	out := from
@@ -440,7 +441,7 @@ func senderDisplay(from string) string {
 			out = addr.Address
 		}
 	}
-	return strings.Join(strings.Fields(out), " ")
+	return sanitizePluginLine(out)
 }
 
 func subjectOrDefault(subject string) string {

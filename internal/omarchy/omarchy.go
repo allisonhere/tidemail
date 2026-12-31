@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Palette is the raw, un-corrected palette read from the active Omarchy theme.
@@ -212,6 +213,16 @@ func parseFlatTOML(s string) map[string]string {
 	return m
 }
 
+// printable drops control characters from a theme's own name for itself.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // parsePalette pulls the fields we need out of a resolved key→value map.
 // It needs at least a background and foreground to succeed.
 func parsePalette(m map[string]string) (Palette, bool) {
@@ -224,7 +235,7 @@ func parsePalette(m map[string]string) (Palette, bool) {
 		return ""
 	}
 	p := Palette{
-		Name:       get("name", "theme_name"),
+		Name:       printable(get("name", "theme_name")),
 		Mode:       strings.ToLower(get("mode", "theme_type")),
 		Background: get("background", "bg", "color0"),
 		Foreground: get("foreground", "fg", "color7"),

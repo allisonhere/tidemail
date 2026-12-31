@@ -103,6 +103,9 @@ type bodyCacheKey struct {
 	// pgpPlugin is whether a PGP plugin is installed: the callout shown for an
 	// encrypted message differs with it.
 	pgpPlugin bool
+	// allowance is what earlier messages of the same thread left for images,
+	// which decides how many of this message's are drawn.
+	allowance imageAllowance
 }
 
 // viewportCacheKey identifies the finished content of the reading pane. The

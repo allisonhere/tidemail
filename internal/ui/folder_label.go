@@ -38,7 +38,7 @@ func (m *Model) mixedViewFolderLabel(msg db.Message) string {
 			name = name[i+len(mb.Delimiter):]
 		}
 	}
-	return truncate(messageListDisplayText(name), maxFolderLabelWidth)
+	return truncate(messageListDisplayText(stripControls(name)), maxFolderLabelWidth)
 }
 
 // withFolderLabel puts a row's folder label in front of its date, in a muted

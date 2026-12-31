@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -273,6 +274,49 @@ func TestContactManagerExportsVCardThroughFolderPicker(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "exported@example.com") {
 		t.Fatalf("exported vcard missing contact:\n%s", string(data))
+	}
+}
+
+func TestContactExportNeverReplacesAFileOrFollowsALink(t *testing.T) {
+	home := t.TempDir() // other tests export to the shared one
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	d := newContactTestDB(t)
+	_, _ = d.AddContact("exported@example.com", "Exported Person", "manual")
+	downloads := filepath.Join(home, "Downloads")
+	if err := os.MkdirAll(downloads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(home, "sentinel")
+	if err := os.WriteFile(sentinel, []byte("keep me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sentinel, filepath.Join(downloads, "contacts.vcf")); err != nil {
+		t.Skipf("symlinks are not available: %v", err)
+	}
+
+	for _, name := range []string{"contacts (1).vcf", "contacts (2).vcf"} {
+		cm := NewContactManager(d)
+		cm, _, _ = cm.Update(rune1('x'), DefaultKeys)
+		cm, _, _ = cm.Update(tea.KeyMsg{Type: tea.KeyEnter}, DefaultKeys)
+		path := filepath.Join(downloads, name)
+		if !strings.Contains(cm.statusMsg, path) {
+			t.Fatalf("status %q does not name the file written, %s", cm.statusMsg, path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(data), "exported@example.com") {
+			t.Fatalf("export to %s: err=%v data=%q", name, err, data)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Fatalf("%s has mode %o, want 600", name, info.Mode().Perm())
+		}
+	}
+	if data, _ := os.ReadFile(sentinel); string(data) != "keep me" {
+		t.Fatalf("the export wrote through the link: %q", data)
 	}
 }
 

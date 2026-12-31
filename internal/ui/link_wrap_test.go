@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -111,5 +113,63 @@ func TestFocusedLineLinkOpensWholeWrappedURL(t *testing.T) {
 	}
 	if found < 2 {
 		t.Fatalf("expected the URL to start and end on different lines:\n%s", strings.Join(m.contentLines, "\n"))
+	}
+}
+
+// Linking used to take time that grew with the cube of the number of addresses:
+// 4,000 froze the reader for 46 seconds. The limit is generous on purpose.
+func TestManyURLsRenderPromptly(t *testing.T) {
+	var plain, html strings.Builder
+	const n = 4000
+	for i := range n {
+		fmt.Fprintf(&plain, "https://a.co/%d ", i)
+		fmt.Fprintf(&html, "<p>https://a.co/%d</p>", i)
+	}
+	for name, render := range map[string]func() string{
+		"plain": func() string { return formatArticleBody(plain.String(), 80, CatppuccinMocha, false) },
+		"html":  func() string { return renderHTMLBody(html.String(), 80, CatppuccinMocha, false) },
+	} {
+		start := time.Now()
+		body := render()
+		if took := time.Since(start); took > 20*time.Second {
+			t.Errorf("%s took %v", name, took)
+		}
+		linked := map[string]bool{}
+		for _, target := range osc8Targets(body) {
+			linked[target] = true
+		}
+		if len(linked) != n || !linked["https://a.co/3999"] {
+			t.Errorf("%s: %d of %d addresses are linked", name, len(linked), n)
+		}
+	}
+}
+
+// An address made of addresses starts a match at each of them.
+func TestNestedURLsAreNotReadOncePerStart(t *testing.T) {
+	text := strings.Repeat("https://a(", 100000)
+	start := time.Now()
+	found := findURLs([]byte(text), make([]bool, len(text)), []wrappedURL{{display: text, target: "https://a"}})
+	if len(found) != 1 || found[0].end != len(text) {
+		t.Errorf("the address itself was not found: %v", found)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("took %v", took)
+	}
+}
+
+// Each line of a wrapped address repeats the whole target.
+func TestWrappedURLEscapesAreBounded(t *testing.T) {
+	var src, wrapped strings.Builder
+	for i := range 100 {
+		u := fmt.Sprintf("https://a.co/%d/%s", i, strings.Repeat("x", 1900))
+		src.WriteString(u + " ")
+		for ; len(u) > 10; u = u[10:] {
+			wrapped.WriteString(u[:10] + "\n")
+		}
+		wrapped.WriteString(u + " \n\n")
+	}
+	got := linkWrappedURLs(wrapped.String(), detectBodyURLs(src.String()))
+	if grew := len(got) - wrapped.Len(); grew == 0 || grew > maxLinkEscapeBytes {
+		t.Fatalf("hyperlinks added %d bytes", grew)
 	}
 }

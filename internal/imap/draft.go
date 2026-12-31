@@ -46,7 +46,10 @@ func (c *Client) FindUIDByMessageID(ctx context.Context, mailbox, id string) (ui
 	if err != nil {
 		return 0, fmt.Errorf("search %s: %w", mailbox, err)
 	}
-	uids := found.AllUIDs()
+	uids, err := searchUIDs(found)
+	if err != nil {
+		return 0, fmt.Errorf("search %s: %w", mailbox, err)
+	}
 	if len(uids) == 0 {
 		return 0, fmt.Errorf("%s not found in %s", id, mailbox)
 	}

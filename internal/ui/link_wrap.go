@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -83,7 +84,9 @@ func scanRenderedLine(line string) renderedLine {
 			if j := strings.Index(line[i:], "\x1b\\"); j >= 0 {
 				end, term = i+j, 2
 			}
-			if j := strings.IndexByte(line[i:], '\x07'); j >= 0 && i+j < end {
+			// Only up to the terminator already found, so a line with many
+			// links is not searched to its end for each one.
+			if j := strings.IndexByte(line[i:end], '\x07'); j >= 0 {
 				end, term = i+j, 1
 			}
 			body := line[i+2 : end]
@@ -123,6 +126,16 @@ func isURLByte(c byte) bool {
 	return c > ' ' && c != '<' && c != '>' && c != '"' && c != '\''
 }
 
+// maxLinkEscapeBytes bounds the hyperlink escapes added to one body. Every line
+// a URL wraps over repeats its whole target, so a message full of very long
+// addresses would otherwise grow to hundreds of times its size.
+const maxLinkEscapeBytes = 8 << 20
+
+// urlMatch is one place in the text that shows the URL urls[url].
+type urlMatch struct {
+	url, start, end int
+}
+
 // linkWrappedURLs makes every URL in rendered text one hyperlink to its full
 // target, even when wrapping split it across lines. Link detection on the
 // wrapped lines only sees fragments: the first would open a cut-off address
@@ -150,50 +163,36 @@ func linkWrappedURLs(rendered string, urls []wrappedURL) string {
 		text = append(text, scanned[i].text...)
 		linked = append(linked, scanned[i].linked...)
 	}
-	claimed := make([]bool, len(text))
 
 	type span struct {
 		start, end int // in text
 		target     string
 	}
 	var spans []span
-	for _, u := range urls {
-		probe := u.display[:min(len(u.display), 8)]
-		for from := 0; from < len(text); {
-			k := strings.Index(string(text[from:]), probe)
-			if k < 0 {
-				break
+	escapes := 0
+	claimed := make([]bool, len(text))
+	for _, m := range findURLs(text, linked, urls) {
+		// Longer URLs come first, so whatever overlaps this match is at least
+		// as long and covers its first or last byte.
+		if claimed[m.start] || claimed[m.end-1] {
+			continue
+		}
+		target := urls[m.url].target
+		pieces := matchPieces(text, m.start, len(urls[m.url].display))
+		cost := len(pieces) * len("\x1b]8;;"+target+"\x1b\\\x1b]8;;\x1b\\")
+		fits := escapes+cost <= maxLinkEscapeBytes
+		if fits {
+			escapes += cost
+		}
+		for _, pc := range pieces {
+			// Claimed even when it does not fit, or a shorter URL that this one
+			// starts with would link it to a cut-off address.
+			for i := pc[0]; i < pc[1]; i++ {
+				claimed[i] = true
 			}
-			p := from + k
-			from = p + 1
-			if p > 0 && isURLByte(text[p-1]) && text[p-1] != '(' && text[p-1] != '[' {
-				continue
+			if fits {
+				spans = append(spans, span{pc[0], pc[1], target})
 			}
-			pieces, end, ok := matchAcrossLines(text, p, u.display)
-			if !ok {
-				continue
-			}
-			if end < len(text) && isURLByte(text[end]) && !strings.ContainsRune(".,;:!?)]}", rune(text[end])) {
-				continue // a longer URL that merely starts the same way
-			}
-			free := true
-			for _, pc := range pieces {
-				for i := pc[0]; i < pc[1]; i++ {
-					if claimed[i] || linked[i] {
-						free = false
-					}
-				}
-			}
-			if !free {
-				continue
-			}
-			for _, pc := range pieces {
-				for i := pc[0]; i < pc[1]; i++ {
-					claimed[i] = true
-				}
-				spans = append(spans, span{pc[0], pc[1], u.target})
-			}
-			from = end
 		}
 	}
 	if len(spans) == 0 {
@@ -214,34 +213,112 @@ func linkWrappedURLs(rendered string, urls []wrappedURL) string {
 	return strings.Join(lines, "\n")
 }
 
-// matchAcrossLines matches url in text from p, allowing a line break between
-// any two of its characters. It returns the matched pieces, one per line, as
-// [start, end) offsets, and where the match ends.
-func matchAcrossLines(text []byte, p int, url string) (pieces [][2]int, end int, ok bool) {
-	i, j, start := 0, p, p
-	for i < len(url) {
-		if j < len(text) && text[j] == url[i] {
-			i++
-			j++
+// findURLs finds where text shows any of urls, in the order they may claim it:
+// by position in urls, then by position in text. The text is read once, and
+// each address in it is looked up among all the URLs at the same time, because
+// a message can hold thousands of them.
+func findURLs(text []byte, linked []bool, urls []wrappedURL) []urlMatch {
+	// Sorted, the URLs that share a prefix are neighbors, so the ones that still
+	// match after each character are always one range.
+	sorted := make([]int, len(urls))
+	for i := range sorted {
+		sorted[i] = i
+	}
+	sort.Slice(sorted, func(i, j int) bool { return urls[sorted[i]].display < urls[sorted[j]].display })
+
+	// Addresses in ordinary mail do not overlap, so this is never reached there.
+	// Text built from addresses inside addresses would be read once for each.
+	budget := 4*len(text) + 1024
+	var found []urlMatch
+	for p := 0; budget > 0; p++ {
+		k := bytes.Index(text[p:], []byte("http"))
+		if k < 0 {
+			break
+		}
+		p += k
+		if !bytes.HasPrefix(text[p:], []byte("http://")) && !bytes.HasPrefix(text[p:], []byte("https://")) {
 			continue
 		}
-		// Only a line break may interrupt the URL: trailing padding, the
-		// newline, then the next line's indent.
-		q := j
-		for q < len(text) && text[q] == ' ' {
-			q++
+		if p > 0 && isURLByte(text[p-1]) && text[p-1] != '(' && text[p-1] != '[' {
+			continue
 		}
-		if q >= len(text) || text[q] != '\n' || j == start {
-			return nil, 0, false
+		lo, hi := 0, len(sorted)
+		i, j, lineAt := 0, p, p
+		for ; budget > 0; budget-- {
+			if len(urls[sorted[lo]].display) == i {
+				// Followed by more address, it is a longer URL that merely
+				// starts the same way.
+				if j >= len(text) || !isURLByte(text[j]) || strings.IndexByte(".,;:!?)]}", text[j]) >= 0 {
+					found = append(found, urlMatch{sorted[lo], p, j})
+				}
+				lo++
+			}
+			if lo == hi || j >= len(text) {
+				break
+			}
+			c := text[j]
+			if c == ' ' || c == '\n' {
+				// The start of an address must be on one line to count as one.
+				next, ok := nextLineText(text, j)
+				if !ok || j == lineAt || i < len("https://") {
+					break
+				}
+				budget -= next - j
+				j, lineAt = next, next
+				continue
+			}
+			if linked[j] {
+				break
+			}
+			if urls[sorted[hi-1]].display[i] != c {
+				hi = lo + sort.Search(hi-lo, func(k int) bool { return urls[sorted[lo+k]].display[i] > c })
+			}
+			if lo < hi && urls[sorted[lo]].display[i] != c {
+				lo += sort.Search(hi-lo, func(k int) bool { return urls[sorted[lo+k]].display[i] >= c })
+			}
+			if lo == hi {
+				break
+			}
+			i++
+			j++
 		}
-		pieces = append(pieces, [2]int{start, j})
-		q++
-		q += wrapIndentLen(text[q:])
-		if q >= len(text) || !utf8.RuneStart(text[q]) {
-			return nil, 0, false
-		}
-		start, j = q, q
 	}
-	pieces = append(pieces, [2]int{start, j})
-	return pieces, j, true
+	sort.Slice(found, func(i, j int) bool {
+		if found[i].url != found[j].url {
+			return found[i].url < found[j].url
+		}
+		return found[i].start < found[j].start
+	})
+	return found
+}
+
+// nextLineText returns where a URL interrupted at j continues, if only a line
+// break interrupts it: trailing padding, the newline, then the next line's
+// indent.
+func nextLineText(text []byte, j int) (int, bool) {
+	for j < len(text) && text[j] == ' ' {
+		j++
+	}
+	if j >= len(text) || text[j] != '\n' {
+		return 0, false
+	}
+	j++
+	j += wrapIndentLen(text[j:])
+	return j, j < len(text) && utf8.RuneStart(text[j])
+}
+
+// matchPieces returns the pieces of the size byte long URL that findURLs found
+// at p, one per line, as [start, end) offsets.
+func matchPieces(text []byte, p, size int) [][2]int {
+	var pieces [][2]int
+	start, j := p, p
+	for ; size > 0; size-- {
+		if text[j] == ' ' || text[j] == '\n' {
+			pieces = append(pieces, [2]int{start, j})
+			j, _ = nextLineText(text, j)
+			start = j
+		}
+		j++
+	}
+	return append(pieces, [2]int{start, j})
 }

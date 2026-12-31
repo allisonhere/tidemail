@@ -3,7 +3,6 @@ package imap
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/emersion/go-imap/v2"
 )
@@ -35,14 +34,14 @@ func (c *Client) FolderUIDs(ctx context.Context, mailboxName string) (FolderCont
 	if err != nil {
 		return FolderContents{}, fmt.Errorf("uid search: %w", err)
 	}
+	found, err := searchUIDs(data)
+	if err != nil {
+		return FolderContents{}, err
+	}
 	out := FolderContents{Validity: validity}
-	for _, uid := range data.AllUIDs() {
-		if uid == 0 {
-			return FolderContents{}, fmt.Errorf("uid search returned a zero UID")
-		}
+	for _, uid := range found {
 		out.UIDs = append(out.UIDs, uint32(uid))
 	}
-	slices.Sort(out.UIDs)
 	return out, nil
 }
 
