@@ -6,8 +6,10 @@ Thanks for helping out! A few quick notes:
   [bug report form](https://github.com/allisonhere/tidemail/issues/new/choose).
   Feature ideas go to
   [Discussions → Ideas](https://github.com/allisonhere/tidemail/discussions/categories/ideas),
-  where others can vote on them. New features are paused for now while
-  existing ones get polished.
+  where others can vote on them.
+- **Choosing a branch** — 1.x is feature-frozen. Target `main` for bug fixes,
+  security, performance, compatibility, documentation and refinements to
+  existing behavior. Please keep new feature ideas in Discussions.
 - **Architecture**: see [`docs/architecture.md`](docs/architecture.md) for the package map and key flows.
 - **Before pushing**, run the same checks CI does:
   ```bash
@@ -17,7 +19,8 @@ Thanks for helping out! A few quick notes:
   go test ./... -race
   golangci-lint run
   ```
-  CI (`.github/workflows/ci.yml`) runs these on every push and pull request.
+  CI (`.github/workflows/ci.yml`) checks pull requests and pushes to `main`,
+  with some documentation-only changes excluded.
 - **Lint** (`golangci-lint`) is enforced and the tree is clean — keep it that way by
   running `golangci-lint run` before pushing.
 - **Error handling**: surface failures to the user (`setStatus`) or the fetch log rather
