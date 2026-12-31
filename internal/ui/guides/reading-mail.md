@@ -196,6 +196,8 @@ text. Changing the terminal font size re-lays them out for the new cell size. Re
 privacy: press `i` in the content pane to load them for the message you are
 reading. On terminals without graphics support, every image becomes a labelled
 text placeholder such as `[image: Fall sale]`, and the message stays readable.
+A message or thread with a very large number of images, or very large ones, shows
+the rest as placeholders too.
 Set `[display] images = "off"` to use placeholders everywhere, including on a
 graphics-capable terminal.
 

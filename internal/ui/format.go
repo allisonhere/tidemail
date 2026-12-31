@@ -437,7 +437,12 @@ func stripEmailInvisibles(s string) string {
 		// lipgloss styling is applied, so it neutralizes both raw and
 		// entity-encoded (e.g. &#27;) escapes in message content without touching
 		// the app's own styling codes. Tab/newline are preserved for layout.
-		if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
+		// C1 controls go too: xterm and others act on them in UTF-8. NEL is a
+		// line break.
+		if r == 0x85 {
+			return '\n'
+		}
+		if unicode.IsControl(r) && r != '\t' && r != '\n' {
 			return -1
 		}
 		switch r {

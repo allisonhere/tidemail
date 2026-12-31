@@ -442,7 +442,7 @@ func cleanDisplayName(name string) string {
 
 func displayNameForDelimiter(name, delimiter string) string {
 	if delimiter == "" {
-		return name
+		return stripControls(name)
 	}
 	return cleanDisplayName(name)
 }

@@ -1,7 +1,6 @@
 package imap
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -14,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/allisonhere/tidemail/internal/db"
@@ -24,7 +24,7 @@ import (
 	// Registers the global message.CharsetReader so non-UTF-8 parts
 	// (ISO-8859-1, Windows-1252, Shift_JIS, …) decode to UTF-8 instead of
 	// producing U+FFFD replacement chars — and so an unknown charset no longer
-	// aborts NextPart and drops the rest of the message.
+	// aborts the walk and drops the rest of the message.
 	_ "github.com/emersion/go-message/charset"
 	"github.com/emersion/go-message/mail"
 )
@@ -106,7 +106,10 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 		if err != nil {
 			return nil, false, fmt.Errorf("uid search: %w", err)
 		}
-		uids := searchData.AllUIDs()
+		uids, err := searchUIDs(searchData)
+		if err != nil {
+			return nil, false, err
+		}
 		remaining := uids[:0]
 		for _, uid := range uids {
 			if !known[uint32(uid)] {
@@ -133,9 +136,7 @@ func (c *Client) FetchSincePage(ctx context.Context, mailboxName string, since t
 			start = total - uint32(limit) + 1
 		}
 		seqSet := imap.SeqSetNum()
-		for i := start; i <= total; i++ {
-			seqSet.AddNum(i)
-		}
+		seqSet.AddRange(start, total)
 		numSet = seqSet
 	}
 
@@ -199,11 +200,14 @@ func (c *Client) fetchOlder(ctx context.Context, mailboxName string, beforeUID u
 	if err != nil {
 		return nil, false, fmt.Errorf("uid search: %w", err)
 	}
-	uids := searchData.AllUIDs()
+	uids, err := searchUIDs(searchData)
+	if err != nil {
+		return nil, false, err
+	}
 	if len(uids) == 0 {
 		return nil, false, nil
 	}
-	// AllUIDs is ascending; the newest of the older messages are the ones the
+	// searchUIDs is ascending; the newest of the older messages are the ones the
 	// user is about to scroll into, so take from the tail.
 	more := len(uids) > limit
 	if more {
@@ -532,14 +536,17 @@ func previewText(header, body []byte) (text string, fromHTML bool) {
 	// Servers send the blank line that ends the header with the fields; make
 	// sure of it, or the body would be read as more header.
 	head := slices.Concat(bytes.TrimRight(header, "\r\n"), []byte("\r\n\r\n"))
-	r, err := mail.CreateReader(io.MultiReader(bytes.NewReader(head), bytes.NewReader(body)))
+	r, err := newPartWalker(io.MultiReader(bytes.NewReader(head), bytes.NewReader(body)))
 	if err != nil {
 		return strings.TrimSpace(string(body)), false
 	}
 
 	var html string
 	for {
-		part, err := r.NextPart()
+		part, err := r.next()
+		if errors.Is(err, errTooNested) && html == "" {
+			return strings.TrimSpace(string(body)), false
+		}
 		// An unknown charset still yields a usable part. Anything else ends
 		// the walk: the end of the message, or the cut.
 		if err != nil && !message.IsUnknownCharset(err) {
@@ -587,18 +594,18 @@ func envelopeMessage(msg *imapclient.FetchMessageBuffer) db.Message {
 	}
 
 	if env := msg.Envelope; env != nil {
-		m.Subject = sanitizeControl(env.Subject)
-		m.MessageID = sanitizeControl(env.MessageID)
+		m.Subject = sanitizeHeader(env.Subject)
+		m.MessageID = sanitizeHeader(env.MessageID)
 		if len(env.InReplyTo) > 0 {
-			m.InReplyTo = sanitizeControl(strings.Join(env.InReplyTo, " "))
+			m.InReplyTo = sanitizeHeader(strings.Join(env.InReplyTo, " "))
 		}
 		if !env.Date.IsZero() {
 			m.Date = env.Date
 		}
-		m.From = sanitizeControl(addressList(env.From))
-		m.To = sanitizeControl(addressList(env.To))
-		m.CC = sanitizeControl(addressList(env.Cc))
-		m.ReplyTo = sanitizeControl(addressList(env.ReplyTo))
+		m.From = sanitizeHeader(addressList(env.From))
+		m.To = sanitizeHeader(addressList(env.To))
+		m.CC = sanitizeHeader(addressList(env.Cc))
+		m.ReplyTo = sanitizeHeader(addressList(env.ReplyTo))
 	} else if header := sectionBytes(msg, imap.PartSpecifierHeader); len(header) > 0 {
 		applyEnvelopeHeader(&m, header)
 	}
@@ -658,11 +665,11 @@ func applyParsedBody(m *db.Message, text, html string, atts []bodyAttachment) {
 		m.AttachmentData = make([]db.Attachment, len(atts))
 		for i, a := range atts {
 			m.AttachmentData[i] = db.Attachment{
-				Filename:        sanitizeControl(a.Filename),
+				Filename:        sanitizeHeader(a.Filename),
 				ContentType:     a.ContentType,
-				ContentID:       sanitizeControl(a.ContentID),
+				ContentID:       sanitizeHeader(a.ContentID),
 				Disposition:     a.Disposition,
-				ContentLocation: sanitizeControl(a.ContentLocation),
+				ContentLocation: sanitizeHeader(a.ContentLocation),
 				Inline:          a.Inline,
 				Data:            a.Data,
 				Size:            int64(len(a.Data)),
@@ -687,31 +694,90 @@ func DecodeBody(raw []byte) db.Message {
 // the user's terminal, so without this an attacker could embed ANSI/OSC
 // sequences in a subject, address, filename, or body and — when the message is
 // viewed — hijack the clipboard (OSC 52), spoof the UI, or move the cursor.
-// C1 controls (U+0080–U+009F) are intentionally left alone: on a UTF-8 terminal
-// they are not control-interpreted, and dropping them would corrupt decoded text.
+// C1 controls (U+0080–U+009F) go too: xterm, VTE and others act on them in UTF-8.
+// NEL (U+0085) is a line break, so it becomes one.
 func sanitizeControl(s string) string {
 	return strings.Map(func(r rune) rune {
-		switch r {
-		case '\t', '\n':
+		switch {
+		case r == '\t', r == '\n':
 			return r
-		}
-		if r < 0x20 || r == 0x7f {
+		case r == 0x85:
+			return '\n'
+		case unicode.IsControl(r):
 			return -1
 		}
 		return r
 	}, s)
 }
 
+// sanitizeHeader is sanitizeControl for a value that is one line. An encoded
+// word can hold a line break, and a name with one could draw a line of its own
+// under the sender, such as a false signature result.
+func sanitizeHeader(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\t', '\n', 0x2028, 0x2029:
+			return ' '
+		}
+		return r
+	}, sanitizeControl(s))
+}
+
 // maxRawHeaders caps the raw header block kept for display; real headers are a few KB.
 const maxRawHeaders = 64 << 10
 
 func parseHeaderValue(raw []byte, name string) string {
-	tr := textproto.NewReader(bufio.NewReader(bytes.NewReader(raw)))
-	hdr, err := tr.ReadMIMEHeader()
-	if err != nil {
-		return ""
+	return normalizeHeaderWhitespace(headerFields(raw).Get(name))
+}
+
+// headerFields reads a raw header block up to its blank line, unfolding each
+// field. net/textproto gives up at the first malformed line, which would let a
+// sender hide the mail server's own verdict with one bad header; here a line
+// that is not a field is left out along with its continuation lines. A field
+// with control bytes in its value is kept, for the caller to clean: leaving it
+// out would let a forged field further down stand in for the server's.
+func headerFields(raw []byte) textproto.MIMEHeader {
+	fields := textproto.MIMEHeader{}
+	var key string // empty while there is no field to add to
+	var value []byte
+	flush := func() {
+		if key != "" {
+			fields[key] = append(fields[key], string(value))
+		}
+		key = ""
 	}
-	return normalizeHeaderWhitespace(hdr.Get(name))
+	for len(raw) > 0 {
+		var line []byte
+		line, raw, _ = bytes.Cut(raw, []byte("\n"))
+		line = bytes.TrimSuffix(line, []byte("\r"))
+		if len(line) == 0 {
+			break
+		}
+		if line[0] == ' ' || line[0] == '\t' {
+			if key != "" {
+				value = append(append(value, ' '), bytes.Trim(line, " \t")...)
+			}
+			continue
+		}
+		flush()
+		if name, rest, ok := bytes.Cut(line, []byte(":")); ok && isHeaderName(name) {
+			key = textproto.CanonicalMIMEHeaderKey(string(name))
+			value = append(value[:0], bytes.Trim(rest, " \t")...)
+		}
+	}
+	flush()
+	return fields
+}
+
+// isHeaderName reports whether b can name a header field: printable ASCII
+// without spaces (RFC 5322, 2.2).
+func isHeaderName(b []byte) bool {
+	for _, c := range b {
+		if c <= ' ' || c > '~' {
+			return false
+		}
+	}
+	return len(b) > 0
 }
 
 func normalizeHeaderWhitespace(s string) string {
@@ -722,23 +788,22 @@ func normalizeHeaderWhitespace(s string) string {
 // List-Unsubscribe headers from raw MIME header text. Returns a compact
 // display string of "Label\nvalue\n" pairs.
 func parseAuthHeaders(raw []byte) string {
-	// Parse headers using net/textproto
-	tr := textproto.NewReader(bufio.NewReader(bytes.NewReader(raw)))
-	hdr, err := tr.ReadMIMEHeader()
-	if err != nil {
-		return ""
-	}
+	hdr := headerFields(raw)
 
 	type authLine struct{ label, value string }
 	var lines []authLine
+	// The readers of this text split it into lines, so a value must be one.
+	add := func(label, value string) {
+		lines = append(lines, authLine{label, sanitizeHeader(value)})
+	}
 
 	// Authentication-Results: compound auth info
 	if v := hdr.Get("Authentication-Results"); v != "" {
-		lines = append(lines, authLine{"Authentication-Results", v})
+		add("Authentication-Results", v)
 	}
 	// Received-SPF: SPF check result
 	if v := hdr.Get("Received-SPF"); v != "" {
-		lines = append(lines, authLine{"Received-SPF", v})
+		add("Received-SPF", v)
 	}
 	// DKIM-Signature (truncated — just show presence and domain)
 	if v := hdr.Get("DKIM-Signature"); v != "" {
@@ -751,34 +816,34 @@ func parseAuthHeaders(raw []byte) string {
 			}
 		}
 		if domain != "" {
-			lines = append(lines, authLine{"DKIM-Signature", "present (d=" + domain + ")"})
+			add("DKIM-Signature", "present (d="+domain+")")
 		} else {
-			lines = append(lines, authLine{"DKIM-Signature", "present"})
+			add("DKIM-Signature", "present")
 		}
 	}
 	// Return-Path
 	if v := hdr.Get("Return-Path"); v != "" {
-		lines = append(lines, authLine{"Return-Path", v})
+		add("Return-Path", v)
 	}
 	// Received: most recent hop only
 	if v := hdr.Get("Received"); v != "" {
 		// Show only first Received header (most recent hop)
-		lines = append(lines, authLine{"Received", v})
+		add("Received", v)
 	}
 	// X-Spam headers
 	if v := hdr.Get("X-Spam-Status"); v != "" {
-		lines = append(lines, authLine{"X-Spam-Status", v})
+		add("X-Spam-Status", v)
 	}
 	if v := hdr.Get("X-Spam-Score"); v != "" {
-		lines = append(lines, authLine{"X-Spam-Score", v})
+		add("X-Spam-Score", v)
 	}
 	// List-Unsubscribe: kept so the UI can offer one-key unsubscribe. The
 	// -Post companion marks RFC 8058 one-click support (unsubscribe via a
 	// single background POST instead of a browser round-trip).
 	if v := hdr.Get("List-Unsubscribe"); v != "" {
-		lines = append(lines, authLine{"List-Unsubscribe", v})
+		add("List-Unsubscribe", v)
 		if p := hdr.Get("List-Unsubscribe-Post"); p != "" {
-			lines = append(lines, authLine{"List-Unsubscribe-Post", p})
+			add("List-Unsubscribe-Post", p)
 		}
 	}
 
@@ -796,19 +861,89 @@ func parseAuthHeaders(raw []byte) string {
 	return out.String()
 }
 
-func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
-	r, err := mail.CreateReader(bytes.NewReader(raw))
+// errTooNested reports a multipart more than maxMIMEDepth levels down, or more
+// than maxBodyParts of them in all.
+var errTooNested = errors.New("too many nested multiparts")
+
+// partWalker reads the parts of a message in order, as mail.Reader does.
+// mail.Reader descends through any number of nested multiparts within one call,
+// so a caller cannot bound it; next stops at a limit instead.
+type partWalker struct {
+	root    *message.Entity // until the first call to next
+	readers []message.MultipartReader
+	opened  int // multiparts entered so far
+}
+
+func newPartWalker(r io.Reader) (*partWalker, error) {
+	root, err := message.Read(r)
 	if err != nil {
-		return strings.TrimSpace(string(raw)), "", nil
+		return nil, err
+	}
+	return &partWalker{root: root}, nil
+}
+
+// next returns the next part that is not a multipart, io.EOF after the last
+// one, or errTooNested. With an error for which message.IsUnknownCharset is
+// true the part is usable too.
+func (w *partWalker) next() (*mail.Part, error) {
+	for {
+		entity, err := w.root, error(nil)
+		w.root = nil
+		if entity == nil {
+			if len(w.readers) == 0 {
+				return nil, io.EOF
+			}
+			entity, err = w.readers[len(w.readers)-1].NextPart()
+			if err == io.EOF {
+				w.readers = w.readers[:len(w.readers)-1]
+				continue
+			}
+			if err != nil && !message.IsUnknownCharset(err) {
+				return nil, err
+			}
+		}
+		nested := entity.MultipartReader()
+		if nested == nil {
+			return &mail.Part{Header: &entity.Header, Body: entity.Body}, err
+		}
+		if len(w.readers) == maxMIMEDepth || w.opened == maxBodyParts {
+			return nil, errTooNested
+		}
+		w.opened++
+		w.readers = append(w.readers, nested)
+	}
+}
+
+// unparsedText is the text shown for a message that cannot be taken apart: its
+// source, as far as maxBodyTextBytes allows.
+func unparsedText(raw []byte) string {
+	if int64(len(raw)) > maxBodyTextBytes {
+		// The cut can land inside a character; drop the broken tail.
+		raw = bytes.ToValidUTF8(raw[:maxBodyTextBytes], nil)
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
+	r, err := newPartWalker(bytes.NewReader(raw))
+	if err != nil {
+		return unparsedText(raw), "", nil
 	}
 
 	ordinal := -1
+	tooDeep := false
 	var tnef tnefmail.Result // the first body found in a TNEF part
 	var richTextOnly []bodyAttachment
 	tnefCIDs := map[int]string{}
 	for {
-		part, err := r.NextPart()
+		part, err := r.next()
 		if errors.Is(err, io.EOF) {
+			break
+		}
+		if errors.Is(err, errTooNested) {
+			// Keep what came before it. Reading on would mean passing the
+			// rest of the message through every level again.
+			tooDeep = true
 			break
 		}
 		// An unknown charset still yields a usable part whose body reads as raw
@@ -920,6 +1055,9 @@ func parseBody(raw []byte) (text, html string, attachments []bodyAttachment) {
 		if text == "" && html == "" {
 			attachments = append(attachments, richTextOnly...)
 		}
+	}
+	if tooDeep && text == "" && html == "" {
+		text = unparsedText(raw)
 	}
 	// Outlook gives ordinary files a Content-ID too, so only the ones the body
 	// shows are embedded.
@@ -1201,12 +1339,12 @@ func (c *Client) searchText(ctx context.Context, mailboxName string, text string
 	if err != nil {
 		return nil, 0, fmt.Errorf("uid search: %w", err)
 	}
-	uids := data.AllUIDs()
+	uids, err := searchUIDs(data)
+	if err != nil {
+		return nil, 0, err
+	}
 	if len(uids) == 0 {
 		return nil, validity, nil
-	}
-	if slices.Contains(uids, 0) {
-		return nil, 0, fmt.Errorf("uid search returned a zero UID")
 	}
 	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
 	messages, _, err := fetch(ctx, mailboxName, imap.UIDSetNum(uids[:min(len(uids), limit)]...))

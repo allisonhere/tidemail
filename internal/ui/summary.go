@@ -109,7 +109,7 @@ func (m *Model) grammarCheckCmd(body string) tea.Cmd {
 // the provider's own reason (a wrong model, a bad key, a timeout), on one line
 // and short enough for the footer.
 func grammarFailedStatus(err error) string {
-	reason := strings.Join(strings.Fields(err.Error()), " ")
+	reason := sanitizePluginLine(err.Error())
 	const maxReason = 120
 	if r := []rune(reason); len(r) > maxReason {
 		reason = string(r[:maxReason-1]) + "…"

@@ -23,6 +23,39 @@ All notable changes to TideMail are documented in this file.
   with a dot for each step. They used to be broken into colored blocks. A line
   beside a heading now fills the rest of the row.
 
+## v1.17.2
+
+### Security
+
+This release finishes the fix in 1.17.1, which could be bypassed, and closes the
+other problems found in a full security review. Everyone should update.
+
+- A sender's name could send control sequences to your terminal from the message
+  list, without the message being opened. HTML mail could still do it after
+  1.17.1 by splitting a character code across formatting. TideMail now also checks
+  every finished screen and lets through only its own colors and links.
+- Error messages and folder names from a mail server, text from an AI provider,
+  update notes and Omarchy theme names are cleaned the same way, and so are the
+  C1 control characters some terminals act on.
+- A line break in a sender's name could draw a false `PGP: good signature` line.
+  Header values are now always one line, and a long name no longer hides the
+  address.
+- View in Browser: a crafted style sheet could send the browser to the sender's
+  website.
+- Messages with thousands of links, thousands of nested parts, huge style sheets
+  or many large images no longer freeze TideMail, stall sync or use up memory.
+  When a style sheet is too large to apply, TideMail ignores it, so text the
+  sender hid may show.
+- A link whose address can't be read no longer hides where it goes.
+- A mail server can no longer use up memory with an enormous search result.
+- Sender checks passed to plugins can no longer be forged through the envelope
+  sender's address or hidden by a malformed header.
+- Exported contacts are readable only by you, and an existing `contacts.vcf` is
+  kept.
+- The release build no longer uses a shared build cache, the AUR package is
+  published only after the release signature is verified, and the manual install
+  check stops if a signature is wrong.
+
 ## v1.17.1
 
 ### Security

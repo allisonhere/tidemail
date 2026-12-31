@@ -1,7 +1,6 @@
 package htmllayout
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +15,12 @@ const (
 	// viewportPx is the screen width media queries are answered for: a desktop
 	// reading pane, so a newsletter's phone rules stay off.
 	viewportPx = 800
+	// maxStylesheetRules and maxCascadeWork bound the cascade, which tests rules
+	// against elements: a few hundred kilobytes of mail can ask for a billion
+	// tests. A large newsletter has a thousand rules and needs well under a
+	// million units of work (see cost); the limit is about half a second's worth.
+	maxStylesheetRules = 20_000
+	maxCascadeWork     = 16_000_000
 )
 
 // Decls maps lower-case CSS property names to values. Shorthands that matter
@@ -28,8 +33,7 @@ type declaration struct {
 }
 
 type styleRule struct {
-	sel   cascadia.Sel
-	order int
+	sel   *selector
 	decls []declaration
 }
 
@@ -37,75 +41,108 @@ type styleRule struct {
 // element that has any declaration keep accepts. Precedence follows CSS: normal
 // rules by specificity and order, then the style attribute, then the same again
 // for !important.
+//
+// A stylesheet past maxStylesheetRules or maxCascadeWork is ignored as a whole,
+// for the whole document, and only style attributes count. Applying the part of
+// it that fits could hide text that a later rule shows again. Ignoring all of it
+// can only show text the sender meant to hide.
 func Cascade(root *html.Node, keep func(property string) bool) map[*html.Node]Decls {
-	index := newRuleIndex(stylesheetRules(root, keep))
-	out := make(map[*html.Node]Decls)
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode {
-			if d := index.resolve(n, keep); len(d) > 0 {
-				out[n] = d
-			}
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
+	if rules, ok := stylesheetRules(root, keep); ok {
+		if out, ok := newRuleIndex(rules).cascade(root, keep); ok {
+			return out
 		}
 	}
-	walk(root)
+	out, _ := newRuleIndex(nil).cascade(root, keep)
 	return out
 }
 
 // ruleIndex buckets rules by the last simple selector they require, so an
 // element is only tested against rules that could match it.
 type ruleIndex struct {
-	byID, byClass, byTag map[string][]*styleRule
-	rest                 []*styleRule
+	rules                []*styleRule // in the order they apply
+	byID, byClass, byTag map[string][]int
+	rest                 []int
+	matched              []int // reused by resolve
+
+	work      int // left of maxCascadeWork
+	childWork map[*html.Node]int
 }
 
 func newRuleIndex(rules []*styleRule) *ruleIndex {
-	ix := &ruleIndex{byID: map[string][]*styleRule{}, byClass: map[string][]*styleRule{}, byTag: map[string][]*styleRule{}}
-	for _, r := range rules {
-		kind, key := selectorKey(r.sel.String())
+	slices.SortStableFunc(rules, func(a, b *styleRule) int {
+		return slices.Compare(a.sel.specificity[:], b.sel.specificity[:])
+	})
+	ix := &ruleIndex{
+		rules: rules, byID: map[string][]int{}, byClass: map[string][]int{}, byTag: map[string][]int{},
+		work: maxCascadeWork, childWork: map[*html.Node]int{},
+	}
+	for i, r := range rules {
+		kind, key := selectorKey(r.sel.last)
 		switch kind {
 		case '#':
-			ix.byID[key] = append(ix.byID[key], r)
+			ix.byID[key] = append(ix.byID[key], i)
 		case '.':
-			ix.byClass[key] = append(ix.byClass[key], r)
+			ix.byClass[key] = append(ix.byClass[key], i)
 		case 't':
-			ix.byTag[key] = append(ix.byTag[key], r)
+			ix.byTag[key] = append(ix.byTag[key], i)
 		default:
-			ix.rest = append(ix.rest, r)
+			ix.rest = append(ix.rest, i)
 		}
 	}
 	return ix
 }
 
-// selectorKey reads the id, class or tag the selector's last compound needs.
+// selectorKey reads the id, class or tag that a selector's last compound needs.
 // Anything it is not sure about returns kind 0, which means "test every element".
-func selectorKey(sel string) (kind byte, key string) {
-	if strings.ContainsAny(sel, `[]():\"'`) {
+func selectorKey(last string) (kind byte, key string) {
+	if i := strings.IndexAny(last, "[:"); i >= 0 {
+		last = last[:i] // the rest only narrows it further
+	}
+	if last == "" || last == "*" || strings.ContainsAny(last, `\|`) {
 		return 0, ""
 	}
-	last := sel[strings.LastIndexAny(sel, " >+~")+1:]
 	if i := strings.IndexByte(last, '#'); i >= 0 {
-		id, _, _ := strings.Cut(last[i+1:], ".")
+		id := last[i+1:]
+		if end := strings.IndexAny(id, ".#"); end >= 0 {
+			id = id[:end]
+		}
 		return '#', id
 	}
 	if i := strings.LastIndexByte(last, '.'); i >= 0 {
 		return '.', last[i+1:]
 	}
-	if last == "" || last == "*" {
-		return 0, ""
-	}
 	return 't', strings.ToLower(last)
 }
 
+// cascade resolves every element, or reports false when that takes more work
+// than one message may cause.
+func (ix *ruleIndex) cascade(root *html.Node, keep func(string) bool) (map[*html.Node]Decls, bool) {
+	out := make(map[*html.Node]Decls)
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			if d := ix.resolve(n, keep); len(d) > 0 {
+				out[n] = d
+			}
+		}
+		for c := n.FirstChild; c != nil && ix.work >= 0; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	return out, ix.work >= 0
+}
+
 func (ix *ruleIndex) resolve(n *html.Node, keep func(string) bool) Decls {
-	var matched []*styleRule
-	test := func(rules []*styleRule) {
-		for _, r := range rules {
-			if r.sel.Match(n) {
-				matched = append(matched, r)
+	matched := ix.matched[:0]
+	test := func(rules []int) {
+		for _, i := range rules {
+			if ix.work < 0 {
+				return
+			}
+			if sel := ix.rules[i].sel; ix.matches(sel, len(sel.parts)-1, n) {
+				ix.work -= len(ix.rules[i].decls)
+				matched = append(matched, i)
 			}
 		}
 	}
@@ -117,28 +154,19 @@ func (ix *ruleIndex) resolve(n *html.Node, keep func(string) bool) Decls {
 		case "id":
 			test(ix.byID[a.Val])
 		case "class":
-			seen := strings.Fields(a.Val)
-			for i, class := range seen {
-				if !slices.Contains(seen[:i], class) {
-					test(ix.byClass[class])
-				}
+			for class := range strings.FieldsSeq(a.Val) {
+				test(ix.byClass[class])
 			}
 		case "style":
 			inline = parseDeclarations(a.Val, keep)
 		}
 	}
-	if len(matched) == 0 && len(inline) == 0 {
+	ix.matched = matched
+	if ix.work < 0 || len(matched) == 0 && len(inline) == 0 {
 		return nil
 	}
-	slices.SortFunc(matched, func(a, b *styleRule) int {
-		sa, sb := a.sel.Specificity(), b.sel.Specificity()
-		for i := range sa {
-			if c := cmp.Compare(sa[i], sb[i]); c != 0 {
-				return c
-			}
-		}
-		return cmp.Compare(a.order, b.order)
-	})
+	slices.Sort(matched)
+	matched = slices.Compact(matched) // a class written twice
 	d := Decls{}
 	apply := func(decls []declaration, important bool) {
 		for _, x := range decls {
@@ -148,15 +176,320 @@ func (ix *ruleIndex) resolve(n *html.Node, keep func(string) bool) Decls {
 		}
 	}
 	for _, important := range []bool{false, true} {
-		for _, r := range matched {
-			apply(r.decls, important)
+		for _, i := range matched {
+			apply(ix.rules[i].decls, important)
 		}
 		apply(inline, important)
 	}
 	return d
 }
 
-func stylesheetRules(root *html.Node, keep func(string) bool) []*styleRule {
+// matches reports whether n matches sel's compounds up to parts[i]. cascadia
+// could match a whole selector itself, but one like "a b b b b b b b" takes it
+// astronomically many steps in deeply nested mail and it cannot be stopped, so
+// the walk between compounds is done, and counted, here.
+func (ix *ruleIndex) matches(sel *selector, i int, n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		ix.work--
+		return false
+	}
+	p := &sel.parts[i]
+	ix.work -= ix.cost(p, n)
+	if ix.work < 0 || p.sel != nil && !p.sel.Match(n) {
+		return false
+	}
+	for _, group := range p.not {
+		for _, not := range group {
+			if ix.matches(not, len(not.parts)-1, n) {
+				return false
+			}
+		}
+	}
+	if i == 0 {
+		return true
+	}
+	switch p.combinator {
+	case ' ':
+		for a := n.Parent; a != nil && ix.work >= 0; a = a.Parent {
+			if ix.matches(sel, i-1, a) {
+				return true
+			}
+		}
+	case '>':
+		return n.Parent != nil && ix.matches(sel, i-1, n.Parent)
+	case '+':
+		for c := n.PrevSibling; c != nil && ix.work >= 0; c = c.PrevSibling {
+			if c.Type != html.TextNode && c.Type != html.CommentNode {
+				return ix.matches(sel, i-1, c)
+			}
+			ix.work--
+		}
+	case '~':
+		for c := n.PrevSibling; c != nil && ix.work >= 0; c = c.PrevSibling {
+			if ix.matches(sel, i-1, c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// cost estimates the work of testing one compound against n: one unit for a
+// plain tag, more where the test reads long attributes or counts siblings.
+func (ix *ruleIndex) cost(p *compound, n *html.Node) int {
+	cost := p.weight
+	if p.attributes {
+		cost += len(n.Attr) / 8
+		for _, a := range n.Attr {
+			cost += len(a.Val) / 16
+		}
+	}
+	if p.children {
+		cost += ix.childrenCost(n)
+		if n.Parent != nil {
+			cost += ix.childrenCost(n.Parent)
+		}
+	}
+	return cost
+}
+
+func (ix *ruleIndex) childrenCost(n *html.Node) int {
+	cost, ok := ix.childWork[n]
+	if !ok {
+		count, size := 0, 0
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			count++
+			if c.Type == html.TextNode {
+				size += len(c.Data)
+			}
+		}
+		cost = count/8 + size/256
+		ix.childWork[n] = cost
+	}
+	return cost
+}
+
+// selector is one complex selector split at its combinators.
+type selector struct {
+	parts       []compound
+	last        string // source of the last compound
+	specificity cascadia.Specificity
+}
+
+type compound struct {
+	sel         cascadia.Sel  // nil when only :not() is left
+	not         [][]*selector // the selectors of each :not()
+	specificity cascadia.Specificity
+	combinator  byte // between the previous compound and this one
+	weight      int
+	attributes  bool // reads attributes
+	children    bool // reads a list of children or siblings
+}
+
+// maxNotDepth bounds :not() inside :not(), each level of which is read again.
+const maxNotDepth = 4
+
+// parseCompound reads one compound selector. Pseudo-classes whose cost has no
+// useful bound, because they read whole subtrees or every ancestor, are refused.
+// No mail depends on them: most clients drop them, and some are not CSS at all.
+// The selectors in :not() are taken out, so that ruleIndex counts their work.
+func parseCompound(src string, depth int) (compound, bool) {
+	c := compound{attributes: strings.ContainsAny(src, ".#[:")}
+	var plain strings.Builder // src without its :not()s
+	copied := 0
+	for i := 0; i < len(src); {
+		if src[i] == '[' {
+			end := blockEnd(src, i)
+			if hasRegexOperator(src[i:end]) {
+				return c, false
+			}
+			i = end
+			continue
+		}
+		if src[i] != ':' {
+			i += tokenLen(src[i:])
+			continue
+		}
+		start := i
+		i++
+		for i < len(src) && (src[i] == '-' || src[i] >= '0' && src[i] <= '9' || src[i]|0x20 >= 'a' && src[i]|0x20 <= 'z') {
+			i++
+		}
+		if i < len(src) && src[i] == '\\' {
+			return c, false // a name spelled with escapes hides which one it is
+		}
+		name := strings.ToLower(src[start+1 : i])
+		argStart := i
+		if i < len(src) && src[i] == '(' {
+			i = blockEnd(src, i)
+		}
+		switch name {
+		case "has", "haschild", "contains", "containsown", "matches", "matchesown", "lang", "enabled", "disabled":
+			return c, false
+		case "not":
+			if i-argStart < 2 || src[i-1] != ')' || depth == maxNotDepth ||
+				i < len(src) && strings.IndexByte("#.[:", src[i]) < 0 {
+				return c, false
+			}
+			group, ok := parseSelectors(src[argStart+1:i-1], depth+1)
+			if !ok {
+				return c, false
+			}
+			c.not = append(c.not, group)
+			plain.WriteString(src[copied:start])
+			copied = i
+		case "empty":
+			c.children = true
+		default:
+			c.children = c.children || strings.HasSuffix(name, "-child") || strings.HasSuffix(name, "-of-type")
+		}
+	}
+	plain.WriteString(src[copied:])
+	rest := plain.String()
+	c.weight = 1 + len(rest)/16
+	if rest != "" {
+		sel, err := cascadia.Parse(rest)
+		if err != nil {
+			return c, false
+		}
+		c.sel = sel
+		c.specificity = sel.Specificity()
+	}
+	for _, group := range c.not {
+		var most cascadia.Specificity
+		for _, sel := range group {
+			if most.Less(sel.specificity) {
+				most = sel.specificity
+			}
+		}
+		c.specificity = c.specificity.Add(most)
+	}
+	return c, true
+}
+
+// tokenLen returns the length of the escape, quoted string or single byte that
+// s starts with.
+func tokenLen(s string) int {
+	switch s[0] {
+	case '\\':
+		return 1 + escapeLen(s[1:])
+	case '"', '\'':
+		for i := 1; i < len(s); {
+			if s[i] == s[0] {
+				return i + 1
+			}
+			if s[i] == '\\' {
+				i += 1 + escapeLen(s[i+1:])
+			} else {
+				i++
+			}
+		}
+		return len(s)
+	}
+	return 1
+}
+
+// blockEnd returns the offset after the bracket that closes the one at s[i].
+func blockEnd(s string, i int) int {
+	depth := 0
+	for i < len(s) {
+		switch s[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		}
+		i += tokenLen(s[i:])
+	}
+	return len(s)
+}
+
+// hasRegexOperator reports cascadia's own [name#=pattern] attribute test.
+func hasRegexOperator(attribute string) bool {
+	for i := 0; i+1 < len(attribute); i += tokenLen(attribute[i:]) {
+		if attribute[i] == '#' && attribute[i+1] == '=' {
+			return true
+		}
+	}
+	return false
+}
+
+// parseSelectors reads a selector list and reports whether all of it was
+// understood. A selector we don't know ("u + #body", ":focus-within") must not
+// lose the others in a rule's list.
+func parseSelectors(list string, depth int) (selectors []*selector, all bool) {
+	all = true
+	cur, valid := &selector{}, true
+	var combinator byte
+	start := 0
+	endCompound := func(end int) {
+		if src := list[start:end]; src != "" && valid {
+			var c compound
+			c, valid = parseCompound(src, depth)
+			c.combinator = combinator
+			valid = valid && (combinator == 0) == (len(cur.parts) == 0)
+			cur.parts = append(cur.parts, c)
+			cur.last = src
+			cur.specificity = cur.specificity.Add(c.specificity)
+			combinator = 0
+		}
+	}
+	endSelector := func(end int) {
+		endCompound(end)
+		if valid && len(cur.parts) > 0 && (combinator == 0 || combinator == ' ') {
+			selectors = append(selectors, cur)
+		} else {
+			all = false
+		}
+		cur, valid, combinator = &selector{}, true, 0
+	}
+	for i := 0; i < len(list); {
+		next := i + tokenLen(list[i:])
+		switch c := list[i]; c {
+		case '(', '[':
+			next = blockEnd(list, i)
+		case ',':
+			endSelector(i)
+			start = next
+		case ' ', '\t', '\r', '\n', '\f':
+			endCompound(i)
+			start = next
+			if combinator == 0 && len(cur.parts) > 0 {
+				combinator = ' '
+			}
+		case '>', '+', '~':
+			endCompound(i)
+			start = next
+			valid = valid && (combinator == 0 || combinator == ' ')
+			combinator = c
+		}
+		i = next
+	}
+	endSelector(len(list))
+	return selectors, all
+}
+
+// escapeLen returns how much of s, the text after a backslash, belongs to the
+// escape: one character, or up to six hex digits and the space that ends them.
+func escapeLen(s string) int {
+	n := 0
+	for n < len(s) && n < 6 && strings.IndexByte("0123456789abcdefABCDEF", s[n]) >= 0 {
+		n++
+	}
+	if n == 0 {
+		return min(1, len(s))
+	}
+	if n < len(s) && strings.IndexByte(" \t\r\n\f", s[n]) >= 0 {
+		n++
+	}
+	return n
+}
+
+// stylesheetRules reads the document's <style> blocks, or reports false when
+// they hold more rules than one message may use.
+func stylesheetRules(root *html.Node, keep func(string) bool) ([]*styleRule, bool) {
 	var css strings.Builder
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
@@ -176,7 +509,7 @@ func stylesheetRules(root *html.Node, keep func(string) bool) []*styleRule {
 	walk(root)
 	var rules []*styleRule
 	parseStylesheet(stripComments(css.String()), keep, &rules, 0)
-	return rules
+	return rules, len(rules) <= maxStylesheetRules
 }
 
 func stripComments(css string) string {
@@ -196,18 +529,18 @@ func stripComments(css string) string {
 }
 
 func parseStylesheet(css string, keep func(string) bool, rules *[]*styleRule, depth int) {
-	for {
+	for len(*rules) <= maxStylesheetRules {
 		css = strings.TrimLeft(css, " \t\r\n\f;}")
 		if css == "" {
 			return
 		}
-		open := strings.IndexByte(css, '{')
 		if css[0] == '@' {
-			if semi := strings.IndexByte(css, ';'); semi >= 0 && (open < 0 || semi < open) {
-				css = css[semi+1:] // @import, @charset
+			if end := strings.IndexAny(css, ";{"); end >= 0 && css[end] == ';' {
+				css = css[end+1:] // @import, @charset
 				continue
 			}
 		}
+		open := strings.IndexByte(css, '{')
 		if open < 0 {
 			return
 		}
@@ -224,21 +557,9 @@ func parseStylesheet(css string, keep func(string) bool, rules *[]*styleRule, de
 		if len(decls) == 0 {
 			continue
 		}
-		group, err := cascadia.ParseGroup(prelude)
-		if err != nil {
-			// One selector we don't know (":hover", "u + #body") must not
-			// lose the others in its list.
-			group = nil
-			for _, s := range strings.Split(prelude, ",") {
-				if sel, err := cascadia.Parse(strings.TrimSpace(s)); err == nil {
-					group = append(group, sel)
-				}
-			}
-		}
-		for _, sel := range group {
-			if sel.PseudoElement() == "" {
-				*rules = append(*rules, &styleRule{sel: sel, order: len(*rules), decls: decls})
-			}
+		selectors, _ := parseSelectors(prelude, 0)
+		for _, sel := range selectors {
+			*rules = append(*rules, &styleRule{sel: sel, decls: decls})
 		}
 	}
 }

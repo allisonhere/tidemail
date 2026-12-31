@@ -13,7 +13,7 @@ func unescapeDisplayText(s string) string {
 	// escape sequences — decoding can turn &#27; into a raw ESC, so the strip
 	// must happen after. Controls become spaces, which Fields then collapses.
 	cleaned := strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r

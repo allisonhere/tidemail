@@ -4,6 +4,7 @@ import (
 	"html"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/glamour/styles"
@@ -166,6 +167,9 @@ func tidemailDarkStyle(th Theme) string {
 // because html.UnescapeString, which glamour uses, accepts "&#27" too.
 var entityRefRe = regexp.MustCompile(`&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);?`)
 
+// numericRefRe matches the rest of a complete numeric reference after its "&".
+var numericRefRe = regexp.MustCompile(`^#(?:[0-9]+|[xX][0-9a-fA-F]+);`)
+
 // neutralizeControlEntities replaces every reference that decodes to a control
 // character with "?". Replacing instead of deleting keeps the text on either
 // side from joining into a new reference. Decoders disagree on whether a
@@ -174,12 +178,52 @@ var entityRefRe = regexp.MustCompile(`&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Z
 func neutralizeControlEntities(s string) string {
 	return entityRefRe.ReplaceAllStringFunc(s, func(ref string) string {
 		for _, r := range html.UnescapeString(strings.TrimSuffix(ref, ";") + ";") {
-			if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
+			if unicode.IsControl(r) && r != '\t' && r != '\n' {
 				return "?"
 			}
 		}
+		if ref[1] == '#' && !strings.HasSuffix(ref, ";") {
+			return ref + ";" // or digits joined to it later would change it
+		}
 		return ref
 	})
+}
+
+// referenceGuard is a zero-width word joiner. stripEmailInvisibles removes any
+// from the message, so every one in the rendered text is ours.
+const referenceGuard = "\u2060"
+
+// guardReferences keeps an "&" from starting a character reference that is not
+// complete in the source. glamour drops inline markup before it decodes, so
+// "~~&_#27_;~~" would become "&#27;" and then a real ESC. Only an "&" followed
+// by a letter or digit is left alone: that can't become a numeric reference,
+// and no named one stands for a control other than a tab or line break.
+func guardReferences(s string) string {
+	if !strings.Contains(s, "&") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 16)
+	for i := 0; i < len(s); i++ {
+		b.WriteByte(s[i])
+		if s[i] != '&' {
+			continue
+		}
+		if rest := s[i+1:]; rest != "" {
+			c := rest[0]
+			if c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || numericRefRe.MatchString(rest) {
+				continue
+			}
+		}
+		b.WriteString(referenceGuard)
+	}
+	return b.String()
+}
+
+// finishMarkdown removes the guards and anything glamour's own decoding could
+// still have let through.
+func finishMarkdown(out string) string {
+	return terminalSafe(strings.ReplaceAll(out, referenceGuard, ""))
 }
 
 func renderMarkdown(src string, width int, th Theme, plainUI bool, opts ...glamour.TermRendererOption) string {
@@ -189,7 +233,7 @@ func renderMarkdown(src string, width int, th Theme, plainUI bool, opts ...glamo
 	// glamour decodes entities itself, after the message text was filtered, and
 	// its output goes to the terminal. A doubly encoded &#27; would become a real
 	// ESC there.
-	src = neutralizeControlEntities(src)
+	src = guardReferences(neutralizeControlEntities(src))
 	if plainUI {
 		// Plain UI: render without ANSI styles.
 		r, err := glamour.NewTermRenderer(append([]glamour.TermRendererOption{
@@ -203,7 +247,7 @@ func renderMarkdown(src string, width int, th Theme, plainUI bool, opts ...glamo
 		if err != nil {
 			return src
 		}
-		return strings.TrimSpace(out)
+		return strings.TrimSpace(finishMarkdown(out))
 	}
 
 	r, err := glamour.NewTermRenderer(append([]glamour.TermRendererOption{
@@ -220,5 +264,5 @@ func renderMarkdown(src string, width int, th Theme, plainUI bool, opts ...glamo
 	if err != nil {
 		return src
 	}
-	return strings.TrimSpace(out)
+	return strings.TrimSpace(finishMarkdown(out))
 }

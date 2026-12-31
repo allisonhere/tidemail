@@ -136,6 +136,8 @@ const (
 type Resolved struct {
 	Status  ResolveStatus
 	Decoded *Decoded
+	// Bytes is about how much memory decoding took, even when it failed.
+	Bytes int64
 	// Reason is a short human-readable explanation for non-OK statuses.
 	Reason string
 }
@@ -184,14 +186,14 @@ func DecodeRemote(data []byte, limits Limits) Resolved {
 }
 
 func decodeBytes(data []byte, limits Limits) Resolved {
-	decoded, err := Decode(data, limits)
+	decoded, size, err := decode(data, limits)
 	if err != nil {
 		switch err {
 		case ErrImageTooLarge, ErrImageTooWide:
 			return Resolved{Status: ResolveTooLarge, Reason: "image too large"}
 		default:
-			return Resolved{Status: ResolveMalformed, Reason: "unreadable image"}
+			return Resolved{Status: ResolveMalformed, Bytes: size, Reason: "unreadable image"}
 		}
 	}
-	return Resolved{Status: ResolveOK, Decoded: decoded}
+	return Resolved{Status: ResolveOK, Decoded: decoded, Bytes: size}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -377,5 +378,27 @@ func TestLayoutUnknownGeometryUsesDefault(t *testing.T) {
 	want, _ := Layout(in, 100, DefaultCellGeometry())
 	if got != want {
 		t.Fatalf("unknown geometry = %+v, want default %+v", got, want)
+	}
+}
+
+// The bit depth decides how much memory pixels take, so it counts too. Only the
+// header is given: reaching the pixels would report a decode error instead.
+func TestDecodedBytesCheckedBeforeDecoding(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA64(image.Rect(0, 0, 100, 50))); err != nil {
+		t.Fatal(err)
+	}
+	header := buf.Bytes()[:33]
+	limits := DefaultLimits()
+	limits.MaxDecodedBytes = 100*50*8 - 1
+	if _, err := Decode(header, limits); !errors.Is(err, ErrImageTooLarge) {
+		t.Fatalf("16-bit image past the limit: %v", err)
+	}
+	limits.MaxDecodedBytes++
+	if d, err := Decode(buf.Bytes(), limits); err != nil || d.Bytes != 100*50*8 {
+		t.Fatalf("image at the limit: %+v, %v", d, err)
+	}
+	if r := DecodeRemote(header, limits); r.Status != ResolveMalformed || r.Bytes != 100*50*8 {
+		t.Fatalf("a broken image must report what it cost: %+v", r)
 	}
 }

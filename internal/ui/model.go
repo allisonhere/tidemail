@@ -2170,7 +2170,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.compose.isErr = true
 		} else {
 			m.grammarOriginal = m.compose.bodyInput.Value()
-			m.grammarCorrected = msg.Corrected
+			m.grammarCorrected = stripControls(msg.Corrected)
 			m.openGrammarPreview()
 		}
 		return m, nil
@@ -2284,7 +2284,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case AISummaryFetchedMsg:
 		m.summaryGenerating = false
 		if msg.Err != nil {
-			m.summaryErr = msg.Err.Error()
+			m.summaryErr = stripControls(msg.Err.Error())
 			return m, nil
 		}
 		if err := m.db.SaveSummary(msg.MessageID, msg.Summary); err != nil {
@@ -4524,7 +4524,7 @@ func (m Model) commandMessage() *db.Message {
 // View renders the frame and records where its text caret is, so the
 // terminal cursor (and an input method's popup) can follow it.
 func (m Model) View() string {
-	return extractCaret(m.render())
+	return terminalSafe(extractCaret(m.render()))
 }
 
 func (m Model) render() string {
@@ -5515,6 +5515,7 @@ func (c *ComposeModel) clearRoutedStatus() {
 }
 
 func (m *Model) setStatus(msg string, isErr bool) {
+	msg = stripControls(msg) // it may quote a server or a provider
 	m.invalidateReaderSelectionView()
 	m.statusGeneration++
 	m.statusMsg = msg
