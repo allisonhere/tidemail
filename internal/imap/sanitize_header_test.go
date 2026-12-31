@@ -15,7 +15,7 @@ func TestHeaderFieldsAreOneLine(t *testing.T) {
 	if want := "a b2J"; m.Subject != want {
 		t.Errorf("Subject = %q, want %q", m.Subject, want)
 	}
-	if want := "Alice  PGP: good signature x y <x@evil.example>"; m.From != want {
+	if want := `"Alice  PGP: good signature x y" <x@evil.example>`; m.From != want {
 		t.Errorf("From = %q, want %q", m.From, want)
 	}
 }

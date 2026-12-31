@@ -107,6 +107,27 @@ func applyEnvelopeHeader(m *db.Message, raw []byte) {
 	}
 }
 
+// WithHeaderAddresses returns m with its address fields read again from its
+// cached header block. Versions before 1.17.3 stored names unquoted, so one
+// address could read as several. A field the block doesn't give is kept, as is
+// everything when the block may have been cut short.
+func WithHeaderAddresses(m db.Message) db.Message {
+	if m.RawHeaders == "" || len(m.RawHeaders) >= maxRawHeaders {
+		return m
+	}
+	fields, _ := textproto.ReadHeader(bufio.NewReader(strings.NewReader(m.RawHeaders + "\r\n\r\n")))
+	h := mail.Header{Header: message.Header{Header: fields}}
+	for _, f := range []struct {
+		name string
+		dst  *string
+	}{{"From", &m.ReplyTo}, {"Reply-To", &m.ReplyTo}, {"From", &m.From}, {"To", &m.To}, {"Cc", &m.CC}} {
+		if list, err := h.AddressList(f.name); err == nil && len(list) > 0 {
+			*f.dst = headerAddresses(&h, f.name)
+		}
+	}
+	return m
+}
+
 // headerAddresses formats an address field like addressList.
 func headerAddresses(h *mail.Header, field string) string {
 	addrs, err := h.AddressList(field)

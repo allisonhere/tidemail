@@ -51,7 +51,7 @@ func addresses(value string) ([]string, error) {
 		if !strings.Contains(a.Address, "@") {
 			return nil, fmt.Errorf("recipient must contain a domain")
 		}
-		result = append(result, a.Address)
+		result = append(result, db.FormatMailbox("", a.Address))
 	}
 	return result, nil
 }

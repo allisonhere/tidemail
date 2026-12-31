@@ -411,17 +411,20 @@ type AccountManager struct {
 	// Snapshot of the account as loaded, so a provider cycle that returns to the
 	// original provider restores the account's auth state instead of re-applying
 	// a default (a stray arrow key on the Provider row must be harmless).
-	origProvider      string
-	origAuthMethod    string
-	origRefreshToken  string
-	oauthActive       bool
-	oauthAwaitingCode bool // paste-back flow: waiting for the pasted code/URL
-	oauthFlow         authCodeExchanger
-	oauthFlowURL      string
-	oauthURLCopied    bool // the sign-in URL made it to the clipboard
-	oauthCodeInput    textinput.Model
-	oauthCtx          context.Context
-	oauthCancel       context.CancelFunc
+	origProvider     string
+	origAuthMethod   string
+	origRefreshToken string
+	// unencryptedIMAPHost is the server the account may log in to without TLS,
+	// or "" (see config.AccountConfig.IMAPAllowUnencrypted).
+	unencryptedIMAPHost string
+	oauthActive         bool
+	oauthAwaitingCode   bool // paste-back flow: waiting for the pasted code/URL
+	oauthFlow           authCodeExchanger
+	oauthFlowURL        string
+	oauthURLCopied      bool // the sign-in URL made it to the clipboard
+	oauthCodeInput      textinput.Model
+	oauthCtx            context.Context
+	oauthCancel         context.CancelFunc
 
 	// defaultConfigID is the stable config ID of the default sender, or "" when
 	// the user has not picked one. Only an explicit choice is starred, so the
@@ -615,6 +618,10 @@ func (am *AccountManager) populateFormFrom(acfg config.AccountConfig) {
 	am.sigHTMLInput.SetValue(acfg.SignatureHTMLFile)
 	am.embedSignatureImages = acfg.EmbedSignatureImages
 	am.formatIdx = mailFormatIndex(acfg.MailFormat)
+	am.unencryptedIMAPHost = ""
+	if acfg.IMAPAllowUnencrypted {
+		am.unencryptedIMAPHost = acfg.IMAPHost
+	}
 	// Auth method comes from the explicit marker, never from "a token exists".
 	am.useOAuth = acfg.AuthMethod == config.AuthOAuth2
 	// Carry the existing refresh token so buildCfg preserves OAuth on save.
@@ -665,6 +672,8 @@ func (am AccountManager) buildCfg() config.AccountConfig {
 		cfg.SMTPPort = preset.SMTPPort
 		cfg.SMTPTLS = preset.SMTPTLS
 	}
+	// Permission to log in unencrypted was given for one server only.
+	cfg.IMAPAllowUnencrypted = cfg.IMAPHost != "" && cfg.IMAPHost == am.unencryptedIMAPHost
 	// Auth method is written explicitly. OAuth requires a provider that supports
 	// it, the selector set to OAuth, AND a completed sign-in (refresh token) —
 	// so a stray "OAuth mode" detour with no sign-in still saves as app-password
@@ -1976,6 +1985,9 @@ func validateAccountForConnect(acfg config.AccountConfig) formFailure {
 	if status := hostFormatError("IMAP HOST", acfg.IMAPHost); status != "" {
 		return fail(amFieldIMAPHost, status)
 	}
+	if acfg.IMAPLoginExposed() {
+		return fail(amFieldIMAPTLS, "TURN ON IMAP TLS (USUALLY PORT 993): WITHOUT IT YOUR PASSWORD IS SENT UNENCRYPTED")
+	}
 	if acfg.SMTPHost == "" {
 		return fail(amFieldSMTPHost, "SMTP HOST IS REQUIRED")
 	}
@@ -2125,6 +2137,7 @@ func (am *AccountManager) resetForm() {
 	am.origProvider = ""
 	am.origAuthMethod = ""
 	am.origRefreshToken = ""
+	am.unencryptedIMAPHost = ""
 	// resetForm sets provider to Custom, which has no OAuth path; the provider
 	// cycle and populateFormFrom set the real default afterwards.
 	am.useOAuth = am.defaultUseOAuth()

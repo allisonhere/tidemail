@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -495,11 +496,14 @@ type AccountConfig struct {
 	IMAPHost   string `toml:"imap_host"`
 	IMAPPort   int    `toml:"imap_port"`
 	IMAPTLS    bool   `toml:"imap_tls"`
-	SMTPHost   string `toml:"smtp_host"`
-	SMTPPort   int    `toml:"smtp_port"`
-	SMTPTLS    bool   `toml:"smtp_tls"`
-	User       string `toml:"user"`
-	Password   string `toml:"password"`
+	// IMAPAllowUnencrypted permits password login without TLS to a server that
+	// is not on this computer. It is set by hand in config.toml only.
+	IMAPAllowUnencrypted bool   `toml:"imap_allow_unencrypted,omitempty"`
+	SMTPHost             string `toml:"smtp_host"`
+	SMTPPort             int    `toml:"smtp_port"`
+	SMTPTLS              bool   `toml:"smtp_tls"`
+	User                 string `toml:"user"`
+	Password             string `toml:"password"`
 	// PasswordCommand, when set, is run through the shell when a connection
 	// needs the password, and the first line it prints is the password (like
 	// msmtp's passwordeval), e.g. "pass show mail/work". It takes precedence
@@ -554,6 +558,19 @@ type AccountConfig struct {
 	// Filled at load time from OAuthConfig — never written to TOML.
 	ClientID     string `toml:"-"`
 	ClientSecret string `toml:"-"`
+}
+
+// IMAPLoginExposed reports whether an IMAP login would send the credentials
+// unencrypted over a network, which the account has not allowed.
+func (a AccountConfig) IMAPLoginExposed() bool {
+	if a.IMAPTLS || a.IMAPAllowUnencrypted {
+		return false
+	}
+	if strings.EqualFold(a.IMAPHost, "localhost") {
+		return false
+	}
+	ip := net.ParseIP(a.IMAPHost)
+	return ip == nil || !ip.IsLoopback()
 }
 
 // UsesOAuth2 returns true if this account opted into OAuth2 auth.

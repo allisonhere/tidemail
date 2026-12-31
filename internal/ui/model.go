@@ -3025,7 +3025,8 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.setStatus("reply failed: "+err.Error(), true)
 				return m, m.clearStatusCmd()
 			}
-			m.compose = m.protectReply(focusReplyBody(NewReply(*cur, acfg, m.cfg.Accounts, m.addressBook), m.cfg.Display.ReplyFocusBody), *cur)
+			original := m.replyOriginal(*cur)
+			m.compose = m.protectReply(focusReplyBody(NewReply(original, acfg, m.cfg.Accounts, m.addressBook), m.cfg.Display.ReplyFocusBody), original)
 			m.overlay = overlayCompose
 		}
 		return m, nil
@@ -3043,7 +3044,8 @@ func (m Model) handleMainKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.setStatus("reply all failed: "+err.Error(), true)
 				return m, m.clearStatusCmd()
 			}
-			m.compose = m.protectReply(focusReplyBody(NewReplyAll(*cur, acfg, m.cfg.Accounts, m.addressBook), m.cfg.Display.ReplyFocusBody), *cur)
+			original := m.replyOriginal(*cur)
+			m.compose = m.protectReply(focusReplyBody(NewReplyAll(original, acfg, m.cfg.Accounts, m.addressBook), m.cfg.Display.ReplyFocusBody), original)
 			m.overlay = overlayCompose
 		}
 		return m, nil

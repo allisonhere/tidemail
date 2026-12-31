@@ -239,8 +239,10 @@ func (db *DB) SeenAddresses() ([]Contact, error) {
 // FormatMailbox renders "Name <addr>" for use in a recipient field. Names with
 // RFC 5322 specials (commas, angle brackets, quotes, ...) are quoted so the
 // result stays parseable; other names, including non-ASCII ones, are kept
-// verbatim. An empty name yields the bare address.
+// verbatim. An empty name yields the bare address. The result never reads as
+// more than one mailbox, whatever name and addr hold.
 func FormatMailbox(name, addr string) string {
+	addr = singleAddress(addr)
 	if name == "" {
 		return addr
 	}
@@ -248,4 +250,31 @@ func FormatMailbox(name, addr string) string {
 		name = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) + `"`
 	}
 	return name + " <" + addr + ">"
+}
+
+// singleAddress makes addr read as one address. A quoted local part may hold
+// anything ("a@x, b"@y), and parsers return it without its quotes.
+func singleAddress(addr string) string {
+	const specials = "()<>[]:;@\\,\" \t"
+	at := strings.LastIndex(addr, "@")
+	if at < 0 {
+		return addr
+	}
+	local, domain := addr[:at], addr[at+1:]
+	if !strings.ContainsAny(local, specials) && !strings.ContainsAny(domain, "()<>;@\\,\" \t") {
+		return addr
+	}
+	if parsed, err := mail.ParseAddress("<" + addr + ">"); err == nil && parsed.Name == "" {
+		return addr
+	}
+	if strings.ContainsAny(local, specials) {
+		local = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(local) + `"`
+	}
+	domain = strings.Map(func(r rune) rune {
+		if strings.ContainsRune("()<>;@\\,\" \t", r) {
+			return -1
+		}
+		return r
+	}, domain)
+	return local + "@" + domain
 }

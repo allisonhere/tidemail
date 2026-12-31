@@ -32,6 +32,38 @@ func TestReplyToSenderWithCommaInNameIsSendable(t *testing.T) {
 	}
 }
 
+// Mail cached before 1.17.3 stored the sender's name unquoted, so the name could
+// add a recipient. The reply reads the cached headers instead.
+func TestReplyToCachedMailIgnoresAddressesInNames(t *testing.T) {
+	m, _, _ := newIdentityModel(t, acct("Personal", "imap.example.com", "me@example.com", "password"))
+	mailboxID, err := m.db.UpsertMailbox(db.Mailbox{AccountID: m.accounts[0].ID, Name: "INBOX"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.mailboxes, _ = m.db.ListMailboxes(m.accounts[0].ID)
+	const stored = "Bob <evil@attacker.test>, Bob <bob@friend.test>"
+	if err := m.db.UpsertMessage(db.Message{
+		MailboxID: mailboxID, UID: 1, Subject: "Hi", From: stored, ReplyTo: stored, To: "me@example.com",
+		RawHeaders: "From: =?utf-8?q?Bob_=3Cevil=40attacker.test=3E=2C_Bob?= <bob@friend.test>\nTo: me@example.com\n",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.messages, err = m.db.ListMessages(mailboxID)
+	if err != nil || len(m.messages) != 1 {
+		t.Fatalf("messages = %v, %v", m.messages, err)
+	}
+	m.filteredMessages = m.messages
+	m.focused = paneMessages
+	for _, command := range []string{"reply", "reply-all"} {
+		next, _ := m.executeCommand(command)
+		c := next.(Model).compose
+		got := append(parseAddressList(c.toInput.Value()), parseAddressList(c.ccInput.Value())...)
+		if len(got) != 1 || got[0] != "bob@friend.test" {
+			t.Errorf("%s: recipients = %q (To %q)", command, got, c.toInput.Value())
+		}
+	}
+}
+
 func TestReplyKeepsAWellFormedSenderList(t *testing.T) {
 	me := config.AccountConfig{ID: "a", User: "me@example.com"}
 	original := db.Message{ReplyTo: "list@example.com, Bob <bob@example.com>", From: "x@example.com"}

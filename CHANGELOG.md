@@ -4,6 +4,19 @@ Please report bugs ;)
 
 All notable changes to TideMail are documented in this file.
 
+## Unreleased
+
+### Security
+
+- TideMail no longer sends an IMAP password unencrypted. If **IMAP TLS** is off for
+  a server that isn't on your own computer, it now stops and says so. Turn on
+  **IMAP TLS** (usually port 993). If your server can't do that and you accept the
+  risk, set `imap_allow_unencrypted = true` for the account in `config.toml`.
+  Reported by [@stemberajan](https://github.com/stemberajan).
+- A sender's name or address can no longer add another recipient to your reply.
+  This includes replies to mail that is already downloaded, when its headers are
+  stored. Reported by [@stemberajan](https://github.com/stemberajan).
+
 ## v1.17.2
 
 ### Security

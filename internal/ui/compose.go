@@ -23,6 +23,7 @@ import (
 	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/conversation"
 	"github.com/allisonhere/tidemail/internal/db"
+	imapClient "github.com/allisonhere/tidemail/internal/imap"
 	"github.com/allisonhere/tidemail/internal/mailapp"
 	"github.com/allisonhere/tidemail/internal/mailtemplate"
 )
@@ -354,6 +355,17 @@ func focusReplyBody(c ComposeModel, enabled bool) ComposeModel {
 		c.focusBodyAtStart()
 	}
 	return c
+}
+
+// replyOriginal is msg with its addresses taken from the cached header block,
+// which the message list leaves out. Without one, msg is returned as it is.
+func (m Model) replyOriginal(msg db.Message) db.Message {
+	if msg.RawHeaders == "" && m.db != nil {
+		if full, err := m.db.GetMessage(msg.ID); err == nil {
+			msg.RawHeaders = full.RawHeaders
+		}
+	}
+	return imapClient.WithHeaderAddresses(msg)
 }
 
 // NewReplyAll is NewReply plus the original's other recipients on Cc. To is
@@ -1441,7 +1453,7 @@ func parseAddressList(s string) []string {
 	}
 	out := make([]string, 0, len(addresses))
 	for _, address := range addresses {
-		out = append(out, address.Address)
+		out = append(out, db.FormatMailbox("", address.Address))
 	}
 	return out
 }
