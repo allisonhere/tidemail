@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/allisonhere/tidemail/internal/config"
 	"github.com/allisonhere/tidemail/internal/db"
 )
 
@@ -71,6 +72,67 @@ func TestMailReadsMetadataAndExplicitBody(t *testing.T) {
 		t.Fatalf("agent read: %d %s", code, out.String())
 	}
 }
+
+// A match, or even the total, tells an agent whether a body contains a word, so
+// body text is searched only with messages.read.
+func TestAgentSearchMatchesBodiesOnlyWithReadPermission(t *testing.T) {
+	mailReadFixture(t)
+	total := func(t *testing.T, args ...string) int {
+		t.Helper()
+		var out, diagnostics bytes.Buffer
+		if code := RunMailRead("messages", append([]string{"search", "--json"}, args...), &out, &diagnostics); code != 0 {
+			t.Fatalf("%q: %d %s %s", args, code, out.String(), diagnostics.String())
+		}
+		var envelope struct {
+			Data struct {
+				Items []json.RawMessage `json:"items"`
+				Total int               `json:"total"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		if len(envelope.Data.Items) != envelope.Data.Total {
+			t.Fatalf("%q: %d items, total %d", args, len(envelope.Data.Items), envelope.Data.Total)
+		}
+		return envelope.Data.Total
+	}
+	bodyQueries := [][]string{
+		{"details"}, {"det"}, {"det*"}, {"details", "--exact"}, {`"private invoice"`},
+		{"invoice details"}, {"details invoice"}, {"from:sender details"}, {"details", "--dedupe"},
+		{"details", "--mailbox", "INBOX"}, {"details", "--sort", "relevance"},
+		{`x" OR body_text : "details`}, {"body_text:details"}, {"details) OR (details"},
+	}
+	for _, q := range bodyQueries {
+		if n := total(t, append(q, "--agent")...); n != 0 {
+			t.Errorf("agent search %q matched the body", q)
+		}
+	}
+	for _, q := range []string{"invoice", "inv", "sender", "from:sender invoice", "subject:invoice", ""} {
+		if n := total(t, q, "--agent"); n != 1 {
+			t.Errorf("agent search %q = %d, want 1", q, n)
+		}
+	}
+	if n := total(t, "details"); n != 1 {
+		t.Errorf("search outside agent mode = %d, want 1", n)
+	}
+	t.Setenv(agentEnv, "1")
+	if n := total(t, "details", "--agent=false"); n != 0 {
+		t.Error("forced agent mode matched the body")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AgentPermissions = []string{"messages.search", "messages.read"}
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if n := total(t, "details"); n != 1 {
+		t.Errorf("agent search with messages.read = %d, want 1", n)
+	}
+}
+
 func TestMailReadsSearchAndPagination(t *testing.T) {
 	mailReadFixture(t)
 	var out, diagnostics bytes.Buffer

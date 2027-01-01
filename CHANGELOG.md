@@ -16,6 +16,10 @@ All notable changes to TideMail are documented in this file.
 - A sender's name or address can no longer add another recipient to your reply.
   This includes replies to mail that is already downloaded, when its headers are
   stored. Reported by [@stemberajan](https://github.com/stemberajan).
+- In agent mode, `messages search` no longer matches body text unless the agent
+  also has `messages.read`. Before, an agent without it could work out what a
+  message said by searching for words. Searches outside agent mode are unchanged.
+  Reported by [@stemberajan](https://github.com/stemberajan).
 
 ## v1.17.2
 

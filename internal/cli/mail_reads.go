@@ -301,6 +301,9 @@ func RunMailRead(command string, args []string, out, errOut io.Writer) int {
 	if action == "search" {
 		scope.Unread = *unread
 		scope.Exact = *exact
+		// Matching a body tells the caller what it says, so it needs the same
+		// permission as reading it.
+		scope.MetadataOnly = *agent && !mailapp.Allowed(cfg, "messages.read")
 		messages, total, err = database.ScopedMessagesPage(positionals[0], scope, false, *limit, *offset)
 	} else {
 		scope.Unread = *unread
