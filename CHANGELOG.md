@@ -22,6 +22,9 @@ All notable changes to TideMail are documented in this file.
 - **OpenAI-compatible** AI servers on your local network now work over plain
   `http://`, as in `http://192.168.1.5:8080/v1`. Before, only a server on this
   computer could be used without `https://`.
+- **OpenAI-compatible** AI servers now list their models in Settings, so you can
+  pick one with `←`/`→` as with a local server. Press `Enter` to type a name
+  instead. Servers with more than 30 models keep the text field.
 - New email layout: delivery trackers, such as Amazon's, are drawn as one line
   with a dot for each step. They used to be broken into colored blocks. A line
   beside a heading now fills the rest of the row.

@@ -442,6 +442,7 @@ type Settings struct {
 	compatKeyInput      textinput.Model
 	compatModelInput    textinput.Model
 	compatKeyFor        string
+	compatLookup        compatModelLookup // see settings_compatible_models.go
 	savePathInput       textinput.Model
 	markReadOnSummarize bool
 
@@ -1197,14 +1198,16 @@ func (s Settings) isTextInput() bool {
 	return s.focusedPane == settingsPaneDetail && s.textEditing && s.isTextField(s.focusedField)
 }
 
-// isTextField reports whether field is a typed row (text or number). The
-// local server's Model row is one when there is no model list to pick from.
+// isTextField reports whether field is a typed row (text or number). A
+// server's Model row is one when there is no model list to pick from.
 func (s Settings) isTextField(field settingsField) bool {
 	switch field {
 	case sfOllamaModel:
 		return !s.localPicker()
+	case sfCompatModel:
+		return !s.compatPicker()
 	case sfBrowser, sfDownloadDir, sfFeedMaxBody, sfReadingWidth, sfSendDelay, sfSendMaxAttempts, sfOllamaURL, sfSavePath,
-		sfRetroBg, sfRetroFg, sfRetroAccent, sfCompatURL, sfCompatKey, sfCompatModel:
+		sfRetroBg, sfRetroFg, sfRetroAccent, sfCompatURL, sfCompatKey:
 		return true
 	case sfAPIKey:
 		return s.providerIdx >= 1 && s.providerIdx <= 3
@@ -1458,6 +1461,8 @@ func (s Settings) isPickerField() bool {
 		return true
 	case sfOllamaModel:
 		return s.localPicker()
+	case sfCompatModel:
+		return s.compatPicker()
 	}
 	return false
 }
@@ -1470,6 +1475,10 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 		if lookup := s.startLocalLookupIfNeeded(); lookup != nil {
 			cmd = tea.Batch(cmd, lookup)
 		}
+		if lookup := s.startCompatLookupIfNeeded(); lookup != nil {
+			cmd = tea.Batch(cmd, lookup)
+		}
+		s.settleCompatModel()
 	}
 	return s, cmd, done
 }
@@ -1477,6 +1486,10 @@ func (s Settings) Update(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool) {
 	if res, ok := msg.(LocalModelsMsg); ok {
 		s.applyLocalModels(res)
+		return s, nil, false
+	}
+	if res, ok := msg.(CompatModelsMsg); ok {
+		s.applyCompatModels(res)
 		return s, nil, false
 	}
 	if _, ok := msg.(settingsSupportPulseMsg); ok {
@@ -1655,6 +1668,22 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 	}
 
 	if s.activeSection == ssChangelog && s.handleChangelogKey(key.String()) {
+		return s, nil, false
+	}
+
+	if s.focusedField == sfCompatModel && s.compatPicker() {
+		switch {
+		case keyMatches(key, keys.Left):
+			s.stepCompatModel(-1)
+		case keyMatches(key, keys.Space) || keyMatches(key, keys.Right):
+			s.stepCompatModel(1)
+		case keyMatches(key, keys.Enter):
+			s.startTextEdit()
+		case keyMatches(key, keys.Down):
+			s.setFocusedField(s.nextField())
+		case keyMatches(key, keys.Up):
+			s.setFocusedField(s.prevField())
+		}
 		return s, nil, false
 	}
 
@@ -2327,6 +2356,7 @@ func (s Settings) updateInner(msg tea.Msg, keys KeyMap) (Settings, tea.Cmd, bool
 			s.aiTestError = ""
 			s.aiTestOk = false
 			s.localProbed = false // look at the server's models again
+			s.compatLookup.refresh = true
 			cfg := s.draftAIConfig()
 			return s, validateAICredentialsCmd(cfg), false
 		case keyMatches(key, keys.Down):
@@ -3279,7 +3309,14 @@ func (b *settingsFormBuilder) addAISection() {
 		b.addControl("Preset", sfCompatPreset, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 18), ai.CompatPresets[b.s.compatPresetIdx].Name, b.s.focusedField == sfCompatPreset, b.chrome))
 		b.addInput("Base URL", b.s.compatURLInput, sfCompatURL)
 		b.addInput("API key", b.s.compatKeyInput, sfCompatKey)
-		b.addInput("Model", b.s.compatModelInput, sfCompatModel)
+		if b.s.compatPicker() {
+			b.markAnchor(sfCompatModel)
+			b.addLine(renderSoftRow("Model", b.s.focusedField == sfCompatModel, renderSettingsPicker(min(max(12, b.contentW-b.labelW-2), 40), strings.TrimSpace(b.s.compatModelInput.Value()), b.s.focusedField == sfCompatModel, b.chrome), b.contentW, b.labelW, b.chrome))
+			b.addFieldHint(sfCompatModel, b.s.fieldHint(sfCompatModel))
+			b.addBlank()
+		} else {
+			b.addInput("Model", b.s.compatModelInput, sfCompatModel)
+		}
 	}
 
 	b.addAITestConnection()
@@ -4064,7 +4101,7 @@ func (s Settings) fieldHint(field settingsField) string {
 	case sfCompatKey:
 		return "Optional for local servers. Kept in the keychain for this address only, never sent to another."
 	case sfCompatModel:
-		return "As the server names it, such as openai/gpt-4o-mini on OpenRouter. Test connection lists them."
+		return s.compatModelHint()
 	case sfSavePath:
 		return "Directory for exported markdown summaries."
 	case sfRetroBg, sfRetroFg, sfRetroAccent:

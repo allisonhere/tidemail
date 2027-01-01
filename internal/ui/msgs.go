@@ -321,6 +321,15 @@ type LocalModelsMsg struct {
 	Err    error
 }
 
+// CompatModelsMsg is the answer to a lookup of an OpenAI-compatible server's
+// models, started by Settings → AI. Seq and URL say which lookup it answers.
+type CompatModelsMsg struct {
+	Seq    int
+	URL    string
+	Models []string
+	Err    error
+}
+
 type UpdateCheckedMsg struct {
 	Result update.CheckResult
 	Manual bool
