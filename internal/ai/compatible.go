@@ -54,8 +54,8 @@ func CompatPresetIndex(raw string) int {
 
 // CheckCompatURL checks a base URL and returns it without a trailing slash.
 // It must be http or https with a host, and plain http is allowed only for
-// this computer (localhost, *.localhost, a loopback address). A URL with no
-// path gets /v1, where these servers keep the API.
+// this computer or the local network (see isLocalHost). A URL with no path
+// gets /v1, where these servers keep the API.
 func CheckCompatURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -68,8 +68,8 @@ func CheckCompatURL(raw string) (string, error) {
 	if u.User != nil {
 		return "", errors.New("put the key in the API key row, not in the URL")
 	}
-	if u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
-		return "", fmt.Errorf("use https:// for %s; plain http is only allowed for a server on this computer", u.Hostname())
+	if u.Scheme == "http" && !isLocalHost(u.Hostname()) {
+		return "", fmt.Errorf("use https:// for %s; plain http is only allowed for this computer or your local network", u.Hostname())
 	}
 	u.RawQuery, u.Fragment = "", ""
 	u.Path = strings.TrimRight(u.Path, "/")
@@ -79,13 +79,21 @@ func CheckCompatURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
-func isLoopbackHost(host string) bool {
+// isLocalHost reports a host on this computer or the local network: a loopback,
+// private or link-local address, or a name under a suffix that public DNS never
+// serves.
+func isLocalHost(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	if host == "localhost" {
 		return true
 	}
+	for _, suffix := range []string{".localhost", ".lan", ".local", ".home.arpa", ".internal"} {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
 	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
 }
 
 // compatHostLabel names the server for status lines: its host.

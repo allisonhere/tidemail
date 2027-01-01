@@ -21,6 +21,12 @@ All notable changes to TideMail are documented in this file.
   message said by searching for words. Searches outside agent mode are unchanged.
   Reported by [@stemberajan](https://github.com/stemberajan).
 
+### Fixed
+
+- **OpenAI-compatible** AI servers on your local network now work over plain
+  `http://`, as in `http://192.168.1.5:8080/v1`. Before, only a server on this
+  computer could be used without `https://`.
+
 ## v1.17.2
 
 ### Security

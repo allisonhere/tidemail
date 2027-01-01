@@ -4060,7 +4060,7 @@ func (s Settings) fieldHint(field settingsField) string {
 		if _, err := ai.CheckCompatURL(s.compatURLInput.Value()); err != nil && strings.TrimSpace(s.compatURLInput.Value()) != "" {
 			return err.Error()
 		}
-		return "Usually ends in /v1. A remote server needs https://; plain http only for this computer."
+		return "Usually ends in /v1. Plain http works only on this computer or your local network."
 	case sfCompatKey:
 		return "Optional for local servers. Kept in the keychain for this address only, never sent to another."
 	case sfCompatModel:
