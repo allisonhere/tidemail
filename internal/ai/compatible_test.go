@@ -18,6 +18,10 @@ func TestCheckCompatURL(t *testing.T) {
 		"http://127.0.0.1:8080":          "http://127.0.0.1:8080/v1",
 		"http://[::1]:1234/v1":           "http://[::1]:1234/v1",
 		"http://gpu.localhost:8000/v1":   "http://gpu.localhost:8000/v1",
+		"http://192.168.1.5:8080/v1":     "http://192.168.1.5:8080/v1",
+		"http://10.0.0.7:8080":           "http://10.0.0.7:8080/v1",
+		"http://[fd00::5]:8080/v1":       "http://[fd00::5]:8080/v1",
+		"http://gpu.lan:8080/v1":         "http://gpu.lan:8080/v1",
 		" https://proxy.example.com/ ":   "https://proxy.example.com/v1",
 		"https://x.example.com/v1?a=b#c": "https://x.example.com/v1",
 	}
@@ -26,7 +30,7 @@ func TestCheckCompatURL(t *testing.T) {
 			t.Errorf("CheckCompatURL(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "openrouter.ai", "ftp://x.com", "http://192.168.1.5:8080/v1", "http://openrouter.ai/api/v1", "https://user:pw@x.com/v1"} {
+	for _, bad := range []string{"", "openrouter.ai", "ftp://x.com", "http://8.8.8.8:8080/v1", "http://172.32.0.1/v1", "http://192.168.1.5.example.com/v1", "http://lan/v1", "http://openrouter.ai/api/v1", "https://user:pw@x.com/v1"} {
 		if _, err := CheckCompatURL(bad); err == nil {
 			t.Errorf("CheckCompatURL(%q) should fail", bad)
 		}
