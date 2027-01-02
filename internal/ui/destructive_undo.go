@@ -116,9 +116,11 @@ func (m *Model) withMixedViewCopies(msgs []db.Message) []db.Message {
 		return msgs
 	}
 	type copyKey struct{ id, from, subject string }
+	// Copies cached before 1.17.3 have no quotes around the sender's name.
+	unquote := strings.NewReplacer(`"`, "", `\`, "")
 	keyOf := func(msg db.Message) (copyKey, bool) {
 		id := db.MessageKey(msg)
-		return copyKey{id, strings.TrimSpace(msg.From), strings.TrimSpace(msg.Subject)}, strings.HasPrefix(id, "<")
+		return copyKey{id, strings.TrimSpace(unquote.Replace(msg.From)), strings.TrimSpace(msg.Subject)}, strings.HasPrefix(id, "<")
 	}
 	type accountKey struct {
 		copyKey

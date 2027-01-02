@@ -1812,6 +1812,12 @@ by the **Identities** list in the account form (see
 email address is skipped with a warning when TideMail starts, and the account
 form will not save the account until it is fixed.
 
+TideMail refuses to log in to IMAP while `imap_tls` is off, because your password
+would be sent unencrypted. A server on your own computer (`localhost`, `127.0.0.1`
+or `::1`) is the exception. If another server has no TLS and you accept that anyone
+on the network can read your password and mail, add `imap_allow_unencrypted = true`
+to the account. Changing the server in the account form removes it.
+
 `smtp_user`, set from the **SMTP User** row under Advanced in the account
 form, overrides `user` for SMTP authentication only — IMAP always logs in as
 `user`. Leave it blank and TideMail reuses `user` for both. This is for the
@@ -2707,7 +2713,8 @@ cached raw header block (up to 64 KiB, possibly absent on older mail).
 `messages thread cache:ID` returns metadata for the same header-based
 conversation the interface builds, across all cached folders, oldest first and
 deduplicated by Message-ID. It requires `messages.metadata` under `--agent`;
-full reads require `messages.read`. `messages list` and `messages search` accept
+full reads, and searches that match body text, require `messages.read`.
+`messages list` and `messages search` accept
 `--dedupe`, applied before pagination.
 
 Export a chosen message's attachments with

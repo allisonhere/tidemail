@@ -365,7 +365,8 @@ sanitized by the parser); older messages may have none.
 messages thread cache:ID returns conversation metadata, oldest first, across all
 cached accounts/folders including Trash/Junk. It uses the TUI header graph and
 then deduplicates Message-IDs. Under --agent it requires messages.metadata;
-read and read --headers require messages.read.
+read and read --headers require messages.read. Under --agent, search matches body
+text only with messages.read; otherwise it covers subjects, addresses and tags.
 .PP
 List/search --dedupe collapses normalized Message-IDs among matching rows before
 pagination and totals, keeping the smallest cache ID. Blank IDs remain separate.

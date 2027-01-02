@@ -215,6 +215,9 @@ func (db *DB) searchScopedMessages(query string, unreadFirst, unreadOnly bool, l
 		terms = ParseSearch(query)
 		textMatch = ftsQueryPrefix(terms.Text, !terms.LastIsField)
 	}
+	if textMatch != "" && scope != nil && scope.MetadataOnly {
+		textMatch = "{subject from_addr to_addr cc_addr} : (" + textMatch + ")"
+	}
 	match := searchMatch(terms, textMatch)
 	if scope == nil && match == "" && len(terms.Tags) == 0 {
 		return nil, 0, nil

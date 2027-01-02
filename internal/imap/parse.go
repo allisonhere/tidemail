@@ -1180,14 +1180,12 @@ func filenameFromPart(part *mail.Part, ctParams map[string]string, ct string) st
 	return "attachment" + ext
 }
 
+// addressList joins addresses into a list that parses back into the same ones:
+// names are decoded, so one can hold text that looks like another address.
 func addressList(addrs []imap.Address) string {
 	parts := make([]string, 0, len(addrs))
 	for _, a := range addrs {
-		if a.Name != "" {
-			parts = append(parts, fmt.Sprintf("%s <%s@%s>", a.Name, a.Mailbox, a.Host))
-		} else {
-			parts = append(parts, fmt.Sprintf("%s@%s", a.Mailbox, a.Host))
-		}
+		parts = append(parts, db.FormatMailbox(a.Name, a.Mailbox+"@"+a.Host))
 	}
 	return strings.Join(parts, ", ")
 }

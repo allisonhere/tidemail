@@ -17,6 +17,7 @@ type MessageScope struct {
 	IncludeTrash  bool
 	Sort          string
 	Exact         bool // CLI search: no implicit prefix on the last word
+	MetadataOnly  bool // search subject and addresses, never body text
 }
 
 func (s MessageScope) where(inbox bool) (string, []any) {

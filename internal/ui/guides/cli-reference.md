@@ -417,7 +417,9 @@ agent_permissions = [
 
 `attachments.read` grants attachment export through `messages attachments`.
 `messages export` needs both `messages.read` and `attachments.read`.
-`messages.read` grants full cached body retrieval. `mail.send` grants the ability
+`messages.search` covers subjects, senders, recipients and tags. It matches body
+text only when `messages.read` is granted too, because a match reveals what a body
+says. `messages.read` grants full cached body retrieval. `mail.send` grants the ability
 to send in agent mode, but the command still needs invocation approval through
 `--yes` or approved interactive preview. Agent queue processing and retry require
 both `mail.send` and `--yes`. Agent outbox mutation also uses the send capability.

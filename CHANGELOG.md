@@ -6,6 +6,21 @@ All notable changes to TideMail are documented in this file.
 
 ## Unreleased
 
+### Security
+
+- TideMail no longer sends an IMAP password unencrypted. If **IMAP TLS** is off for
+  a server that isn't on your own computer, it now stops and says so. Turn on
+  **IMAP TLS** (usually port 993). If your server can't do that and you accept the
+  risk, set `imap_allow_unencrypted = true` for the account in `config.toml`.
+  Reported by [@stemberajan](https://github.com/stemberajan).
+- A sender's name or address can no longer add another recipient to your reply.
+  This includes replies to mail that is already downloaded, when its headers are
+  stored. Reported by [@stemberajan](https://github.com/stemberajan).
+- In agent mode, `messages search` no longer matches body text unless the agent
+  also has `messages.read`. Before, an agent without it could work out what a
+  message said by searching for words. Searches outside agent mode are unchanged.
+  Reported by [@stemberajan](https://github.com/stemberajan).
+
 ### Added
 
 - **Sync in background** (right-click a folder, or the command palette) keeps a

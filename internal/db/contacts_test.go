@@ -352,6 +352,23 @@ func contactName(t *testing.T, d *DB, id int64) string {
 	return name
 }
 
+func TestFormatMailboxIsAlwaysOneAddress(t *testing.T) {
+	for _, name := range []string{"", "Bob", "Bob <evil@a.test>, Bob", `Bob" <evil@a.test>, "Bob`, `a\`, "evil@a.test, Bob"} {
+		for _, addr := range []string{"bob@friend.test", "evil@a.test, bob@friend.test", "x> , <evil@a.test>, <bob@friend.test",
+			`a"b@friend.test`, `a\@friend.test`, `"a" <evil@a.test>, "b"@friend.test`, "bob@friend.test, evil", "bob@friend.test> <evil"} {
+			got := FormatMailbox(name, addr)
+			if list, err := mail.ParseAddressList(got); err != nil || len(list) != 1 {
+				t.Errorf("FormatMailbox(%q, %q) = %q: %d addresses, %v", name, addr, got, len(list), err)
+			}
+		}
+	}
+	for _, addr := range []string{"bob@friend.test", `"a b"@friend.test`, "bob@[127.0.0.1]", "DOMAIN\\bob", "a..b@friend.test", "@"} {
+		if got := FormatMailbox("", addr); got != addr {
+			t.Errorf("FormatMailbox changed %q to %q", addr, got)
+		}
+	}
+}
+
 func TestFormatMailboxQuotesSpecials(t *testing.T) {
 	cases := []struct{ name, want string }{
 		{"", "j@example.com"},

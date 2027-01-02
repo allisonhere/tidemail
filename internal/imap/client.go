@@ -80,6 +80,9 @@ func (c *Client) Connect(ctx context.Context) error {
 	if (c.cfg.UsesGoogleOAuth2() || c.cfg.UsesMicrosoftOAuth2()) && !c.cfg.IMAPTLS {
 		return fmt.Errorf("OAuth requires an encrypted IMAP connection; enable IMAP TLS")
 	}
+	if c.cfg.IMAPLoginExposed() {
+		return errors.New("IMAP TLS is off, so the password would be sent unencrypted; turn on IMAP TLS (usually port 993), or set imap_allow_unencrypted = true for this account in config.toml")
+	}
 	// Run a password command before dialing, not between the greeting and
 	// LOGIN: an unlock prompt can take longer than a server waits on an idle
 	// connection. The result is cached, so this is free after the first time.

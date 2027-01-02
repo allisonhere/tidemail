@@ -506,7 +506,8 @@ cached raw header block (up to 64 KiB, possibly absent on older mail).
 `messages thread cache:ID` returns metadata for the same header-based
 conversation the interface builds, across all cached folders, oldest first and
 deduplicated by Message-ID. It requires `messages.metadata` under `--agent`;
-full reads require `messages.read`. `messages list` and `messages search` accept
+full reads, and searches that match body text, require `messages.read`.
+`messages list` and `messages search` accept
 `--dedupe`, applied before pagination.
 
 Export a chosen message's attachments with

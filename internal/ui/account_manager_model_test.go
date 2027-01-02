@@ -326,6 +326,23 @@ func TestAccountManagerFormShowsTestAction(t *testing.T) {
 	}
 }
 
+func TestAccountFormKeepsUnencryptedPermissionForItsServerOnly(t *testing.T) {
+	am := NewAccountManager(nil)
+	am.populateFormFrom(config.AccountConfig{Provider: "Custom", IMAPHost: "mail.lan", IMAPAllowUnencrypted: true})
+	if !am.buildCfg().IMAPAllowUnencrypted {
+		t.Fatal("editing the account dropped its permission")
+	}
+	am.imapHostInput.SetValue("mail.example.com")
+	if am.buildCfg().IMAPAllowUnencrypted {
+		t.Fatal("the permission followed the account to another server")
+	}
+	am.resetForm()
+	am.imapHostInput.SetValue("mail.lan")
+	if am.buildCfg().IMAPAllowUnencrypted {
+		t.Fatal("the permission leaked into a new account")
+	}
+}
+
 func TestAccountFormPreservesSignatureImageSetting(t *testing.T) {
 	am := NewAccountManager(nil)
 	am.populateFormFrom(config.AccountConfig{EmbedSignatureImages: true})
